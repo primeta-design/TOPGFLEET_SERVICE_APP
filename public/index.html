@@ -1058,7 +1058,7 @@ function openDriver(id){const d=id?byId(DB.drivers,id):null,f=d||{};
  {k:"lic",l:t("dr_lic"),half:true,t:"date",val:f.lic},{k:"med",l:t("dr_med"),half:true,t:"date",val:f.med},
  ...(d?[]:[{k:"tmp",l:t("dr_tmp"),t:"password",ph:t("dr_tmp_ph"),hint:t("dr_tmp_h")+"<br>"+t("dr_tmp_h2")}])],
  check:o=>!d&&(o.tmp||"").length<8?t("dr_pw_short"):DB.drivers.some(x=>x.id!=id&&x.mail&&x.mail.toLowerCase()==o.mail.toLowerCase())?t("tu_dupe"):null,
- post:d?`<div class="lbl" style="margin-top:18px">${ic("folder",13)} ${t("dr_papers")}</div><div class="mu">${fd(d.lic)||"–"} · ${fd(d.med)||"–"}</div>`:"",
+
  del:d?()=>{DB.drivers=DB.drivers.filter(x=>x.id!=id);refresh()}:null,
  onSave:o=>{const{tmp,...r}=o;if(r.truck)DB.drivers.forEach(x=>{if(x.id!=id&&x.truck==r.truck)x.truck=""});if(d)Object.assign(d,r);else DB.drivers.push({id:uid(),...r});closeDr();refresh()}})}
 
@@ -3175,10 +3175,12 @@ A.trFind=async()=>{const q=($("#trf")||{}).value||"";if(!q.trim()){toast(t("tf_q
 const vpRange=()=>{const p=PG.vp,d0=new Date();d0.setHours(0,0,0,0);const now=new Date();
  if(p=="today")return[d0,now];if(p=="yest")return[new Date(d0-864e5),d0];if(p=="3")return[new Date(now-3*864e5),now];if(p=="7")return[new Date(now-7*864e5),now];
  if(p=="c"&&PG.vpA&&PG.vpB){const a=new Date(PG.vpA+"T00:00:00"),b=new Date(PG.vpB+"T23:59:59");return b>a?[a,b]:null}return null};
-async function vpLoad(){const R=vpRange();if(!R){PG.vr=null;return page()}const key=R.map(x=>x.toISOString()).join("|");if(PG.vrKey==key&&PG.vr)return;PG.vrKey=key;PG.vr={busy:true};page();
- const r=await api("GET","/api/telem/violations?from="+encodeURIComponent(R[0].toISOString())+"&to="+encodeURIComponent(R[1].toISOString()));if(PG.vrKey!=key)return;
+const vpCo=()=>curCo&&curCo()!="all"?curCo():"";
+async function vpLoad(){const R=vpRange();if(!R){PG.vr=null;return page()}const co=vpCo(),key=R.map(x=>x.toISOString()).join("|")+"|"+co;PG.vrCo=co;if(PG.vrKey==key&&PG.vr)return;PG.vrKey=key;PG.vr={busy:true};page();
+ const r=await api("GET","/api/telem/violations?from="+encodeURIComponent(R[0].toISOString())+"&to="+encodeURIComponent(R[1].toISOString())+(co?"&co="+encodeURIComponent(co):""));if(PG.vrKey!=key)return;
  PG.vr=r.s==200&&r.j?r.j:{err:r.s==403?"pacc_deny":r.s==400?"v_long":"sv_off"};if(V=="violations")page()}
-PAGES.violations=()=>{const p=PG.vp||"",opts=[["today",t("v_today")],["yest",t("v_yest")],["3",t("v_3")],["7",t("v_7")],["c",t("v_c")]],R=PG.vr;
+PAGES.violations=()=>{if(PG.vp&&PG.vr&&!PG.vr.busy&&(PG.vrCo||"")!=vpCo()){PG.vrKey=null;setTimeout(vpLoad,0)}   // the company picked at the top changed: load that company's events
+ const p=PG.vp||"",opts=[["today",t("v_today")],["yest",t("v_yest")],["3",t("v_3")],["7",t("v_7")],["c",t("v_c")]],R=PG.vr;
  let body;
  if(!p)body=empty("shield",t("v_pick"));else if(!R||R.busy)body=`<div class="mu" style="padding:28px;text-align:center">${t("vr_load")}</div>`;
  else if(R.err)body=`<div class="note er" style="margin:14px">${t(R.err)}</div>`;else if(!R.accounts)body=empty("shield",t("tl_none"));
@@ -3290,6 +3292,58 @@ A.vnRevDel=el=>{const v=byId(DB.vend,el.dataset.id),r=v&&(v.revs||[]).find(x=>x.
  document.addEventListener("pointerdown",e=>{const x=e.target;if(x&&PAIRS[x.id])sync(x)},true);
  document.addEventListener("change",e=>{const x=e.target;if(!x||!x.id)return;const to=Object.keys(PAIRS).find(k=>PAIRS[k]==x.id);if(to){const el=document.getElementById(to);if(el&&el.type=="date")sync(el)}},true);
  new MutationObserver(()=>{Object.keys(PAIRS).forEach(k=>{const el=document.getElementById(k);if(el&&el.type=="date"&&!el.dataset.rg){el.dataset.rg=1;sync(el)}})}).observe(document.documentElement,{childList:true,subtree:true})}
+/* ---- trailer: a click on its row opens an info panel (like the truck one) with Edit ---- */
+Object.assign(D,{tlv_hook:["Hooked to","Ulangan truck","Прицеплен к"],tlv_nohook:["Not hooked","Ulanmagan","Не прицеплен"],tlv_park:["Parking","Parking","Парковка"],tlv_nopark:["Not parked","Parkingda emas","Не на парковке"],tlv_until:["until {0}","{0} gacha","до {0}"],
+tlv_docs:["Documents","Hujjatlar","Документы"],tlv_inv:["Invoices","Invoicelar","Счета"],tlv_inv_n:["{0} invoices · {1}","{0} ta invoice · {1}","{0} счетов · {1}"],tlv_model:["Model · year","Model · yil","Модель · год"],tlv_miss:["Missing:","Yo‘q:","Нет:"],tlv_invs:["Its invoices","Invoicelari","Счета"]});
+const kvT=(l,v)=>`<div class="kvr"><span>${l}</span><div>${v}</div></div>`;   // trailer rows follow the trailer field settings only
+function trailerView(id){const x=byId(DB.trailers,id);if(!x){toast(t("tp_gone"),"er");return}
+ const c=compOf(x.company),st=S.tstat.find(s=>s.id==tlSt(x)),tr=x.truck&&byId(DB.trucks,x.truck),d=tr&&driverOf(tr.id),
+  pk=DB.park.filter(p=>p.uid==x.id&&p.status!="closed").sort((a,b)=>String(b.from||"").localeCompare(String(a.from||"")))[0],
+  oi=(()=>{const re=numRe(x.num);return DB.issues.filter(i=>i.status!="closed"&&re.test(String(i.title||"")))})(),
+  docs=DB.docs.filter(o=>o.kind=="trailer"&&o.uid==x.id),miss=docReqOf("trailer").filter(ty=>!docs.some(o=>o.type==ty)),
+  IV=DB.inv.filter(v=>v.trailer==x.id||(v.trailerT&&String(v.trailerT).trim().toLowerCase()==String(x.num).toLowerCase())),ivSum=IV.reduce((a,v)=>{const p=invParts(v).find(q=>q.k=="l");return a+(p?p.v:0)},0),
+  my=[hf("tl","model")?"":x.model,hf("tl","year")?"":x.year].filter(Boolean);
+ DR.cfg=null;DR.tlid=id;
+ drawer({icon:"box",title:`<span class="tvu">${esc(x.num)}</span> ${esc([hf("tl","year")?"":x.year,hf("tl","model")?"":x.model].filter(Boolean).join(" "))}${hf("tl","type")?"":` <span class="mu" style="font-weight:500">${esc(t("ty_"+x.type))}</span>`}`,
+  sub:`${st?`<span style="color:${st.c}">${ic(st.ic||"check",12)} ${esc(st.n)}</span>`:""}${x.stAt?` · ${t("tc_since")} ${esc(new Date(x.stAt).toLocaleString([],{month:"numeric",day:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit"}))} (${agoTxt(x.stAt)})`:""}`,
+  body:`<div class="kvt">${kvT(t("tr_comp"),c?tag(c.n,c.c):noneV())}
+${kvT(t("tlv_hook"),tr?`<button class="lnk" data-a="tvOpen" data-id="${tr.id}">${tag(tr.num,"var(--ac)")}</button>${d?` <span class="mu">· ${esc(d.name)}</span>`:""}`:noneV(t("tlv_nohook")))}
+${kvT(t("tlv_park"),pk?`${esc(pk.loc||"–")}<div class="mu" style="font-size:calc(12px*var(--fz,1))">${pk.to?t("tlv_until",fd(pk.to)):""}${pk.driver?" · "+esc(pk.driver):""}</div>`:noneV(t("tlv_nopark")))}
+${tr&&tr.loc?kvT(t("tv_loc"),esc(tr.loc)):""}
+${hf("tl","model")&&hf("tl","year")?"":kvT(t("tlv_model"),my.length?esc(my.join(" · ")):noneV())}
+${hf("tl","plate")?"":kvT(t("tr_plate"),x.plate?`<code>${esc(x.plate)}</code>`:noneV())}
+${hf("tl","vin")?"":kvT(t("tr_vin"),x.vin?`<code>${esc(x.vin)}</code>`:noneV())}
+${hf("tl","ins")?"":kvT(t("tr_ins2"),x.ins=="cov"?tag(t("fl_cov"),"var(--gn)"):x.ins=="unc"?tag(t("unc"),"var(--rd)"):noneV(t("notrec")))}
+${kvT(t("tlv_inv"),IV.length?t("tlv_inv_n",IV.length,money(ivSum)):noneV())}
+${kvT(t("tlv_docs"),(docs.length?docs.slice(0,4).map(o=>`<div>${esc(t("dt_"+o.type)!="dt_"+o.type?t("dt_"+o.type):o.type||"document")}${o.exp?` <span class="mu">· ${fd(o.exp)}</span>`:""}</div>`).join(""):"")+(miss.length?`<div style="color:var(--rd)">${t("tlv_miss")} ${miss.map(ty=>esc(t("dt_"+ty))).join(", ")}</div>`:"")||noneV())}
+${kvT(t("tp_oi"),oi.length?oi.slice(0,4).map(i=>`<div>${esc(i.title)}${i.desc?` <span class="mu">— ${esc(i.desc)}</span>`:""}</div>`).join(""):noneV())}
+${!hf("tl","notes")&&x.notes?kvT(t("tl_notes"),`<span style="white-space:pre-wrap">${esc(x.notes)}</span>`):""}</div>`,
+  foot:`<button class="b" data-a="tlvInv" data-n="${esc(x.num)}">${ic("receipt",14)} ${t("tlv_invs")}</button><button class="b bp" data-a="tlvEdit" data-id="${id}">${ic("pen",14)} ${t("edit")}</button>`})}
+A.openTrailer=el=>{closePops&&closePops();trailerView(el.dataset.id)};
+A.tlvEdit=el=>openTrailer(el.dataset.id);
+A.tlvInv=el=>{closeDr();go("invoices");const s=ivS2();s.unit=el.dataset.n;s.edit=false;ivReset();page()};
+/* ---- driver: a click on the row opens an info panel with Edit ---- */
+Object.assign(D,{dv_contact:["Contact","Aloqa","Контакты"],dv_inv:["Invoices","Invoicelar","Счета"],dv_park:["Parking","Parking","Парковка"],dv_exp_in:["in {0} days","{0} kundan keyin","через {0} дн."],dv_exp_over:["expired {0} days ago","{0} kun oldin tugagan","истекло {0} дн. назад"],dv_exp_today:["expires today","bugun tugaydi","истекает сегодня"]});
+const dvExp=v=>{if(!v)return noneV(t("notrec"));const n=dd(v),col=n<0?"var(--rd)":n<=30?"var(--am)":"var(--gn)",tx=n<0?t("dv_exp_over",-n):n==0?t("dv_exp_today"):t("dv_exp_in",n);return `${esc(fd(v))} <span style="color:${col};font-size:calc(12px*var(--fz,1))">· ${tx}</span>`};
+function driverView(id){const d=byId(DB.drivers,id);if(!d){toast(t("tp_gone"),"er");return}
+ const tr=d.truck&&byId(DB.trucks,d.truck),c=tr&&compOf(tr.company),tl=tr&&DB.trailers.find(x=>x.truck==tr.id&&!x.archived),nm=String(d.name||"").trim().toLowerCase(),
+  IV=nm?DB.inv.filter(v=>String(v.drv||"").trim().toLowerCase()==nm):[],ivSum=IV.reduce((a,v)=>a+(+v.amt||0),0),
+  PK=nm?DB.park.filter(p=>p.status!="closed"&&String(p.driver||"").trim().toLowerCase()==nm):[],oi=tr?truckIssues(tr):[],on=(d.duty||"on")=="on";
+ DR.cfg=null;DR.dvid=id;
+ drawer({icon:"card",title:esc(d.name),sub:`<span style="color:${on?"var(--gn)":"var(--mu)"}">${ic(on?"check":"x",12)} ${t(on?"dr_on":"dr_off")}</span>`,
+  body:`<div class="kvt">${kvr(t("tr_comp"),c?tag(c.n,c.c):noneV())}
+${kvr(t("dr_truck"),tr?`<button class="lnk" data-a="tvOpen" data-id="${tr.id}">${tag(tr.num,"var(--ac)")}</button>${ymm(tr)?` <span class="mu">${esc(ymm(tr))}</span>`:""}`:noneV(t("dr_notruck")))}
+${kvr(t("tv_trailer"),tl?`<button class="lnk" data-a="openTrailer" data-id="${tl.id}">${tag(tl.num,"var(--ac)")}</button>`:noneV(t("tv_nohook")))}
+${tr&&tr.loc?kvr(t("tv_loc"),esc(tr.loc)):""}
+${kvr(t("dr_phone"),d.phone?`<a href="tel:${esc(String(d.phone).replace(/[^\d+]/g,""))}">${esc(d.phone)}</a>`:noneV())}
+${kvr(t("dr_mail").replace(/<[^>]*>/g,""),d.mail?`<a href="mailto:${esc(d.mail)}">${esc(d.mail)}</a>`:noneV())}
+${kvr(t("dr_lic"),dvExp(d.lic))}${kvr(t("dr_med"),dvExp(d.med))}
+${kvr(t("dv_park"),PK.length?PK.slice(0,3).map(p=>`<div>${esc(p.loc||"–")}${p.to?` <span class="mu">· ${t("tlv_until",fd(p.to))}</span>`:""}</div>`).join(""):noneV())}
+${kvr(t("dv_inv"),IV.length?t("tlv_inv_n",IV.length,money(ivSum)):noneV())}
+${kvr(t("tp_oi"),oi.length?oi.slice(0,4).map(i=>`<div>${esc(i.title)}${i.desc?` <span class="mu">— ${esc(i.desc)}</span>`:""}</div>`).join(""):noneV())}</div>`,
+  foot:`${d.phone?`<a class="b" href="tel:${esc(String(d.phone).replace(/[^\d+]/g,""))}">${ic("phone",14)} ${t("vm_call")}</a>`:""}<button class="b bp" data-a="dvEdit" data-id="${id}">${ic("pen",14)} ${t("edit")}</button>`})}
+A.openDriver2=el=>driverView(el.dataset.id);A.dvEdit=el=>openDriver(el.dataset.id);
+A.gopen=el=>{const k=el.dataset.k,id=el.dataset.id;$("#gq").value="";closePops();go(k);setTimeout(()=>{if(k=="trucks")truckView(id);else if(k=="trailers")trailerView(id);else driverView(id)},30)};
 /* ----- start ----- */
 async function boot(){
  const r=await api("GET","/api/me",undefined,4000);
