@@ -3427,6 +3427,32 @@ function ivParkOpts(){const seen=new Set(),o=[];[...DB.vend.filter(vnIsPark).map
   const fill=()=>{a.innerHTML=ivShopOpts();b.innerHTML=ivParkOpts()};fill();vn.setAttribute("list","ivshl");
   const pk=()=>{if(sl){if(rs&&rsKey(rs.value)=="parking")sl.setAttribute("list","ivpkl");else sl.removeAttribute("list")}};pk();if(rs){rs.addEventListener("input",pk);rs.addEventListener("change",pk)}
   if(VM.pl===undefined&&!VM.plLoaded)api("GET","/api/mymap").then(r=>{if(VM.pl===undefined){VM.pl=(r.s==200&&r.j&&r.j.places)||[];VM.plLoaded=true}if($("#ivshl"))fill()}).catch(()=>{})},80)}}
+/* ---- parking: a click on the row opens an info panel with Edit (like the truck panel) ---- */
+Object.assign(D,{pkv_bnum:["Booking number","Booking raqami","Номер бронирования"],pkv_left:["Time left","Qolgan vaqt","Осталось"],pkv_inv:["Invoice","Invoice","Счёт"],pkv_by:["Added by","Kim qo‘shgan","Кто добавил"],pkv_open:["Open","Ochiq","Открыта"],pkv_closed:["Closed","Yopilgan","Закрыта"],pkv_map:["Directions","Yo‘l","Маршрут"]});
+const pkGrp=x=>x?DB.park.filter(p=>p.id==x.id||(x.grp&&p.grp==x.grp)||(x.inv&&p.inv==x.inv)):[];
+function pkView(id){const x=byId(DB.park,id);if(!x){toast(t("tp_gone"),"er");return}DR.pkId=id;DR.cfg=null;
+ const G=pkGrp(x),gT=G.find(p=>p.kind=="truck"),gL=G.find(p=>p.kind=="trailer"),uT=gT&&parkUnit(gT),uL=gL&&parkUnit(gL),u0=parkUnit(x),c=compOf((uT||uL||u0||{}).company),
+  d=x.to?dd(x.to):null,cl=x.status=="closed",iv=x.inv&&byId(DB.inv,x.inv),
+  uB=(u,k)=>u?`<button class="lnk" data-a="${k=="t"?"tvOpen":"openTrailer"}" data-id="${u.id}">${unitChip((k=="t"?t("pk_truck"):t("pk_trailer"))+" "+u.num,k)}</button>`:noneV("N/A");
+ drawer({icon:"pin",title:`${t("parking")} ${[uT&&uT.num,uL&&uL.num].filter(Boolean).map(n=>`<span class="tvu">${esc(n)}</span>`).join(" ")}`,
+  sub:cl?`<span class="mu">${ic("check",12)} ${t("pk_closed_on",x.closedAt?fd(x.closedAt):"–",esc(x.closedBy||"–"))}</span>`:`<span style="color:var(--gn)">${ic("check",12)} ${t("pkv_open")}</span> · ${pkTag(d)}`,
+  body:`<div class="kvt">${kvT(t("pk_truck"),uB(uT,"t"))}${kvT(t("pk_trailer"),uB(uL,"l"))}
+${kvT(t("tr_comp"),c?tag(c.n,c.c):noneV())}
+${kvT(t("pk_loc"),x.loc?`${esc(x.loc)} <button class="lnk" data-a="pkvMap" data-id="${x.id}" style="font-size:calc(12px*var(--fz,1))">${ic("pin",12)} ${t("pkv_map")}</button>`:noneV())}
+${kvT(t("pkv_bnum"),x.bnum?`<code>${esc(x.bnum)}</code>`:noneV(t("notrec")))}
+${kvT(t("pk_driver"),x.driver?esc(x.driver):noneV())}
+${kvT(t("pk_from"),x.from?esc(fd(x.from)):noneV())}
+${kvT(t("pk_to"),x.to?`${esc(fd(x.to))}${cl?"":` <span style="margin-left:6px">${pkTag(d)}</span>`}`:noneV())}
+${iv?kvT(t("pkv_inv"),`<button class="lnk" data-a="pkvInv" data-id="${iv.id}">${esc(money(iv.amt))}${iv.num?" · #"+esc(iv.num):""} · ${esc(fd(iv.date))}</button>`):""}
+${x.note?kvT(t("m_note"),`<span style="white-space:pre-wrap">${esc(x.note)}</span>`):""}
+${x.by?kvT(t("pkv_by"),esc(x.by)):""}</div>`,
+  foot:`<button class="b" data-a="pkToggle">${t(cl?"reopen":"pk_close")}</button><button class="b bp" data-a="pkvEdit" data-id="${id}">${ic("pen",14)} ${t("edit")}</button>`})}
+A.pkOpen=el=>{closePops&&closePops();pkView(el.dataset.id)};
+A.pkvEdit=el=>pkForm(el.dataset.id);
+A.pkvMap=el=>{const p=byId(DB.park,el.dataset.id);if(p&&p.loc)window.open("https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(p.loc),"_blank","noopener")};
+A.pkvInv=el=>{closeDr();if(typeof invForm=="function")invForm(el.dataset.id)};
+// closing / reopening acts on the whole booking (truck and trailer together)
+A.pkToggle=()=>{const p=byId(DB.park,DR.pkId);if(!p)return;const G=pkGrp(p),cl=p.status!="closed";G.forEach(q=>{if(cl){q.status="closed";q.closedAt=today();q.closedBy=meName()}else{q.status="";delete q.closedAt;delete q.closedBy}});closeDr();refresh()};
 /* ----- start ----- */
 async function boot(){
  const r=await api("GET","/api/me",undefined,4000);
