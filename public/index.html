@@ -1235,7 +1235,7 @@ function ivParkSync(x,units){if(!x)return;const ids=x.pkIds||[],keep=[];
  units.forEach(f=>{let p=ids.map(id=>byId(DB.park,id)).find(p=>p&&p.uid==f.u.id);const row={kind:f.kind,uid:f.u.id,loc:x.ploc,driver:x.drv||"",from:x.pfrom||"",to:x.pto||"",inv:x.id};
   if(p)Object.assign(p,row);else{p={id:uid(),by:meName(),status:"open",...row};DB.park.push(p)}keep.push(p.id)});
  x.pkIds=keep}
-const ivShopKnown=n=>{n=String(n||"").trim().toLowerCase();return !!n&&DB.vend.some(v=>(v.name||"").trim().toLowerCase()==n)};
+let ivShopKnown=n=>{n=String(n||"").trim().toLowerCase();return !!n&&DB.vend.some(v=>(v.name||"").trim().toLowerCase()==n)};
 /* a shop typed in an invoice that is not saved yet: find it on the map from its location and save it as a Saved shop with its full info */
 const ivAmt=v=>{v=String(v==null?"":v).trim().replace(/^\$\s*|\s*\$$/g,"").replace(/(\d),(?=\d{3}\b)/g,"$1").replace(/\s+/g,"");if(/^free$/i.test(v))return 0;if(!/^\d+(\.\d+)?$/.test(v))return null;return +v};
 async function ivShopCreate(name,loc,park){name=String(name||"").trim();loc=String(loc||"").trim();if(!name)return false;if(park&&DB.vend.some(v=>(v.name||"")==name&&String(v.addr||"").trim().toLowerCase()==loc.toLowerCase()))return true;
@@ -3390,6 +3390,18 @@ ${kvr(t("tp_oi"),oi.length?oi.slice(0,4).map(i=>`<div>${esc(i.title)}${i.desc?` 
   foot:`${d.phone?`<a class="b" href="tel:${esc(String(d.phone).replace(/[^\d+]/g,""))}">${ic("phone",14)} ${t("vm_call")}</a>`:""}<button class="b bp" data-a="dvEdit" data-id="${id}">${ic("pen",14)} ${t("edit")}</button>`})}
 A.openDriver2=el=>driverView(el.dataset.id);A.dvEdit=el=>openDriver(el.dataset.id);
 A.gopen=el=>{const k=el.dataset.k,id=el.dataset.id;$("#gq").value="";closePops();go(k);setTimeout(()=>{if(k=="trucks")truckView(id);else if(k=="trailers")trailerView(id);else driverView(id)},30)};
+/* ----- invoice form: Shop name offers every shop (saved + Shops Map), never parkings; Parking location offers the saved parkings ----- */
+const ivMapShops=()=>(VM.pl||[]).map(p=>({name:String(p.name||"").trim(),addr:vnParts(p.note||p.desc||"").addr||""})).filter(x=>x.name&&x.name.toLowerCase()!="parking");
+{const _k=ivShopKnown;ivShopKnown=n=>{if(_k(n))return true;n=String(n||"").trim().toLowerCase();return !!n&&ivMapShops().some(x=>x.name.toLowerCase()==n)}}
+function ivShopOpts(){const seen=new Set(),o=[];[...DB.vend.filter(v=>!vnIsPark(v)).map(v=>({name:String(v.name||"").trim(),addr:v.addr||""})),...ivMapShops()].forEach(x=>{const k=x.name.toLowerCase()+"|"+String(x.addr).toLowerCase().slice(0,30);if(!x.name||seen.has(k))return;seen.add(k);o.push(x)});
+ return o.sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<option value="${esc(x.name)}" label="${esc(x.addr)}">`).join("")}
+function ivParkOpts(){const seen=new Set(),o=[];[...DB.vend.filter(vnIsPark).map(v=>v.addr),...DB.inv.filter(x=>x.reason=="parking").map(x=>x.ploc)].forEach(a=>{a=String(a||"").trim();const k=a.toLowerCase();if(!a||seen.has(k))return;seen.add(k);o.push(a)});
+ return o.map(a=>`<option value="${esc(a)}" label="${esc(t("r_t_parking"))}">`).join("")}
+{const _f=invForm;invForm=function(id){_f.apply(this,arguments);setTimeout(()=>{const dr=$("#dr"),vn=$("#f_vendor"),sl=$("#f_sloc"),rs=$("#f_reason");if(!dr||!vn)return;
+  let a=$("#ivshl"),b=$("#ivpkl");if(!a){a=document.createElement("datalist");a.id="ivshl";dr.appendChild(a)}if(!b){b=document.createElement("datalist");b.id="ivpkl";dr.appendChild(b)}
+  const fill=()=>{a.innerHTML=ivShopOpts();b.innerHTML=ivParkOpts()};fill();vn.setAttribute("list","ivshl");
+  const pk=()=>{if(sl){if(rs&&rsKey(rs.value)=="parking")sl.setAttribute("list","ivpkl");else sl.removeAttribute("list")}};pk();if(rs){rs.addEventListener("input",pk);rs.addEventListener("change",pk)}
+  if(VM.pl===undefined&&!VM.plLoaded)api("GET","/api/mymap").then(r=>{if(VM.pl===undefined){VM.pl=(r.s==200&&r.j&&r.j.places)||[];VM.plLoaded=true}if($("#ivshl"))fill()}).catch(()=>{})},80)}}
 /* ----- start ----- */
 async function boot(){
  const r=await api("GET","/api/me",undefined,4000);
