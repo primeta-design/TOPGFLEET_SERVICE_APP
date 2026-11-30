@@ -3069,17 +3069,21 @@ st_ed_on:["{0} can now edit truck and trailer statuses.","{0} endi truck va trey
 /* ===== PARKING: which truck / trailer is booked where, until when ===== */
 const PARK_DUE=2;
 const parkUnit=p=>p.kind=="trailer"?byId(DB.trailers,p.uid):byId(DB.trucks,p.uid);
-const parkRows=closed=>(DB.park||[]).filter(p=>(p.status=="closed")==!!closed).map(p=>{const u=parkUnit(p);return u?{p,u,days:p.to?dd(p.to):null}:null}).filter(Boolean).sort((a,b)=>(a.days==null?9e6:a.days)-(b.days==null?9e6:b.days));
+// one booking = one row: the truck and the trailer dropped together (same booking; older records: same place, dates and driver)
+const pkKey=p=>(p.grp||p.inv)?"b:"+(p.grp||p.inv):"l:"+[p.loc,p.from,p.to,p.driver].map(x=>String(x||"").trim().toLowerCase()).join("|");
+function pkBook(list){const out=[],by={};list.forEach(p=>{const u=parkUnit(p);if(!u)return;const k=pkKey(p)+"|"+(p.status=="closed"?"c":"o"),B=by[k]||(by[k]=[]);let g=B.find(g=>!g.units.some(x=>x.p.kind==p.kind));if(!g){g={units:[]};B.push(g);out.push(g)}g.units.push({p,u})});
+ out.forEach(g=>{g.units.sort((a,b)=>(a.p.kind=="trailer")-(b.p.kind=="trailer"));g.p=g.units[0].p;g.u=g.units[0].u;g.days=g.p.to?dd(g.p.to):null});return out}
+const parkRows=closed=>pkBook((DB.park||[]).filter(p=>(p.status=="closed")==!!closed)).sort((a,b)=>(a.days==null?9e6:a.days)-(b.days==null?9e6:b.days));
 const parkDue=()=>parkRows().filter(r=>r.days!=null&&r.days<=PARK_DUE);
 const pkWhen=d=>d==null?"–":d<0?t("pk_over",-d):d==0?t("pk_today"):d==1?t("pk_tom"):t("pk_in",d);
 const pkTag=d=>tag(pkWhen(d),d==null?"var(--mu)":d<0?"var(--rd)":d<=PARK_DUE?"var(--am)":"var(--gn)");
-const pkChip=r=>unitChip((r.p.kind=="trailer"?t("pk_trailer"):t("pk_truck"))+" "+r.u.num,r.p.kind=="trailer"?"l":"t");
+const pkChip=r=>(r.units||[r]).map(x=>unitChip((x.p.kind=="trailer"?t("pk_trailer"):t("pk_truck"))+" "+x.u.num,x.p.kind=="trailer"?"l":"t")).join(`<span style="display:inline-block;width:4px"></span>`);
 const pkScopeName=()=>{const c=curSel();if(c=="all")return t("pk_allco");if(String(c).slice(0,2)=="t:"){const tm=teamOf(String(c).slice(2));return tm?tm.n:t("pk_allco")}const co=compOf(c);return co?co.n:t("pk_allco")};
 function pkTodayCard(){if(!(DB.park||[]).some(p=>p.status!="closed"))return "";const L=parkDue();
  return `<div class="card"><div class="ch"><h2>${ic("pin",16)} ${t("pk_due_t")}</h2><span class="tg">${L.length}</span><span class="sp"></span>${canPkSend()?`<button class="b" data-a="pkSend" data-k="due">${ic("send",14)} ${t("pk_send_due")}</button><button class="b" data-a="pkSend" data-k="full">${ic("clip",14)} ${t("pk_send_full")}</button>`:""}</div>
 ${L.length?L.map(r=>`<div class="row" style="padding:9px 16px;border-top:1px solid var(--ln);flex-wrap:nowrap;cursor:pointer" data-a="pkOpen" data-id="${r.p.id}">${pkChip(r)}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.p.loc||"–")}</span><span class="mu" style="white-space:nowrap">${fd(r.p.to)}</span>${pkTag(r.days)}</div>`).join(""):`<div class="mu" style="padding:12px 16px;border-top:1px solid var(--ln)">${t("pk_due_none")}</div>`}</div>`}
 const pkQ=()=>PG.pk||(PG.pk={q:""});
-PAGES.parking=()=>{const s=pkQ(),q=s.q.toLowerCase(),tab=s.tab=="closed"?"closed":"open",open=parkRows(false),done=parkRows(true),all=tab=="closed"?done:open,L=all.filter(r=>!q||[r.u.num,r.p.loc,r.p.driver,r.p.note].join(" ").toLowerCase().includes(q)),due=open.filter(r=>r.days!=null&&r.days<=PARK_DUE).length;
+PAGES.parking=()=>{const s=pkQ(),q=s.q.toLowerCase(),tab=s.tab=="closed"?"closed":"open",open=parkRows(false),done=parkRows(true),all=tab=="closed"?done:open,L=all.filter(r=>!q||[...(r.units||[r]).map(x=>x.u.num),r.p.loc,r.p.driver,r.p.note,r.p.bnum].join(" ").toLowerCase().includes(q)),due=open.filter(r=>r.days!=null&&r.days<=PARK_DUE).length;
  const row=r=>{const c=compOf(r.u.company),cl=tab=="closed";const td=h=>`<td data-a="pkOpen" data-id="${r.p.id}" style="cursor:pointer">${h}</td>`;
   const act=cl?`<td style="white-space:nowrap;text-align:right"><button class="b bs" data-a="pkReopen" data-id="${r.p.id}">${t("reopen")}</button>${canPkDel()?` <button class="bi" data-a="pkDel" data-id="${r.p.id}" aria-label="${t("del")}">${ic("trash",14)}</button>`:""}</td>`:`<td style="white-space:nowrap;text-align:right"><button class="b bs" data-a="pkClose" data-id="${r.p.id}">${t("pk_close")}</button>${isOwnerU()?` <button class="bi" data-a="pkDel" data-id="${r.p.id}" aria-label="${t("del")}">${ic("trash",14)}</button>`:""}</td>`;
   return `<tr class="rw">${td(pkChip(r))}${td(esc(r.p.loc)||"–")}${td(esc(r.p.driver)||"–")}${td(r.p.from?fd(r.p.from):"–")}${td(r.p.to?fd(r.p.to):"–")}${td(cl?`<span class="mu">${t("pk_closed_on",r.p.closedAt?fd(r.p.closedAt):"–",esc(r.p.closedBy||"–"))}</span>`:pkTag(r.days))}${td(c?dot(c.c)+esc(c.n):"–")}${td(`<span class="mu">${esc(r.p.note)||"–"}</span>`)}${act}</tr>`};
@@ -3090,9 +3094,9 @@ ${canPkSend()?`<button class="b" data-a="pkSend" data-k="due">${ic("send",14)} $
 ${L.length?L.map(row).join(""):`<tr><td colspan="10" class="mu">${all.length?t("nomatch2"):t(tab=="closed"?"pk_none_closed":"pk_none")}</td></tr>`}</table></div></div>`};
 A.pkTab=el=>{pkQ().tab=el.dataset.v;page()};
 const pkSet=(id,fn)=>{const p=byId(DB.park,id);if(p){fn(p);refresh()}};
-A.pkClose=el=>pkSet(el.dataset.id,p=>{p.status="closed";p.closedAt=today();p.closedBy=meName()});
-A.pkReopen=el=>pkSet(el.dataset.id,p=>{p.status="";delete p.closedAt;delete p.closedBy});
-A.pkDel=el=>{const p=byId(DB.park,el.dataset.id);if(!p||!(isOwnerU()||p.status=="closed"&&canPkDel()))return;ask(t("confirm"),()=>{DB.park=DB.park.filter(y=>y.id!=p.id);refresh()})};
+A.pkClose=el=>{const p=byId(DB.park,el.dataset.id);if(!p)return;pkGrp(p).forEach(q=>{q.status="closed";q.closedAt=today();q.closedBy=meName()});refresh()};
+A.pkReopen=el=>{const p=byId(DB.park,el.dataset.id);if(!p)return;pkGrp(p).forEach(q=>{q.status="";delete q.closedAt;delete q.closedBy});refresh()};
+A.pkDel=el=>{const p=byId(DB.park,el.dataset.id);if(!p||!(isOwnerU()||p.status=="closed"&&canPkDel()))return;ask(t("confirm"),()=>{const ids=new Set(pkGrp(p).map(q=>q.id));DB.park=DB.park.filter(y=>!ids.has(y.id));refresh()})};
 A.pkToggle=()=>{const p=byId(DB.park,DR.pkId);if(!p)return;if(p.status=="closed"){p.status="";delete p.closedAt;delete p.closedBy}else{p.status="closed";p.closedAt=today();p.closedBy=meName()}closeDr();refresh()};
 const canPinMove=()=>!(typeof SERVER!="undefined"&&SERVER&&USER)||USER.owner||(S.pinMove||[]).includes(USER.id);
 const pinMovePanel=()=>edPanel("pinMove","pinMoveEd","pm_ed_t","pm_ed_s","pm_lock","pm_allowed");A.pinMoveEd=el=>edTog("pinMove",el,"pm_ed_on","pm_ed_off");
@@ -3113,7 +3117,7 @@ I.pkq=el=>{pkQ().q=el.value;page()};
 A.pkAdd=()=>pkForm();A.pkOpen=el=>pkForm(el.dataset.id);
 function pkForm(id){const x=id?byId(DB.park,id):null;DR.pkId=id;
  // one booking = the truck and/or the trailer parked together (same booking number); editing one edits the booking
- const grp=x?DB.park.filter(p=>p.id==x.id||(x.grp&&p.grp==x.grp)||(x.inv&&p.inv==x.inv)):[],gT=grp.find(p=>p.kind=="truck"),gL=grp.find(p=>p.kind=="trailer");
+ const grp=x?pkGrp(x):[],gT=grp.find(p=>p.kind=="truck"),gL=grp.find(p=>p.kind=="trailer");
  const nm=p=>{const u=p&&parkUnit(p);return u?u.num:""};
  const lw=v=>String(v||"").trim().toLowerCase(),tlOf=v=>{v=lw(v);return v?DB.trailers.find(y=>lw(y.num)==v):null};
  openForm({title:x?t("parking"):t("pk_add"),icon:"pin",save:x?t("save"):t("pk_add"),
@@ -3429,7 +3433,7 @@ function ivParkOpts(){const seen=new Set(),o=[];[...DB.vend.filter(vnIsPark).map
   if(VM.pl===undefined&&!VM.plLoaded)api("GET","/api/mymap").then(r=>{if(VM.pl===undefined){VM.pl=(r.s==200&&r.j&&r.j.places)||[];VM.plLoaded=true}if($("#ivshl"))fill()}).catch(()=>{})},80)}}
 /* ---- parking: a click on the row opens an info panel with Edit (like the truck panel) ---- */
 Object.assign(D,{pkv_bnum:["Booking number","Booking raqami","Номер бронирования"],pkv_left:["Time left","Qolgan vaqt","Осталось"],pkv_inv:["Invoice","Invoice","Счёт"],pkv_by:["Added by","Kim qo‘shgan","Кто добавил"],pkv_open:["Open","Ochiq","Открыта"],pkv_closed:["Closed","Yopilgan","Закрыта"],pkv_map:["Directions","Yo‘l","Маршрут"]});
-const pkGrp=x=>x?DB.park.filter(p=>p.id==x.id||(x.grp&&p.grp==x.grp)||(x.inv&&p.inv==x.inv)):[];
+const pkGrp=x=>{if(!x)return[];const g=pkBook((DB.park||[]).filter(p=>(p.status=="closed")==(x.status=="closed"))).find(g=>g.units.some(u=>u.p.id==x.id));return g?g.units.map(u=>u.p):[x]};
 function pkView(id){const x=byId(DB.park,id);if(!x){toast(t("tp_gone"),"er");return}DR.pkId=id;DR.cfg=null;
  const G=pkGrp(x),gT=G.find(p=>p.kind=="truck"),gL=G.find(p=>p.kind=="trailer"),uT=gT&&parkUnit(gT),uL=gL&&parkUnit(gL),u0=parkUnit(x),c=compOf((uT||uL||u0||{}).company),
   d=x.to?dd(x.to):null,cl=x.status=="closed",iv=x.inv&&byId(DB.inv,x.inv),
