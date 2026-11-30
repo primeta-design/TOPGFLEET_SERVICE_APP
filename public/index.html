@@ -1232,7 +1232,7 @@ const isNA=v=>/^(n\s*\/?\s*a|none|no|-+|—|–)$/i.test(String(v||"").trim());
 const ivTrucks=()=>{const c=typeof curSel=="function"?curSel():"all";return c&&c!="all"?scopeDB(DB,c).trucks:DB.trucks},ivTruckOf=v=>{v=String(v||"").trim().toLowerCase();return v?DB.trucks.find(y=>String(y.num||"").trim().toLowerCase()==v):null};
 /* a parking invoice also books the unit on the Parking page (one booking per unit; editing the invoice updates it) */
 function ivParkSync(x,units){if(!x)return;const ids=x.pkIds||[],keep=[];
- units.forEach(f=>{let p=ids.map(id=>byId(DB.park,id)).find(p=>p&&p.uid==f.u.id);const row={kind:f.kind,uid:f.u.id,loc:x.ploc,driver:x.drv||"",from:x.pfrom||"",to:x.pto||"",inv:x.id};
+ units.forEach(f=>{let p=ids.map(id=>byId(DB.park,id)).find(p=>p&&p.uid==f.u.id);const row={kind:f.kind,uid:f.u.id,loc:x.ploc,driver:x.drv||"",from:x.pfrom||"",to:x.pto||"",inv:x.id,bnum:x.num||""};
   if(p)Object.assign(p,row);else{p={id:uid(),by:meName(),status:"open",...row};DB.park.push(p)}keep.push(p.id)});
  x.pkIds=keep}
 let ivShopKnown=n=>{n=String(n||"").trim().toLowerCase();return !!n&&DB.vend.some(v=>(v.name||"").trim().toLowerCase()==n)};
@@ -3111,13 +3111,38 @@ pk_lock:["Only the owner (or people the owner approved) can delete closed parkin
 pk_ed_on:["{0} can now delete closed parking records.","{0} endi yopilgan parking yozuvlarini o‘chira oladi.","{0} теперь может удалять закрытые записи парковки."],pk_ed_off:["{0} can no longer delete parking records.","{0} endi parking yozuvlarini o‘chira olmaydi.","{0} больше не может удалять записи парковки."]});
 I.pkq=el=>{pkQ().q=el.value;page()};
 A.pkAdd=()=>pkForm();A.pkOpen=el=>pkForm(el.dataset.id);
-function pkForm(id){const x=id?byId(DB.park,id):null,u=x?parkUnit(x):null;DR.pkId=id;
+function pkForm(id){const x=id?byId(DB.park,id):null;DR.pkId=id;
+ // one booking = the truck and/or the trailer parked together (same booking number); editing one edits the booking
+ const grp=x?DB.park.filter(p=>p.id==x.id||(x.grp&&p.grp==x.grp)||(x.inv&&p.inv==x.inv)):[],gT=grp.find(p=>p.kind=="truck"),gL=grp.find(p=>p.kind=="trailer");
+ const nm=p=>{const u=p&&parkUnit(p);return u?u.num:""};
+ const lw=v=>String(v||"").trim().toLowerCase(),tlOf=v=>{v=lw(v);return v?DB.trailers.find(y=>lw(y.num)==v):null};
  openForm({title:x?t("parking"):t("pk_add"),icon:"pin",save:x?t("save"):t("pk_add"),
- fields:[{k:"unit",l:t("pk_unit"),req:true,unitNew:true,list:"units",ph:t("f_unit_ph"),val:u?u.num:""},{k:"loc",l:t("pk_loc"),req:true,val:x&&x.loc},{k:"driver",l:t("pk_driver"),opt:true,val:x&&x.driver},{k:"from",l:t("pk_from"),half:true,t:"date",val:(x&&x.from)||today()},{k:"to",l:t("pk_to"),half:true,t:"date",req:true,val:x&&x.to},{k:"note",l:t("m_note"),opt:true,t:"textarea",rows:2,val:x&&x.note}],
- check:o=>{if(!pkFind(o.unit))return t("pk_unit_bad");if(o.from&&o.to&&o.to<o.from)return t("pk_range");return null},
- del:x&&(isOwnerU()||x.status=="closed"&&canPkDel())?()=>{DB.park=DB.park.filter(y=>y.id!=id);refresh()}:null,
+ post:`<datalist id="pktrk"><option value="N/A">${ivTrucks().filter(y=>!y.archived).map(y=>`<option value="${esc(y.num)}">`).join("")}</datalist><datalist id="pktrl"><option value="N/A">${DB.trailers.filter(y=>!y.archived).map(y=>`<option value="${esc(y.num)}">`).join("")}</datalist><datalist id="pkdrl">${DB.drivers.map(d=>`<option value="${esc(d.name)}">`).join("")}</datalist><datalist id="pklocl">${ivParkOpts()}</datalist>`,
+ fields:[{k:"tn",l:t("iv_truck"),half:true,req:true,list:"pktrk",ph:t("iv_tn_ph"),hint:t("iv_na_h"),val:x?(nm(gT)||"N/A"):""},{k:"tl",l:t("iv_trailer"),half:true,req:true,list:"pktrl",ph:t("iv_tl_ph"),hint:t("pk_na_hl"),val:x?(nm(gL)||"N/A"):""},
+  {k:"nco",l:t("iv_nco"),t:"select",o:[["",t("tr_choosec")],...S.comps.map(c=>[c.id,c.n])],val:curCo&&curCo()!="all"?curCo():S.comps.length==1?S.comps[0].id:""},
+  {k:"loc",l:t("pk_loc"),req:true,list:"pklocl",val:x&&x.loc},{k:"bnum",l:t("iv_bnum"),req:true,val:x&&x.bnum||""},{k:"driver",l:t("pk_driver"),opt:true,list:"pkdrl",val:x&&x.driver},
+  {k:"from",l:t("pk_from"),half:true,t:"date",val:(x&&x.from)||today()},{k:"to",l:t("pk_to"),half:true,t:"date",req:true,val:x&&x.to},{k:"note",l:t("m_note"),opt:true,t:"textarea",rows:2,val:x&&x.note}],
+ check:o=>{const tn=String(o.tn||"").trim(),tl=String(o.tl||"").trim();
+  if(isNA(tn)&&isNA(tl)){["tn","tl"].forEach(k=>{const e=$("#f_"+k);if(e)e.classList.add("bad")});return t("pk_need_unit")}
+  const newT=!isNA(tn)&&!ivTruckOf(tn),newL=!isNA(tl)&&!tlOf(tl);
+  if((newT||newL&&!(ivTruckOf(tn)||{}).company)&&!o.nco){const e=$("#f_nco");if(e)e.classList.add("bad");return t("pk_nco_need")}
+  if(o.from&&o.to&&o.to<o.from)return t("pk_range");return null},
+ del:x&&(isOwnerU()||x.status=="closed"&&canPkDel())?()=>{const ids=new Set(grp.map(p=>p.id));DB.park=DB.park.filter(y=>!ids.has(y.id));refresh()}:null,
  extra:x?`${x.status=="closed"?`<span class="mu" style="font-size:calc(12px*var(--fz,1));margin-right:auto">${t("pk_closed_on",x.closedAt?fd(x.closedAt):"–",esc(x.closedBy||"–"))}</span>`:""}<button class="b" data-a="pkToggle">${t(x.status=="closed"?"reopen":"pk_close")}</button>`:"",
- onSave:o=>{const f=pkFind(o.unit),row={kind:f.kind,uid:f.u.id,loc:o.loc,driver:o.driver,from:o.from,to:o.to,note:o.note};if(x)Object.assign(x,row);else DB.park.push({id:uid(),by:meName(),...row});if(o.loc)ivShopCreate("Parking",o.loc,true);closeDr();refresh()}})}
+ onSave:o=>{const tn=String(o.tn||"").trim(),tl=String(o.tl||"").trim(),st={status:(S.stat[0]||{}).id||"",stAt:Date.now()};
+  let tk=isNA(tn)?null:ivTruckOf(tn);if(!tk&&!isNA(tn)){tk={id:uid(),added:Date.now(),num:tn.slice(0,40),company:o.nco,...st};DB.trucks.push(tk);toast(t("iv_nco_add",tk.num))}   // a unit not on the site joins that company
+  let tr=isNA(tl)?null:tlOf(tl);if(!tr&&!isNA(tl)){tr={id:uid(),num:tl.slice(0,40),company:o.nco||(tk&&tk.company)||"",type:"dry"};DB.trailers.push(tr)}
+  const g=(x&&(x.grp||x.inv))||uid(),base={loc:o.loc,bnum:String(o.bnum||"").trim().slice(0,60),driver:o.driver,from:o.from,to:o.to,note:o.note,grp:g},keep=[];
+  [tk&&{kind:"truck",u:tk},tr&&{kind:"trailer",u:tr}].filter(Boolean).forEach(f=>{let p=grp.find(p=>p.kind==f.kind&&!keep.includes(p.id));const row={...base,kind:f.kind,uid:f.u.id};
+   if(p)Object.assign(p,row);else{p={id:uid(),by:meName(),status:x?x.status||"":"",...row};if(!p.status)delete p.status;DB.park.push(p)}keep.push(p.id)});
+  if(grp.some(p=>!keep.includes(p.id))&&(isOwnerU()||canPkDel())){const drop=new Set(grp.filter(p=>!keep.includes(p.id)).map(p=>p.id));DB.park=DB.park.filter(y=>!drop.has(y.id))}   // a unit taken off the booking (now N/A)
+  if(o.loc)ivShopCreate("Parking",o.loc,true);closeDr();refresh()}});
+ setTimeout(()=>{const tn=$("#f_tn"),tl=$("#f_tl"),dv=$("#f_driver"),cb=$("#f_nco")&&$("#f_nco").closest(".fd");
+  const sync=()=>{const a=tn?tn.value.trim():"",b=tl?tl.value.trim():"",tk=!isNA(a)&&ivTruckOf(a),d=tk&&driverOf(tk.id);
+   if(dv&&d&&(!dv.value.trim()||dv.dataset.auto==dv.value)){dv.value=d.name;dv.dataset.auto=d.name}
+   const nT=a&&!isNA(a)&&!tk,nL=b&&!isNA(b)&&!tlOf(b)&&!(tk&&tk.company);if(cb){cb.style.display=nT||nL?"":"none";const lb=cb.querySelector("label");if(lb)lb.firstChild.textContent=t("pk_nco_l",[nT&&a,nL&&b].filter(Boolean).join(", "))}};
+  [tn,tl].forEach(e=>{if(e){e.addEventListener("input",sync);e.addEventListener("change",sync)}});sync()},50)}
+Object.assign(D,{pk_need_unit:["Enter the truck or the trailer (both can't be N/A).","Truck yoki treylerni kiriting (ikkalasi ham N/A bo‘lishi mumkin emas).","Укажите грузовик или прицеп (оба не могут быть N/A)."],pk_nco_need:["Pick the company for the new unit.","Yangi unit uchun kompaniyani tanlang.","Выберите компанию для нового юнита."],pk_nco_l:["{0} is not on the site — which company? ","{0} saytda yo‘q — qaysi kompaniyaniki? ","{0} нет на сайте — какой компании? "],pk_na_hl:["No trailer? Type N/A.","Treyler yo‘q bo‘lsa, N/A yozing.","Нет прицепа — напишите N/A."]});
 function pkFind(n){n=String(n||"").trim().toLowerCase();if(!n)return null;let u=DB.trucks.find(x=>String(x.num||"").trim().toLowerCase()==n);if(u)return{kind:"truck",u};u=DB.trailers.find(x=>String(x.num||"").trim().toLowerCase()==n);return u?{kind:"trailer",u}:null}
 /* send the due list / full list to the workers group: now, or at a chosen time */
 A.pkSend=el=>{if(!canPkSend())return toast(t("pks_lock"),"er");if(typeof SERVER=="undefined"||!SERVER)return toast(t("telem"),"er");const k=el.dataset.k=="full"?"full":"due",tz=(S.tg&&S.tg.tz)||"America/Chicago";PG.pkk=k;
