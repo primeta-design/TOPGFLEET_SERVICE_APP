@@ -1,0 +1,94 @@
+'use strict';
+// PTI bot test: driver groups linked by name, videos, trigger word, album to the Outsource group, reminders, site API (fake Telegram, no network).
+const path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
+const EP = require('embedded-postgres').default;
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpg3-')); try { fs.chmodSync(dir, 0o777); if (process.getuid() === 0) require('child_process').execSync('chown -R postgres ' + dir); } catch {}
+const SENT = []; const realFetch = global.fetch; let topicN = 100;
+global.fetch = async (u, o) => {
+  if (String(u).startsWith('https://api.telegram.org/bot')) {
+    const m = String(u).split('/').pop(); const b = o && typeof o.body === 'string' ? JSON.parse(o.body) : {}; SENT.push({ m, b });
+    const res = m === 'getMe' ? { ok: true, result: { username: 'testbot', id: 7 } } : m === 'createForumTopic' ? { ok: true, result: { message_thread_id: ++topicN, name: b.name } } : m === 'sendMessage' && String(b.chat_id) === '-100999' ? { ok: false, description: 'Bad Request: chat not found' } : { ok: true, result: { message_id: 1 } };
+    return { json: async () => res };
+  }
+  return realFetch(u, o);
+};
+(async () => {
+  const pg = new EP({ databaseDir: dir, user: 'tf', password: 'tf', port: 54333, persistent: false });
+  await pg.initialise(); await pg.start(); await pg.createDatabase('tf');
+  Object.assign(process.env, { DATABASE_URL: 'postgres://tf:tf@localhost:54333/tf', APP_SECRET: 'z'.repeat(40), RATE_LOGIN_MAX: '1000', ADMIN_EMAIL: 'boss@example.com', ADMIN_PASSWORD: 'Correct-Horse-9!', DATA_DIR: path.join(os.tmpdir(), 'tff3-' + process.pid), TELEGRAM_BOT_TOKEN: '123:TESTTOKEN', TELEGRAM_WEBHOOK_SECRET: 'hooksecret-hooksecret-1234567890' });
+  const { app, bootstrap } = require('../server.js'); await bootstrap();
+  const srv = app.listen(0), port = srv.address().port; let jar = '', n = 0; const errs = [];
+  const call = (method, url, body, h = {}) => new Promise(r => { const data = body === undefined ? null : JSON.stringify(body);
+    const rq = http.request({ port, method, path: url, headers: { Host: 'localhost:' + port, 'X-Requested-With': 'tf', ...(data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}), ...(jar ? { Cookie: 'tf_sid=' + jar } : {}), ...h } }, res => { let b = ''; res.on('data', d => b += d); res.on('end', () => { const sc = res.headers['set-cookie']; if (sc) { const m = /tf_sid=([^;]*)/.exec(sc[0]); if (m) jar = m[1]; } let j; try { j = JSON.parse(b); } catch {} r({ s: res.statusCode, j }); }); }); if (data) rq.write(data); rq.end(); });
+  const ok = (c, m) => { n++; if (!c) { errs.push(m); console.log('  FAIL', m); } };
+  const sleep = ms => new Promise(z => setTimeout(z, ms));
+  const H = { 'X-Telegram-Bot-Api-Secret-Token': 'hooksecret-hooksecret-1234567890' };
+  let uid = 100; const upd = u => call('POST', '/tg/hook', { update_id: ++uid, ...u }, H);
+  let lastMid = 0; const msg = (chat, title, extra) => upd({ message: { message_id: (lastMid = ++uid), date: Math.floor(Date.now() / 1000), chat: { id: chat, type: 'supergroup', title }, from: { id: 9001, first_name: 'Clay' }, ...extra } });
+  let r = await call('POST', '/api/login', { email: 'boss@example.com', password: 'Correct-Horse-9!' }); ok(r.s === 200, 'login');
+  r = await call('POST', '/api/sync', { kv: { comps: [{ id: 'c1', n: 'RAWDEAL LOGISTICS LLC' }, { id: 'c2', n: 'TURAN CARGO' }], stat: [{ id: 's1', n: 'Active', w: true }, { id: 's2', n: 'In Shop', w: false }], ptiOff: ['s2'], tg: { tz: 'America/Chicago', ptiGrp: '-100500', ptiTime: '09:30', ptiOn: true }, ptiTrig: 'pti ok, accepted' },
+    upserts: [{ c: 'trucks', id: 't1', d: { num: '8136', company: 'c1', status: 's1' } }, { c: 'trucks', id: 't2', d: { num: '#3522 - PATRICK PETIT', company: 'c2', status: 's1' } }, { c: 'trucks', id: 't3', d: { num: '04', company: 'c1', status: 's1' } }, { c: 'trucks', id: 't4', d: { num: '04', company: 'c2', status: 's2' } },
+      { c: 'drivers', id: 'd1', d: { name: 'Clay Jayshon', truck: 't1' } }] });
+  ok(r.s === 200, 'setup saved (trigger word, PTI group, statuses)');
+  r = await call('POST', '/api/sync', { kv: { tg: { ptiTime: '9:30' } } }); ok(r.s === 400, 'a bad reminder time is refused');
+
+  // the bot is added to driver groups: linked from the group name
+  SENT.length = 0; await upd({ my_chat_member: { chat: { id: -1007001, type: 'supergroup', title: 'RAWDEAL 8136 Clay Jayshon' }, new_chat_member: { status: 'member', user: { id: 7 } } } }); await sleep(300);
+  let st = (await call('GET', '/api/state')).j.DB;
+  ok(st.trucks.find(t => t.id === 't1').tg === '-1007001' && SENT.some(x => x.m === 'sendMessage' && String(x.b.chat_id) === '-1007001' && /connected to truck <b>8136<\/b> · RAWDEAL/.test(x.b.text)), 'added to "RAWDEAL 8136 Clay Jayshon" → linked to truck 8136 (RAWDEAL) and says so');
+  await upd({ my_chat_member: { chat: { id: -1007002, type: 'supergroup', title: '3522 Patrick' }, new_chat_member: { status: 'member', user: { id: 7 } } } }); await sleep(200);
+  await upd({ my_chat_member: { chat: { id: -1007003, type: 'supergroup', title: 'Truck 04 Demetrious' }, new_chat_member: { status: 'member', user: { id: 7 } } } }); await sleep(200);
+  await upd({ my_chat_member: { chat: { id: -1007004, type: 'supergroup', title: 'TURAN 04 team' }, new_chat_member: { status: 'member', user: { id: 7 } } } }); await sleep(200);
+  st = (await call('GET', '/api/state')).j.DB;
+  ok(st.trucks.find(t => t.id === 't2').tg === '-1007002', 'a truck number written with its driver ("#3522 - PATRICK PETIT") is found');
+  ok(!st.trucks.some(t => t.tg === '-1007003') && st.trucks.find(t => t.id === 't4').tg === '-1007004', 'number in two companies: no company in the name → not linked; company in the name → that company’s truck');
+  r = await call('GET', '/api/pti'); ok(r.s === 200 && r.j.groups.some(g => g.chat === '-1007003' && !g.truck), 'the unmatched group is listed for the owner');
+  r = await call('POST', '/api/pti/link', { chat: '-1007003', truck: 't3' }); st = (await call('GET', '/api/state')).j.DB; ok(r.s === 200 && st.trucks.find(t => t.id === 't3').tg === '-1007003', 'the owner links it by hand');
+
+  // reminders: once a day, OFF statuses skipped, a gone group unlinked
+  SENT.length = 0; r = await call('POST', '/api/pti/remind-now', {}); await sleep(200);
+  const rem = SENT.filter(x => x.m === 'sendMessage');
+  ok(r.s === 200 && r.j.sent === 3 && rem.some(x => String(x.b.chat_id) === '-1007001' && /PTI/.test(x.b.text) && /8136/.test(x.b.text)) && !rem.some(x => String(x.b.chat_id) === '-1007004'), 'reminders go to every linked truck not done (In Shop = OFF is skipped)');
+
+  // driver posts 2 videos, a stranger says the trigger word, then the team member replies
+  const vid = (fid, dur) => msg(-1007001, 'RAWDEAL 8136 Clay Jayshon', { video: { file_id: fid, duration: dur } });
+  await vid('V1', 40); await vid('V2', 55); await sleep(200);
+  const v2 = lastMid;
+  SENT.length = 0; await msg(-1007001, 'RAWDEAL 8136 Clay Jayshon', { text: 'pti ok', from: { id: 4242, first_name: 'Stranger' }, reply_to_message: { message_id: v2, date: Math.floor(Date.now() / 1000), from: { id: 9001 }, video: { file_id: 'V2', duration: 55 } } }); await sleep(300);
+  ok(!SENT.some(x => /sendMediaGroup|sendVideo/.test(x.m)), 'the trigger word from someone not on the team does nothing');
+  r = await call('POST', '/api/tg/code'); await upd({ message: { message_id: ++uid, date: Math.floor(Date.now() / 1000), text: '/start ' + r.j.code, chat: { id: 5555, type: 'private' }, from: { id: 5555 } } }); await sleep(300);
+  SENT.length = 0; await msg(-1007001, 'RAWDEAL 8136 Clay Jayshon', { text: 'PTI OK 👍', from: { id: 5555, first_name: 'Boss' }, reply_to_message: { message_id: v2, date: Math.floor(Date.now() / 1000), from: { id: 9001 }, video: { file_id: 'V2', duration: 55 } } }); await sleep(400);
+  const alb = SENT.find(x => x.m === 'sendMediaGroup');
+  ok(alb && String(alb.b.chat_id) === '-100500' && alb.b.media.length === 2 && alb.b.media.map(x => x.media).join() === 'V1,V2' && /Unit 8136<\/b> · RAWDEAL LOGISTICS LLC/.test(alb.b.media[0].caption) && /Clay Jayshon/.test(alb.b.media[0].caption), 'team member replies with the trigger → both videos go as ONE album to the PTI group, unit + company under it');
+  ok(SENT.some(x => x.m === 'createForumTopic' && /RAWDEAL LOGISTICS/.test(x.b.name)) && alb.b.message_thread_id === 101, 'no RAWDEAL topic yet → one is made and the album goes into it');
+  ok(SENT.some(x => x.m === 'sendMessage' && String(x.b.chat_id) === '-1007001' && /PTI accepted/.test(x.b.text)), 'the driver group is told the PTI is accepted');
+  // a topic made by people is learnt from messages in it
+  await upd({ message: { message_id: ++uid, date: Math.floor(Date.now() / 1000), message_thread_id: 77, is_topic_message: true, text: 'hi', chat: { id: -100500, type: 'supergroup', title: 'PTI Outsource' }, from: { id: 1 }, reply_to_message: { message_id: 77, forum_topic_created: { name: 'TURAN' } } } }); await sleep(200);
+  await msg(-1007002, '3522 Patrick', { video: { file_id: 'W1', duration: 90 } }); await sleep(100); const w1 = lastMid;
+  SENT.length = 0; await msg(-1007002, '3522 Patrick', { text: 'accepted', from: { id: 5555, first_name: 'Boss' }, reply_to_message: { message_id: w1, date: Math.floor(Date.now() / 1000), from: { id: 9001 }, video: { file_id: 'W1', duration: 90 } } }); await sleep(400);
+  const one = SENT.find(x => x.m === 'sendVideo');
+  ok(one && one.b.video === 'W1' && one.b.message_thread_id === 77 && /TURAN CARGO/.test(one.b.caption) && !SENT.some(x => x.m === 'createForumTopic'), 'one video → sent as a video into the existing "TURAN" topic (learnt from the group)');
+  // done for the week: no more reminders
+  SENT.length = 0; r = await call('POST', '/api/pti/remind-now', {}); await sleep(200);
+  ok(r.j.sent === 1 && !SENT.some(x => x.m === 'sendMessage' && ['-1007001', '-1007002'].includes(String(x.b.chat_id))), 'after the PTI is accepted, that truck is not asked again this week');
+
+  // the site report
+  r = await call('GET', '/api/pti'); const wk = Object.keys(r.j.weeks).sort().pop(), W = r.j.weeks[wk];
+  ok(W.t1.done && W.t1.by === 'Admin' || (W.t1.done && W.t1.n === 2), 'report: truck 8136 done with 2 videos');
+  ok((W.t3.rem || []).length === 1 && !W.t3.done, 'report: truck 04 reminded (one day counted once), not done');
+  r = await call('POST', '/api/pti/note', { week: wk, truck: 't3', note: 'Home time' }); ok(r.s === 200 && r.j.r.note === 'Home time', 'a reason is saved');
+  r = await call('POST', '/api/pti/mark', { week: wk, truck: 't3', done: true }); ok(r.s === 200 && r.j.r.done && r.j.r.src === 'site', 'marked sent from the site');
+  r = await call('POST', '/api/pti/mark', { week: 'x', truck: 't3', done: true }); ok(r.s === 400, 'bad week refused');
+
+  // a gone group is unlinked; a renamed group is re-linked
+  await call('POST', '/api/pti/mark', { week: wk, truck: 't3', done: false });
+  await call('POST', '/api/pti/link', { chat: '-100999', truck: 't3' }); SENT.length = 0; await call('POST', '/api/pti/remind-now', {}); st = (await call('GET', '/api/state')).j.DB;
+  ok(!st.trucks.find(t => t.id === 't3').tg, 'a group the bot is no longer in is unlinked');
+  await msg(-1007003, 'Truck 04 Demetrious', { new_chat_title: 'RAWDEAL 04 Demetrious' }); await sleep(300); st = (await call('GET', '/api/state')).j.DB;
+  ok(st.trucks.find(t => t.id === 't3').tg === '-1007003', 'renaming a group to include the company re-links it');
+  await upd({ my_chat_member: { chat: { id: -1007003, type: 'supergroup', title: 'x' }, new_chat_member: { status: 'kicked', user: { id: 7 } } } }); await sleep(200); st = (await call('GET', '/api/state')).j.DB;
+  ok(!st.trucks.find(t => t.id === 't3').tg, 'bot removed from a group → the truck is unlinked');
+  r = await call('POST', '/tg/hook', {}, {}); ok(r.s === 403, 'webhook still needs the secret');
+  console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} PTI CHECKS PASSED`);
+  srv.close(); await pg.stop(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(errs.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
