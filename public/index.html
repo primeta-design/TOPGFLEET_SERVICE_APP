@@ -3086,7 +3086,22 @@ const parkUnit=p=>p.kind=="trailer"?byId(DB.trailers,p.uid):byId(DB.trucks,p.uid
 const pkKey=p=>(p.grp||p.inv)?"b:"+(p.grp||p.inv):"l:"+[p.loc,p.from,p.to,p.driver].map(x=>String(x||"").trim().toLowerCase()).join("|");
 function pkBook(list){const out=[],by={};list.forEach(p=>{const u=parkUnit(p);if(!u)return;const k=pkKey(p)+"|"+(p.status=="closed"?"c":"o"),B=by[k]||(by[k]=[]);let g=B.find(g=>!g.units.some(x=>x.p.kind==p.kind));if(!g){g={units:[]};B.push(g);out.push(g)}g.units.push({p,u})});
  out.forEach(g=>{g.units.sort((a,b)=>(a.p.kind=="trailer")-(b.p.kind=="trailer"));g.p=g.units[0].p;g.u=g.units[0].u;g.days=g.p.to?dd(g.p.to):null});return out}
-const parkRows=closed=>pkBook((DB.park||[]).filter(p=>(p.status=="closed")==!!closed)).sort((a,b)=>(a.days==null?9e6:a.days)-(b.days==null?9e6:b.days));
+// an extension (same place, a unit in common, the dates touch or overlap) is shown as one row: first day → last day
+const pkLocK=v=>String(v||"").toLowerCase().replace(/,?\s*united states( of america)?$/,"").replace(/[^a-z0-9]+/g,"").slice(0,28);
+function pkMerge(G){const out=[],dn=v=>v?new Date(v+"T12:00:00").getTime()/864e5:null;
+ G.slice().sort((a,b)=>String(a.p.from||a.p.to||"").localeCompare(String(b.p.from||b.p.to||""))).forEach(g=>{
+  const lk=pkLocK(g.p.loc),gf=dn(g.p.from||g.p.to),gt=dn(g.p.to||g.p.from),ids=new Set(g.units.map(x=>x.p.kind+":"+x.p.uid));
+  const o=lk&&out.find(o=>o.lk==lk&&o.units.some(x=>ids.has(x.p.kind+":"+x.p.uid))&&gf!=null&&o.tN!=null&&gf<=o.tN+1&&(gt==null||gt>=o.fN-1));
+  if(o){o.segs.push(g);g.units.forEach(x=>{const k=x.p.kind+":"+x.p.uid,i=o.units.findIndex(y=>y.p.kind+":"+y.p.uid==k);if(i<0)o.units.push(x);else o.units[i]=x});if(gt!=null&&gt>o.tN)o.tN=gt;if(gf!=null&&gf<o.fN)o.fN=gf}
+  else out.push({lk,segs:[g],units:g.units.slice(),fN:gf,tN:gt})});
+ return out.map(o=>{if(o.segs.length==1)return Object.assign(o.segs[0],{segs:o.segs});
+  const S2=o.segs.slice().sort((a,b)=>String(a.p.to||"").localeCompare(String(b.p.to||""))),last=S2[S2.length-1].p,uq=a=>[...new Set(a.map(x=>String(x||"").trim()).filter(Boolean))];
+  const from=S2.map(g=>g.p.from).filter(Boolean).sort()[0]||last.from,P={...last,from,driver:uq(S2.map(g=>g.p.driver)).join(" / "),note:uq(S2.map(g=>g.p.note)).join(" · "),bnum:uq(S2.map(g=>g.p.bnum)).join(", ")};
+  o.units.sort((a,b)=>(a.p.kind=="trailer")-(b.p.kind=="trailer"));return {segs:S2,units:o.units,p:P,u:o.units[0].u,days:P.to?dd(P.to):null}})}
+const pkExtH=r=>r&&r.segs&&r.segs.length>1?`<div class="mu" style="font-size:calc(11px*var(--fz,1));white-space:nowrap;margin-top:2px" title="${esc(r.segs.map(g=>(g.p.from?fd(g.p.from):"–")+" → "+(g.p.to?fd(g.p.to):"–")).join("\n"))}">↻ ${t("pk_ext_n",r.segs.length-1)}</div>`:"";
+const pkAll=x=>{if(!x)return[];const r=pkMerge(pkBook((DB.park||[]).filter(p=>(p.status=="closed")==(x.status=="closed")))).find(r=>r.segs.some(g=>g.units.some(u=>u.p.id==x.id)));return r?r.segs.flatMap(g=>g.units.map(u=>u.p)):[x]};
+Object.assign(D,{pk_ext_n:["extended ×{0}","{0} marta uzaytirilgan","продлено ×{0}"],pk_hist:["Booking history","Booking tarixi","История бронирований"]});
+const parkRows=closed=>pkMerge(pkBook((DB.park||[]).filter(p=>(p.status=="closed")==!!closed))).sort((a,b)=>(a.days==null?9e6:a.days)-(b.days==null?9e6:b.days));
 const parkDue=()=>parkRows().filter(r=>r.days!=null&&r.days<=PARK_DUE);
 const pkWhen=d=>d==null?"–":d<0?t("pk_over",-d):d==0?t("pk_today"):d==1?t("pk_tom"):t("pk_in",d);
 const pkTag=d=>tag(pkWhen(d),d==null?"var(--mu)":d<0?"var(--rd)":d<=PARK_DUE?"var(--am)":"var(--gn)");
@@ -3099,7 +3114,7 @@ const pkQ=()=>PG.pk||(PG.pk={q:""});
 PAGES.parking=()=>{const s=pkQ(),q=s.q.toLowerCase(),tab=s.tab=="closed"?"closed":"open",open=parkRows(false),done=parkRows(true),all=tab=="closed"?done:open,L=all.filter(r=>!q||[...(r.units||[r]).map(x=>x.u.num),r.p.loc,r.p.driver,r.p.note,r.p.bnum].join(" ").toLowerCase().includes(q)),due=open.filter(r=>r.days!=null&&r.days<=PARK_DUE).length;
  const row=r=>{const c=compOf(r.u.company),cl=tab=="closed";const td=h=>`<td data-a="pkOpen" data-id="${r.p.id}" style="cursor:pointer">${h}</td>`;
   const act=cl?`<td style="white-space:nowrap;text-align:right"><button class="b bs" data-a="pkReopen" data-id="${r.p.id}">${t("reopen")}</button>${canPkDel()?` <button class="bi" data-a="pkDel" data-id="${r.p.id}" aria-label="${t("del")}">${ic("trash",14)}</button>`:""}</td>`:`<td style="white-space:nowrap;text-align:right"><button class="b bs" data-a="pkClose" data-id="${r.p.id}">${t("pk_close")}</button>${isOwnerU()?` <button class="bi" data-a="pkDel" data-id="${r.p.id}" aria-label="${t("del")}">${ic("trash",14)}</button>`:""}</td>`;
-  return `<tr class="rw">${td(pkChip(r))}${td(esc(r.p.loc)||"–")}${td(esc(r.p.driver)||"–")}${td(r.p.from?fd(r.p.from):"–")}${td(r.p.to?fd(r.p.to):"–")}${td(cl?`<span class="mu">${t("pk_closed_on",r.p.closedAt?fd(r.p.closedAt):"–",esc(r.p.closedBy||"–"))}</span>`:pkTag(r.days))}${td(c?dot(c.c)+esc(c.n):"–")}${td(`<span class="mu">${esc(r.p.note)||"–"}</span>`)}${act}</tr>`};
+  return `<tr class="rw">${td(pkChip(r))}${td(esc(r.p.loc)||"–")}${td(esc(r.p.driver)||"–")}${td(r.p.from?fd(r.p.from):"–")}${td((r.p.to?fd(r.p.to):"–")+pkExtH(r))}${td(cl?`<span class="mu">${t("pk_closed_on",r.p.closedAt?fd(r.p.closedAt):"–",esc(r.p.closedBy||"–"))}</span>`:pkTag(r.days))}${td(c?dot(c.c)+esc(c.n):"–")}${td(`<span class="mu">${esc(r.p.note)||"–"}</span>`)}${act}</tr>`};
  return `<div class="pg w"><div class="row" style="margin-bottom:12px"><h2 style="margin:0;font-size:calc(17px*var(--fz,1))">${t("parking")}</h2>${tabsH([["open",t("i_open"),open.length],["closed",t("i_closed"),done.length]],tab,"pkTab")}${due?`<span class="tg" style="color:var(--am)">${t("pk_due_n",due)}</span>`:""}<span class="sp"></span>
 <div class="gs" style="width:200px;display:block">${ic("srch",15)}<input id="pkq" data-i="pkq" value="${esc(s.q)}" placeholder="${esc(t("pk_q"))}" aria-label="${esc(t("pk_q"))}"></div>
 ${canPkSend()?`<button class="b" data-a="pkSend" data-k="due">${ic("send",14)} ${t("pk_send_due")}</button><button class="b" data-a="pkSend" data-k="full">${ic("clip",14)} ${t("pk_send_full")}</button>`:""}<button class="b bp" data-a="pkAdd">${ic("plus",15)} ${t("pk_add")}</button></div>
@@ -3107,9 +3122,9 @@ ${canPkSend()?`<button class="b" data-a="pkSend" data-k="due">${ic("send",14)} $
 ${L.length?L.map(row).join(""):`<tr><td colspan="10" class="mu">${all.length?t("nomatch2"):t(tab=="closed"?"pk_none_closed":"pk_none")}</td></tr>`}</table></div></div>`};
 A.pkTab=el=>{pkQ().tab=el.dataset.v;page()};
 const pkSet=(id,fn)=>{const p=byId(DB.park,id);if(p){fn(p);refresh()}};
-A.pkClose=el=>{const p=byId(DB.park,el.dataset.id);if(!p)return;pkGrp(p).forEach(q=>{q.status="closed";q.closedAt=today();q.closedBy=meName()});refresh()};
-A.pkReopen=el=>{const p=byId(DB.park,el.dataset.id);if(!p)return;pkGrp(p).forEach(q=>{q.status="";delete q.closedAt;delete q.closedBy});refresh()};
-A.pkDel=el=>{const p=byId(DB.park,el.dataset.id);if(!p||!(isOwnerU()||p.status=="closed"&&canPkDel()))return;ask(t("confirm"),()=>{const ids=new Set(pkGrp(p).map(q=>q.id));DB.park=DB.park.filter(y=>!ids.has(y.id));refresh()})};
+A.pkClose=el=>{const p=byId(DB.park,el.dataset.id);if(!p)return;pkAll(p).forEach(q=>{q.status="closed";q.closedAt=today();q.closedBy=meName()});refresh()};
+A.pkReopen=el=>{const p=byId(DB.park,el.dataset.id);if(!p)return;pkAll(p).forEach(q=>{q.status="";delete q.closedAt;delete q.closedBy});refresh()};
+A.pkDel=el=>{const p=byId(DB.park,el.dataset.id);if(!p||!(isOwnerU()||p.status=="closed"&&canPkDel()))return;ask(t("confirm"),()=>{const ids=new Set(pkAll(p).map(q=>q.id));DB.park=DB.park.filter(y=>!ids.has(y.id));refresh()})};
 A.pkToggle=()=>{const p=byId(DB.park,DR.pkId);if(!p)return;if(p.status=="closed"){p.status="";delete p.closedAt;delete p.closedBy}else{p.status="closed";p.closedAt=today();p.closedBy=meName()}closeDr();refresh()};
 const canPinMove=()=>!(typeof SERVER!="undefined"&&SERVER&&USER)||USER.owner||(S.pinMove||[]).includes(USER.id);
 const pinMovePanel=()=>edPanel("pinMove","pinMoveEd","pm_ed_t","pm_ed_s","pm_lock","pm_allowed");A.pinMoveEd=el=>edTog("pinMove",el,"pm_ed_on","pm_ed_off");
@@ -3447,8 +3462,9 @@ function ivParkOpts(){const seen=new Set(),o=[];[...DB.vend.filter(vnIsPark).map
 /* ---- parking: a click on the row opens an info panel with Edit (like the truck panel) ---- */
 Object.assign(D,{pkv_bnum:["Booking number","Booking raqami","Номер бронирования"],pkv_left:["Time left","Qolgan vaqt","Осталось"],pkv_inv:["Invoice","Invoice","Счёт"],pkv_by:["Added by","Kim qo‘shgan","Кто добавил"],pkv_open:["Open","Ochiq","Открыта"],pkv_closed:["Closed","Yopilgan","Закрыта"],pkv_map:["Directions","Yo‘l","Маршрут"]});
 const pkGrp=x=>{if(!x)return[];const g=pkBook((DB.park||[]).filter(p=>(p.status=="closed")==(x.status=="closed"))).find(g=>g.units.some(u=>u.p.id==x.id));return g?g.units.map(u=>u.p):[x]};
-function pkView(id){const x=byId(DB.park,id);if(!x){toast(t("tp_gone"),"er");return}DR.pkId=id;DR.cfg=null;
- const G=pkGrp(x),gT=G.find(p=>p.kind=="truck"),gL=G.find(p=>p.kind=="trailer"),uT=gT&&parkUnit(gT),uL=gL&&parkUnit(gL),u0=parkUnit(x),c=compOf((uT||uL||u0||{}).company),
+function pkView(id){const x0=byId(DB.park,id);if(!x0){toast(t("tp_gone"),"er");return}DR.pkId=id;DR.cfg=null;
+ const R=pkMerge(pkBook((DB.park||[]).filter(p=>(p.status=="closed")==(x0.status=="closed")))).find(r=>r.segs.some(g=>g.units.some(u=>u.p.id==x0.id))),x=R?R.p:x0,
+  G=R?R.units.map(u=>u.p):pkGrp(x0),gT=G.find(p=>p.kind=="truck"),gL=G.find(p=>p.kind=="trailer"),uT=gT&&parkUnit(gT),uL=gL&&parkUnit(gL),u0=parkUnit(x),c=compOf((uT||uL||u0||{}).company),
   d=x.to?dd(x.to):null,cl=x.status=="closed",iv=x.inv&&byId(DB.inv,x.inv),
   uB=(u,k)=>u?`<button class="lnk" data-a="${k=="t"?"tvOpen":"openTrailer"}" data-id="${u.id}">${unitChip((k=="t"?t("pk_truck"):t("pk_trailer"))+" "+u.num,k)}</button>`:noneV("N/A");
  drawer({icon:"pin",title:`${t("parking")} ${[uT&&uT.num,uL&&uL.num].filter(Boolean).map(n=>`<span class="tvu">${esc(n)}</span>`).join(" ")}`,
@@ -3462,6 +3478,7 @@ ${kvT(t("pk_from"),x.from?esc(fd(x.from)):noneV())}
 ${kvT(t("pk_to"),x.to?`${esc(fd(x.to))}${cl?"":` <span style="margin-left:6px">${pkTag(d)}</span>`}`:noneV())}
 ${iv?kvT(t("pkv_inv"),`<button class="lnk" data-a="pkvInv" data-id="${iv.id}">${esc(money(iv.amt))}${iv.num?" · #"+esc(iv.num):""} · ${esc(fd(iv.date))}</button>`):""}
 ${x.note?kvT(t("m_note"),`<span style="white-space:pre-wrap">${esc(x.note)}</span>`):""}
+${R&&R.segs.length>1?kvT(t("pk_hist"),R.segs.map(g=>`<div>${g.p.from?esc(fd(g.p.from)):"–"} → ${g.p.to?esc(fd(g.p.to)):"–"}${g.p.bnum?` <span class="mu">· #${esc(g.p.bnum)}</span>`:""}</div>`).join("")):""}
 ${x.by?kvT(t("pkv_by"),esc(x.by)):""}</div>`,
   foot:`<button class="b" data-a="pkToggle">${t(cl?"reopen":"pk_close")}</button><button class="b bp" data-a="pkvEdit" data-id="${id}">${ic("pen",14)} ${t("edit")}</button>`})}
 A.pkOpen=el=>{closePops&&closePops();pkView(el.dataset.id)};
@@ -3469,13 +3486,24 @@ A.pkvEdit=el=>pkForm(el.dataset.id);
 A.pkvMap=el=>{const p=byId(DB.park,el.dataset.id);if(p&&p.loc)window.open("https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(p.loc),"_blank","noopener")};
 A.pkvInv=el=>{closeDr();if(typeof invForm=="function")invForm(el.dataset.id)};
 // closing / reopening acts on the whole booking (truck and trailer together)
-A.pkToggle=()=>{const p=byId(DB.park,DR.pkId);if(!p)return;const G=pkGrp(p),cl=p.status!="closed";G.forEach(q=>{if(cl){q.status="closed";q.closedAt=today();q.closedBy=meName()}else{q.status="";delete q.closedAt;delete q.closedBy}});closeDr();refresh()};
+A.pkToggle=()=>{const p=byId(DB.park,DR.pkId);if(!p)return;const G=pkAll(p),cl=p.status!="closed";G.forEach(q=>{if(cl){q.status="closed";q.closedAt=today();q.closedBy=meName()}else{q.status="";delete q.closedAt;delete q.closedBy}});closeDr();refresh()};
+/* ----- every driver name typed anywhere (invoices, parking, inspections) becomes a driver on the Drivers page ----- */
+// "Zahirullah / Malyar", "Jatavious & Ashley" are team drivers: each one is added
+const drvSplit=v=>String(v||"").split(/\s*(?:\/|&|\+|,|;|\band\b)\s*/i).map(x=>x.replace(/\s+/g," ").trim()).filter(x=>x.length>=2&&/[a-z]/i.test(x)&&!/^(n\/?a|none|no driver|unknown|tbd|-+)$/i.test(x));
+function drvSync(){if(!DB||!DB.drivers)return 0;const have=new Set(DB.drivers.map(d=>String(d.name||"").trim().toLowerCase())),add=[];
+ const put=(v,co,src)=>drvSplit(v).forEach(n=>{const k=n.toLowerCase();if(have.has(k))return;have.add(k);add.push({id:uid(),name:n.slice(0,80),company:co||"",duty:"on",auto:src,added:Date.now()})});
+ (DB.inv||[]).forEach(x=>{if(x.drv){const tk=x.truck&&byId(DB.trucks,x.truck);put(x.drv,(tk&&tk.company)||x.co||"","inv")}});
+ (DB.park||[]).forEach(p=>{if(p.driver){const u=parkUnit(p);put(p.driver,u&&u.company,"park")}});
+ (DB.insp||[]).forEach(x=>{if(x.driver){const u=typeof unitByNum=="function"&&unitByNum(x.unit);put(x.driver,u&&u.company,"insp")}});
+ if(add.length)DB.drivers.push(...add);return add.length}
+{const _sv=save;save=function(){try{drvSync()}catch(e){}return _sv.apply(this,arguments)}}
+setTimeout(function tick(){try{if(S.in&&DB&&DB.drivers&&drvSync())refresh()}catch(e){}setTimeout(tick,30000)},4000);   // names that came in from Telegram / the AI bot
 /* ----- start ----- */
 async function boot(){
  const r=await api("GET","/api/me",undefined,4000);
  if(r.json){SERVER=true;PULL=pullRemote;
   // never reuse data left in this browser by the local demo mode
-  const keep={lang:S.lang,theme:S.theme,col:S.col,sm:S.sm},p=ld("tf2_p",{});S=Object.assign(DEF_S(),keep,p);S.in=false;DB=DEF_D();save=serverSave;
+  const keep={lang:S.lang,theme:S.theme,col:S.col,sm:S.sm},p=ld("tf2_p",{});S=Object.assign(DEF_S(),keep,p);S.in=false;DB=DEF_D();save=function(){try{drvSync()}catch(e){}return serverSave.apply(this,arguments)};
   if(r.s==200&&r.j&&r.j.user){USER=r.j.user;applyPrefs(USER);if(USER.need2fa)S.in=true;else if(await loadRemote()){S.in=true}else USER=null}}
  const rsm=SERVER&&location.pathname.match(/^\/r\/([A-Za-z0-9_-]{24,64})$/);if(rsm){RS={tok:rsm[1]};render();const rr=await api("GET","/api/roadside/"+rsm[1]);if(rr.j&&rr.j.hide)RS_HIDE=rr.j.hide;RS=rr.s==200&&rr.j&&rr.j.unit?{tok:rsm[1],d:rr.j}:{tok:rsm[1],bad:true};render();return}
  const im=SERVER&&location.pathname.match(/^\/invite\/([A-Za-z0-9_-]{20,100})$/);
