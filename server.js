@@ -843,6 +843,12 @@ app.post('/api/pti/link', auth(), staff, intOk, wrap(async (req, res) => {
   if (!TGD.pti) return res.status(503).json({ error: 'off' });
   const r = await TGD.pti.link(b.chat, b.truck, req.u.id); audit(req.u.id, 'pti.link', b.chat, { truck: b.truck }, req.ip); res.json({ ok: true, num: r && r.num });
 }));
+app.post('/api/pti/group', auth(), staff, intOk, wrap(async (req, res) => {   // a group's own name on the site (and its truck), or a group added by its id
+  const b = req.body || {}; if (!(typeof b.chat === 'string' && /^-?\d{5,20}$/.test(b.chat)) || typeof (b.name ?? '') !== 'string' || String(b.name || '').length > 120 || !(b.truck === undefined || b.truck === '' || okId(b.truck))) return res.status(400).json({ error: 'bad' });
+  if (!TGD.pti) return res.status(503).json({ error: 'off' });
+  if (b.drop) { await TGD.pti.dropGroup(b.chat); audit(req.u.id, 'pti.group.drop', b.chat, {}, req.ip); return res.json({ ok: true }); }
+  const r = await TGD.pti.nameGroup(b.chat, String(b.name || '').trim(), b.truck || '', req.u.id); audit(req.u.id, 'pti.group', b.chat, { name: b.name, truck: r.truck }, req.ip); res.json({ ok: true, ...r });
+}));
 app.post('/api/pti/remind-now', limit('ptinow', 10, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
   if (!TG.enabled() || !TGD.pti) return res.status(503).json({ error: 'off' });
   const { DB, S } = await loadAll(), n = TG.nowIn((S.tg && S.tg.tz) || 'America/Chicago'); res.json({ ok: true, sent: await TGD.pti.tick(n, S, DB, true) });
