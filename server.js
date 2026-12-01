@@ -16,7 +16,7 @@ const LOGIN_MAX = +process.env.RATE_LOGIN_MAX || 12;
 const SESSION_HOURS = 12, PW_STAGE_MIN = 10, LOCK_AFTER = 5, LOCK_MIN = 15;
 const COLLS = new Set(['trucks', 'trailers', 'drivers', 'issues', 'plans', 'svc', 'docs', 'inv', 'vend', 'links', 'hist', 'insp', 'park']);
 const KV_FLEET = new Set(['pti', 'ck', 'ph']);          // fleet-wide documents (members may write)
-const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove'];   // admin-only
+const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd'];   // admin-only
 const ROLES = new Set(['admin', 'member', 'driver']);
 
 const app = express();
@@ -427,15 +427,16 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
     if (KV_FLEET.has(k)) { if (JSON.stringify(kv[k]).length > 400000) return res.status(400).json({ error: 'bad' }); }
     else if (SETTING_KEYS.includes(k)) {
       let okk = req.u.role === 'admin' || !!req.u.is_owner;
-      if (k === 'prioEd' || k === 'compEd' || k === 'intEd' || k === 'stEd' || k === 'pkDel' || k === 'pkSend' || k === 'pinMove') { okk = !!req.u.is_owner; if (!(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(okId))) return res.status(400).json({ error: 'bad' }); }
+      if (k === 'prioEd' || k === 'compEd' || k === 'intEd' || k === 'stEd' || k === 'pkDel' || k === 'pkSend' || k === 'pinMove' || k === 'ptiTrigEd') { okk = !!req.u.is_owner; if (!(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(okId))) return res.status(400).json({ error: 'bad' }); }
       else if (k === 'stat') { const pe = (await q("SELECT value FROM kv WHERE key='stEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); }   // truck statuses: owner, or people the owner approved
       else if (k === 'tstat') { const pe = (await q("SELECT value FROM kv WHERE key='stEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); if (!(Array.isArray(kv[k]) && kv[k].length >= 1 && kv[k].length <= 40 && kv[k].every(x => x && okId(x.id) && typeof x.n === 'string' && x.n.length <= 60))) return res.status(400).json({ error: 'bad' }); }   // trailer statuses: owner, or people the owner allowed
+      else if (k === 'ptiTrig') { const pe = (await q("SELECT value FROM kv WHERE key='ptiTrigEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad' }); }   // the PTI trigger word: owner, or people the owner approved
       else if (k === 'prio') { const pe = (await q("SELECT value FROM kv WHERE key='prioEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); }   // priorities: owner, or people the owner allowed
       else if (k === 'comps' || k === 'teams') { const pe = (await q("SELECT value FROM kv WHERE key='compEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); }   // companies and teams: owner, or people the owner allowed
       if (k === 'tg' || k === 'tmAcc') {
         okk = await canInt(req.u);
         if (k === 'tg') { const g = kv[k], idOk = v => v === undefined || v === '' || (typeof v === 'string' && /^-?\d{5,20}$/.test(v)), tzOk = v => { try { new Intl.DateTimeFormat('en', { timeZone: v }); return typeof v === 'string' && v.length < 60; } catch { return false; } };
-          if (!(g && typeof g === 'object' && !Array.isArray(g) && idOk(g.work) && (g.topic === undefined || g.topic === '' || /^\d{1,12}$/.test(String(g.topic))) && (g.tz === undefined || g.tz === '' || tzOk(g.tz)) && (g.times === undefined || (Array.isArray(g.times) && g.times.length <= 24 && g.times.every(x => /^\d\d:\d\d$/.test(x)))))) return res.status(400).json({ error: 'bad' }); }
+          if (!(g && typeof g === 'object' && !Array.isArray(g) && idOk(g.work) && (g.topic === undefined || g.topic === '' || /^\d{1,12}$/.test(String(g.topic))) && (g.tz === undefined || g.tz === '' || tzOk(g.tz)) && (g.times === undefined || (Array.isArray(g.times) && g.times.length <= 24 && g.times.every(x => /^\d\d:\d\d$/.test(x)))) && idOk(g.ptiGrp) && (g.ptiTime === undefined || g.ptiTime === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(g.ptiTime)) && (g.ptiOn === undefined || typeof g.ptiOn === 'boolean'))) return res.status(400).json({ error: 'bad' }); }
       }
       if (k === 'hideF') { const h = kv[k], okL = L => L === undefined || (Array.isArray(L) && L.length <= 20 && L.every(x => typeof x === 'string' && /^[a-z]{1,12}$/.test(x))); if (!(h && typeof h === 'object' && !Array.isArray(h) && okL(h.tr) && okL(h.tl))) return res.status(400).json({ error: 'bad' }); okk = !!req.u.is_owner; }   // hidden truck / trailer fields: the owner only
       if (k === 'comps' && !(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(c => c && okId(c.id) && typeof c.n === 'string' && c.n.length <= 120 && ['inv', 'mgr'].every(f => c[f] === undefined || c[f] === '' || (typeof c[f] === 'string' && /^-?\d{5,20}$/.test(c[f])))))) return res.status(400).json({ error: 'bad' });
@@ -823,6 +824,30 @@ app.post('/api/tg/send-now', limit('tgnow', 20, 10 * 60e3), auth(), staff, intOk
   if (!TG.enabled()) return res.status(503).json({ error: 'off' }); const { DB, S } = await loadAll(); const r = await TG.sendWorkersList(S, DB, true); res.json({ ok: !!r.ok, error: r.ok ? null : r.description });
 }));
 
+// ---------- PTI: weekly pre-trip videos through the drivers' Telegram groups (lib/pti.js) ----------
+const TGD = { q, loadAll, scopeState, allowedOf, audit, dataDir: DATA_DIR };
+const ptiGuard = ro => wrap(async (req, res, next) => { const lim = [...await denyOf(req.u), ...(ro ? await roOf(req.u) : [])]; if (lim.includes('pti')) return res.status(403).json({ error: 'section' }); if (!TGD.pti) return res.status(503).json({ error: 'off' }); next(); });
+const ptiTrucks = async u => { const A = allowedOf(u), { DB } = await loadAll(); return new Set((DB.trucks || []).filter(t => !A || A.has(t.company)).map(t => t.id)); };
+const okWeek = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v);
+app.get('/api/pti', auth(), staff, ptiGuard(false), wrap(async (req, res) => { const A = allowedOf(req.u); res.json(await TGD.pti.view(A ? await ptiTrucks(req.u) : null, await canInt(req.u))); }));
+app.post('/api/pti/mark', auth(), staff, ptiGuard(true), wrap(async (req, res) => {
+  const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || !(await ptiTrucks(req.u)).has(b.truck)) return res.status(400).json({ error: 'bad' });
+  const r = await TGD.pti.mark(b.week, b.truck, !!b.done, req.u.name); audit(req.u.id, 'pti.mark', b.truck, { week: b.week, done: !!b.done }, req.ip); res.json({ ok: true, r });
+}));
+app.post('/api/pti/note', auth(), staff, ptiGuard(true), wrap(async (req, res) => {
+  const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || typeof (b.note ?? '') !== 'string' || String(b.note || '').length > 200 || !(await ptiTrucks(req.u)).has(b.truck)) return res.status(400).json({ error: 'bad' });
+  res.json({ ok: true, r: await TGD.pti.note(b.week, b.truck, String(b.note || '').trim()) });
+}));
+app.post('/api/pti/link', auth(), staff, intOk, wrap(async (req, res) => {
+  const b = req.body || {}; if (!(typeof b.chat === 'string' && /^-?\d{5,20}$/.test(b.chat)) || !(b.truck === '' || okId(b.truck))) return res.status(400).json({ error: 'bad' });
+  if (!TGD.pti) return res.status(503).json({ error: 'off' });
+  const r = await TGD.pti.link(b.chat, b.truck, req.u.id); audit(req.u.id, 'pti.link', b.chat, { truck: b.truck }, req.ip); res.json({ ok: true, num: r && r.num });
+}));
+app.post('/api/pti/remind-now', limit('ptinow', 10, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
+  if (!TG.enabled() || !TGD.pti) return res.status(503).json({ error: 'off' });
+  const { DB, S } = await loadAll(), n = TG.nowIn((S.tg && S.tg.tz) || 'America/Chicago'); res.json({ ok: true, sent: await TGD.pti.tick(n, S, DB, true) });
+}));
+
 // ---------- parking: send the due / full list to the workers group now, or schedule it ----------
 const parkGuard = wrap(async (req, res, next) => { if ([...await denyOf(req.u), ...await roOf(req.u)].includes('parking')) return res.status(403).json({ error: 'section' }); next(); });
 const parkScope = v => { v = String(v || 'all'); return v === 'all' || /^(t:)?[A-Za-z0-9_-]{1,40}$/.test(v) ? v : 'all'; };
@@ -946,7 +971,7 @@ async function bootstrap() {
   await migrate();
   try { const r = await q("SELECT value FROM kv WHERE key='req2fa'"); REQ2FA = !!(r.rows[0] && r.rows[0].value === true); } catch (e) {}
   TM.start();
-  TG.init({ q, loadAll, scopeState, allowedOf, audit, dataDir: DATA_DIR }, process.env.PUBLIC_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : ''));
+  TG.init(TGD, process.env.PUBLIC_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : ''));
   const n = +(await q('SELECT count(*) FROM users')).rows[0].count;
   if (!n) {
     const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase(), pw = process.env.ADMIN_PASSWORD || '';
