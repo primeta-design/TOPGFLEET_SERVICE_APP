@@ -35,7 +35,7 @@ global.fetch = async (u, o) => {
   // the bot is added to driver groups: linked from the group name
   SENT.length = 0; await upd({ my_chat_member: { chat: { id: -1007001, type: 'supergroup', title: 'RAWDEAL 8136 Clay Jayshon' }, new_chat_member: { status: 'member', user: { id: 7 } } } }); await sleep(300);
   let st = (await call('GET', '/api/state')).j.DB;
-  ok(st.trucks.find(t => t.id === 't1').tg === '-1007001' && SENT.some(x => x.m === 'sendMessage' && String(x.b.chat_id) === '-1007001' && /connected to truck <b>8136<\/b> · RAWDEAL/.test(x.b.text)), 'added to "RAWDEAL 8136 Clay Jayshon" → linked to truck 8136 (RAWDEAL) and says so');
+  ok(st.trucks.find(t => t.id === 't1').tg === '-1007001' && !SENT.some(x => x.m === 'sendMessage' && String(x.b.chat_id) === '-1007001'), 'added to "RAWDEAL 8136 Clay Jayshon" → linked to truck 8136 (RAWDEAL), nothing written in the group');
   await upd({ my_chat_member: { chat: { id: -1007002, type: 'supergroup', title: '3522 Patrick' }, new_chat_member: { status: 'member', user: { id: 7 } } } }); await sleep(200);
   await upd({ my_chat_member: { chat: { id: -1007003, type: 'supergroup', title: 'Truck 04 Demetrious' }, new_chat_member: { status: 'member', user: { id: 7 } } } }); await sleep(200);
   await upd({ my_chat_member: { chat: { id: -1007004, type: 'supergroup', title: 'TURAN 04 team' }, new_chat_member: { status: 'member', user: { id: 7 } } } }); await sleep(200);
@@ -88,6 +88,16 @@ global.fetch = async (u, o) => {
   ok(st.trucks.find(t => t.id === 't3').tg === '-1007003', 'renaming a group to include the company re-links it');
   await upd({ my_chat_member: { chat: { id: -1007003, type: 'supergroup', title: 'x' }, new_chat_member: { status: 'kicked', user: { id: 7 } } } }); await sleep(200); st = (await call('GET', '/api/state')).j.DB;
   ok(!st.trucks.find(t => t.id === 't3').tg, 'bot removed from a group → the truck is unlinked');
+  // a group the bot could not match: a name for the site, or added by its id; or hidden as not a driver group
+  await upd({ my_chat_member: { chat: { id: -1007010, type: 'supergroup', title: 'FOREVER TEAM' }, new_chat_member: { status: 'member', user: { id: 7 } } } }); await sleep(200);
+  r = await call('POST', '/api/pti/group', { chat: '-1007010', name: 'RAWDEAL 8136 spare' }); st = (await call('GET', '/api/state')).j.DB;
+  ok(r.s === 200 && r.j.truck === 't1' && st.trucks.find(t => t.id === 't1').tg === '-1007010', 'a name given on the site is matched like a group name → linked');
+  r = await call('GET', '/api/pti'); ok(r.j.groups.some(g => g.chat === '-1007010' && g.alias === 'RAWDEAL 8136 spare' && g.title === 'FOREVER TEAM'), 'the site name is kept; the Telegram name is not changed');
+  r = await call('POST', '/api/pti/group', { chat: '-1007020', name: 'whatever', truck: 't2' }); st = (await call('GET', '/api/state')).j.DB;
+  ok(r.s === 200 && st.trucks.find(t => t.id === 't2').tg === '-1007020', 'a group added by its id with a truck picked');
+  r = await call('POST', '/api/pti/group', { chat: '-1007030', name: 'no number here' }); ok(r.s === 200 && r.j.truck === '', 'no truck in the name: saved, not linked');
+  r = await call('POST', '/api/pti/group', { chat: '-1007030', drop: true }); r = await call('GET', '/api/pti'); ok(r.j.groups.some(g => g.chat === '-1007030' && g.ign), 'not a driver group: hidden');
+  r = await call('POST', '/api/pti/group', { chat: 'abc', name: 'x' }); ok(r.s === 400, 'bad id refused');
   r = await call('POST', '/tg/hook', {}, {}); ok(r.s === 403, 'webhook still needs the secret');
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} PTI CHECKS PASSED`);
   srv.close(); await pg.stop(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(errs.length ? 1 : 0);
