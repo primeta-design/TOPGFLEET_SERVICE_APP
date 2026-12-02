@@ -62,6 +62,14 @@ global.fetch = async (u, o) => {
   ok(alb && String(alb.b.chat_id) === '-100500' && alb.b.media.length === 2 && alb.b.media.map(x => x.media).join() === 'V1,V2' && /Unit 8136<\/b> · RAWDEAL LOGISTICS LLC/.test(alb.b.media[0].caption) && /Clay Jayshon/.test(alb.b.media[0].caption) && /🕑 \d{1,2}:\d\d [AP]M/.test(alb.b.media[0].caption), 'team member replies with the trigger → both videos go as ONE album to the PTI group, unit + company under it');
   ok(SENT.some(x => x.m === 'createForumTopic' && /RAWDEAL LOGISTICS/.test(x.b.name)) && alb.b.message_thread_id === 101, 'no RAWDEAL topic yet → one is made and the album goes into it');
   ok(SENT.some(x => x.m === 'sendMessage' && String(x.b.chat_id) === '-1007001' && /PTI accepted/.test(x.b.text)), 'the driver group is told the PTI is accepted');
+  // photos count too, and only what came after the last accepted PTI is sent next time
+  await msg(-1007001, 'RAWDEAL 8136 Clay Jayshon', { photo: [{ file_id: 'P1s' }, { file_id: 'P1' }] }); const p1 = lastMid; await sleep(100);
+  await msg(-1007001, 'RAWDEAL 8136 Clay Jayshon', { photo: [{ file_id: 'P2' }] }); await sleep(100);
+  await msg(-1007001, 'RAWDEAL 8136 Clay Jayshon', { photo: [{ file_id: 'OLD' }], date: Math.floor(Date.now() / 1000) - 3600 }); await sleep(100);   // an hour earlier: not part of this PTI
+  await msg(-1007001, 'RAWDEAL 8136 Clay Jayshon', { photo: [{ file_id: 'LATE' }], date: Math.floor(Date.now() / 1000) + 20 * 60 }); await sleep(100);   // 20 min later: not part of it
+  SENT.length = 0; await msg(-1007001, 'RAWDEAL 8136 Clay Jayshon', { text: 'pti ok', from: { id: 5555, first_name: 'Boss' }, reply_to_message: { message_id: p1, date: Math.floor(Date.now() / 1000), from: { id: 9001 }, photo: [{ file_id: 'P1' }] } }); await sleep(400);
+  const pa = SENT.find(x => x.m === 'sendMediaGroup');
+  ok(pa && pa.b.media.map(x => x.type + ':' + x.media).join() === 'photo:P1,photo:P2', 'a reply to a PHOTO works: only the photos sent within 10 min of it go (largest size), as one album; earlier/later ones and the videos already sent are not included');
   // a topic made by people is learnt from messages in it
   await upd({ message: { message_id: ++uid, date: Math.floor(Date.now() / 1000), message_thread_id: 77, is_topic_message: true, text: 'hi', chat: { id: -100500, type: 'supergroup', title: 'PTI Outsource' }, from: { id: 1 }, reply_to_message: { message_id: 77, forum_topic_created: { name: 'TURAN' } } } }); await sleep(200);
   await msg(-1007002, '3522 Patrick', { video: { file_id: 'W1', duration: 90 } }); await sleep(100); const w1 = lastMid;
@@ -74,7 +82,7 @@ global.fetch = async (u, o) => {
 
   // the site report
   r = await call('GET', '/api/pti'); const wk = Object.keys(r.j.weeks).sort().pop(), W = r.j.weeks[wk];
-  ok(W.t1.done && W.t1.by === 'Admin' || (W.t1.done && W.t1.n === 2), 'report: truck 8136 done with 2 videos');
+  ok(W.t1.done && W.t1.n === 4, 'report: truck 8136 done with 4 files (2 videos + 2 photos)');
   ok((W.t3.rem || []).length === 1 && !W.t3.done, 'report: truck 04 reminded (one day counted once), not done');
   r = await call('POST', '/api/pti/note', { week: wk, truck: 't3', note: 'Home time' }); ok(r.s === 200 && r.j.r.note === 'Home time', 'a reason is saved');
   r = await call('POST', '/api/pti/mark', { week: wk, truck: 't3', done: true }); ok(r.s === 200 && r.j.r.done && r.j.r.src === 'site', 'marked sent from the site');
