@@ -132,6 +132,9 @@ global.fetch = async (u, o) => {
   SENT.length = 0; await call('POST', '/api/pti/remind-now', {}); await sleep(300);
   const alb2 = SENT.find(x => x.m === 'sendMediaGroup' && String(x.b.chat_id) === '-1007003'), md = alb2 && JSON.parse(alb2.b.media);
   ok(alb2 && alb2.form && md.length === 2 && md[0].type === 'video' && md[0].media === 'TGVID' && md[1].type === 'photo' && md[1].media === 'attach://f1' && alb2.b.f1 === '[file]' && /^@demlewis Two parts$/.test(md[0].caption), 'a sticker with a video + a photo goes as ONE album (the known video by its Telegram id, the new photo uploaded), caption + tag under the first');
+  await call('POST', '/api/sync', { kv: { ptiCfg: { tagPos: 'end', stickers: [{ id: 'tx', cap: '❗❗❗ WEEKLY TRUCK PTI ❗❗❗' }, { id: 'v', files: [{ file: vidId, mime: 'video/mp4', name: 'a.mp4', poster: picId }], cap: 'x' }], days: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(d => [d, { stk: 'tx' }])) } } });
+  SENT.length = 0; r = await call('POST', '/api/pti/remind-now', {}); await sleep(200);
+  ok(r.s === 200 && SENT.some(x => x.m === 'sendMessage' && String(x.b.chat_id) === '-1007003' && x.b.text === '❗❗❗ WEEKLY TRUCK PTI ❗❗❗\n@demlewis'), 'a text-only sticker on the day: sent as a message, the driver tagged (' + r.s + ' ' + JSON.stringify(r.j).slice(0, 200) + ')');
   r = await call('GET', '/api/pti'); ok(Object.values(r.j.weeks[wk].t3.remAt || {}).length >= 1, 'the time of each reminder is kept for the report');
 
   // a gone group is unlinked; a renamed group is re-linked
