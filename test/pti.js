@@ -105,7 +105,9 @@ global.fetch = async (u, o) => {
   ok(gg && gg.tags.length === 1 && gg.tags[0].u === 'demlewis' && gg.members.some(m => m.id === '7777'), 'the driver is found by his name in the group name (tag @demlewis)');
   r = await call('GET', '/api/pti/preview?chat=-1007003&day=1');
   ok(r.s === 200 && r.j.p.items.length === 1 && r.j.p.items[0].file === vidId && /^@demlewis Hello! This is how the PTI is done\./.test(r.j.p.items[0].text), 'a day sends the sticker chosen for it (video + caption, the driver tagged)');
-  r = await call('GET', '/api/pti/preview?chat=-1007003&day=3'); ok(r.j.p.items.length === 2 && /^@demlewis Part 2 for 04$/.test(r.j.p.items[0].text) && r.j.p.items[1].text === 'good day brother, please do not forget to send PTI video today (04)', 'another day another sticker (sticker 2), then its extra text (tagged once, in the caption)');
+  r = await call('GET', '/api/pti/preview?chat=-1007003&day=3'); ok(r.j.p.items.length === 2 && r.j.p.items[0].text === 'Part 2 for 04' && r.j.p.items[1].text === '@demlewis good day brother, please do not forget to send PTI video today (04)', 'another day another sticker (sticker 2), then the extra text — the driver is tagged only in the extra text');
+  await call('POST', '/api/sync', { kv: { ptiCfg: { tagPos: 'start', stickers: [{ id: 't1', cap: 'Weekly PTI is mandatory!' }], days: { 5: { stk: 't1' } } } } });
+  r = await call('GET', '/api/pti/preview?chat=-1007003&day=5'); ok(r.j.p.items.length === 1 && !r.j.p.items[0].file && r.j.p.items[0].text === '@demlewis Weekly PTI is mandatory!', 'a sticker can be just a text (no video); with no extra text the driver is tagged in it');
   r = await call('POST', '/api/sync', { kv: { ptiCfg: { tagPos: 'end', stickers: [], days: { 3: { text: 'Sir {driver}, PTI please' } } } } });
   r = await call('GET', '/api/pti/preview?chat=-1007003&day=3'); ok(r.j.p.items[0].text === 'Sir @demlewis, PTI please', '{driver} puts the tag where it is written');
   r = await call('GET', '/api/pti/preview?chat=-1007003&day=4'); ok(/please do not forget to send the PTI video today for unit 04/i.test(r.j.p.items[0].text) && /\n@demlewis$/.test(r.j.p.items[0].text), 'an empty day sends the standard reminder; tag at the end when chosen');
@@ -113,7 +115,7 @@ global.fetch = async (u, o) => {
   ok(r.j.p.items[0].text === 'Sir @William <a href="tg://user?id=123456789">driver</a>, PTI please', 'the driver set by hand: @username, or a Telegram id (a mention link)');
   await call('POST', '/api/pti/group', { chat: '-1007003', drv: '' }); r = await call('GET', '/api/pti'); gg = r.j.groups.find(g => g.chat === '-1007003'); ok(gg.tags[0].u === 'demlewis' && !gg.drvSet, 'cleared → back to automatic');
   // real sending with media: uploaded the first time, Telegram's id after that
-  await call('POST', '/api/sync', { kv: { ptiCfg: { tagPos: 'start', stickers: [{ id: 's1', file: vidId, mime: 'video/mp4', name: 'a.mp4', cap: 'How to do the PTI' }, { id: 's2', file: vidId, mime: 'video/mp4', name: 'b.mp4', cap: 'Part 2' }], days } } });
+  await call('POST', '/api/sync', { kv: { ptiCfg: { tagPos: 'start', stickers: [{ id: 's1', file: vidId, mime: 'video/mp4', name: 'a.mp4', cap: 'How to do the PTI' }, { id: 's2', file: vidId, mime: 'video/mp4', name: 'b.mp4', cap: 'Part 2' }], days: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(d => [d, { stk: 's1' }])) } } });
   await call('POST', '/api/pti/mark', { week: wk, truck: 't3', done: false });
   SENT.length = 0; await call('POST', '/api/pti/remind-now', {}); await sleep(300);
   const up = SENT.find(x => x.m === 'sendVideo' && x.form && String(x.b.chat_id) === '-1007003');
