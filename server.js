@@ -532,7 +532,9 @@ app.get('/api/files/:id', auth(), wrap(async (req, res) => {
   const f = (await q('SELECT * FROM files WHERE id=$1', [req.params.id])).rows[0]; if (!f) return res.status(404).end();
   res.setHeader('Content-Type', f.mime); res.setHeader('Content-Disposition', `inline; filename="${f.name.replace(/"/g, '')}"`);
   res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-  fs.createReadStream(path.join(DATA_DIR, f.path)).on('error', () => res.status(404).end()).pipe(res);
+  // a file never changes (a new upload gets a new id): the browser may keep it, and a video can be played in parts (Range) instead of downloading it all again
+  res.setHeader('Cache-Control', 'private, max-age=2592000, immutable');
+  res.sendFile(path.resolve(DATA_DIR, f.path), { cacheControl: false, acceptRanges: true, lastModified: true, dotfiles: 'allow' }, e => { if (e && !res.headersSent) res.status(404).end(); });
 }));
 
 
