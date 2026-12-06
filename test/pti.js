@@ -48,6 +48,7 @@ global.fetch = async (u, o) => {
   // reminders: once a day, OFF statuses skipped, a gone group unlinked
   SENT.length = 0; r = await call('POST', '/api/pti/remind-now', {}); await sleep(200);
   const rem = SENT.filter(x => x.m === 'sendMessage');
+  ok(r.j.linked === 4 && r.j.off === 1 && r.j.done === 0, 'send now says why some were skipped (Count as OFF status)');
   ok(r.s === 200 && r.j.sent === 3 && rem.some(x => String(x.b.chat_id) === '-1007001' && /PTI/.test(x.b.text) && /8136/.test(x.b.text)) && !rem.some(x => String(x.b.chat_id) === '-1007004'), 'reminders go to every linked truck not done (In Shop = OFF is skipped)');
 
   // driver posts 2 videos, a stranger says the trigger word, then the team member replies
@@ -94,8 +95,8 @@ global.fetch = async (u, o) => {
   r = await raw('/api/pti/media', mp4, 'video/mp4', 'how-to-pti.mp4'); ok(r.s === 200 && r.j.id && r.j.mime === 'video/mp4', 'a sticker video is uploaded');
   const vidId = r.j.id;
   r = await raw('/api/pti/media', Buffer.from('not a video at all'), 'video/mp4', 'x.mp4'); ok(r.s === 400, 'a fake video is refused');
-  const days = {}; for (let d = 2; d <= 7; d++) days[d] = { text: 'good day brother, please do not forget to send PTI video today ({unit})', file: vidId, mime: 'video/mp4', name: 'how-to-pti.mp4' };
-  r = await call('POST', '/api/sync', { kv: { ptiCfg: { tagPos: 'start', stickers: [{ file: vidId, mime: 'video/mp4', name: 'how-to-pti.mp4', cap: 'Hello! This is how the PTI is done.' }, { file: vidId, mime: 'video/mp4', name: 'b.mp4', cap: 'Part 2 for {unit}' }], days } } });
+  const days = {}; for (let d = 1; d <= 7; d++) days[d] = { stk: 's1' }; days[3] = { stk: 's2', text: 'good day brother, please do not forget to send PTI video today ({unit})' };
+  r = await call('POST', '/api/sync', { kv: { ptiCfg: { tagPos: 'start', stickers: [{ id: 's1', file: vidId, mime: 'video/mp4', name: 'how-to-pti.mp4', cap: 'Hello! This is how the PTI is done.' }, { id: 's2', file: vidId, mime: 'video/mp4', name: 'b.mp4', cap: 'Part 2 for {unit}' }], days } } });
   ok(r.s === 200, 'stickers and daily messages saved');
   r = await call('POST', '/api/sync', { kv: { ptiCfg: { stickers: [{ cap: 'x'.repeat(1200) }] } } }); ok(r.s === 400, 'a too long caption is refused');
   // the driver writes in his group (with a username): the bot learns him; his name is in the group name → he is tagged
@@ -103,8 +104,8 @@ global.fetch = async (u, o) => {
   r = await call('GET', '/api/pti'); let gg = r.j.groups.find(g => g.chat === '-1007003');
   ok(gg && gg.tags.length === 1 && gg.tags[0].u === 'demlewis' && gg.members.some(m => m.id === '7777'), 'the driver is found by his name in the group name (tag @demlewis)');
   r = await call('GET', '/api/pti/preview?chat=-1007003&day=1');
-  ok(r.s === 200 && r.j.p.items.length === 2 && /^@demlewis Hello! This is how the PTI is done\./.test(r.j.p.items[0].text) && !/@demlewis/.test(r.j.p.items[1].text) && /Part 2 for 04/.test(r.j.p.items[1].text), 'Sunday: the stickers in order, the driver tagged in the first caption');
-  r = await call('GET', '/api/pti/preview?chat=-1007003&day=3'); ok(/^@demlewis good day brother, please do not forget to send PTI video today \(04\)$/.test(r.j.p.items[0].text), 'a weekday message: "@driver good day brother…" with the unit');
+  ok(r.s === 200 && r.j.p.items.length === 1 && r.j.p.items[0].file === vidId && /^@demlewis Hello! This is how the PTI is done\./.test(r.j.p.items[0].text), 'a day sends the sticker chosen for it (video + caption, the driver tagged)');
+  r = await call('GET', '/api/pti/preview?chat=-1007003&day=3'); ok(r.j.p.items.length === 2 && /^@demlewis Part 2 for 04$/.test(r.j.p.items[0].text) && r.j.p.items[1].text === 'good day brother, please do not forget to send PTI video today (04)', 'another day another sticker (sticker 2), then its extra text (tagged once, in the caption)');
   r = await call('POST', '/api/sync', { kv: { ptiCfg: { tagPos: 'end', stickers: [], days: { 3: { text: 'Sir {driver}, PTI please' } } } } });
   r = await call('GET', '/api/pti/preview?chat=-1007003&day=3'); ok(r.j.p.items[0].text === 'Sir @demlewis, PTI please', '{driver} puts the tag where it is written');
   r = await call('GET', '/api/pti/preview?chat=-1007003&day=4'); ok(/please do not forget to send the PTI video today for unit 04/i.test(r.j.p.items[0].text) && /\n@demlewis$/.test(r.j.p.items[0].text), 'an empty day sends the standard reminder; tag at the end when chosen');
@@ -112,7 +113,7 @@ global.fetch = async (u, o) => {
   ok(r.j.p.items[0].text === 'Sir @William <a href="tg://user?id=123456789">driver</a>, PTI please', 'the driver set by hand: @username, or a Telegram id (a mention link)');
   await call('POST', '/api/pti/group', { chat: '-1007003', drv: '' }); r = await call('GET', '/api/pti'); gg = r.j.groups.find(g => g.chat === '-1007003'); ok(gg.tags[0].u === 'demlewis' && !gg.drvSet, 'cleared → back to automatic');
   // real sending with media: uploaded the first time, Telegram's id after that
-  await call('POST', '/api/sync', { kv: { ptiCfg: { tagPos: 'start', stickers: [{ file: vidId, mime: 'video/mp4', name: 'a.mp4', cap: 'How to do the PTI' }], days } } });
+  await call('POST', '/api/sync', { kv: { ptiCfg: { tagPos: 'start', stickers: [{ id: 's1', file: vidId, mime: 'video/mp4', name: 'a.mp4', cap: 'How to do the PTI' }, { id: 's2', file: vidId, mime: 'video/mp4', name: 'b.mp4', cap: 'Part 2' }], days } } });
   await call('POST', '/api/pti/mark', { week: wk, truck: 't3', done: false });
   SENT.length = 0; await call('POST', '/api/pti/remind-now', {}); await sleep(300);
   const up = SENT.find(x => x.m === 'sendVideo' && x.form && String(x.b.chat_id) === '-1007003');
