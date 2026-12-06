@@ -95,6 +95,8 @@ global.fetch = async (u, o) => {
   r = await raw('/api/pti/media', mp4, 'video/mp4', 'how-to-pti.mp4'); ok(r.s === 200 && r.j.id && r.j.mime === 'video/mp4', 'a sticker video is uploaded');
   const vidId = r.j.id;
   r = await raw('/api/pti/media', Buffer.from('not a video at all'), 'video/mp4', 'x.mp4'); ok(r.s === 400, 'a fake video is refused');
+  { const g = await new Promise(z => http.get({ port, path: '/api/files/' + vidId, headers: { Host: 'localhost:' + port, Range: 'bytes=0-9', Cookie: 'tf_sid=' + jar } }, res => { let n = 0; res.on('data', d => n += d.length); res.on('end', () => z({ s: res.statusCode, n, cc: res.headers['cache-control'] || '', ct: res.headers['content-type'] })); }));
+    ok(g.s === 206 && g.n === 10 && /immutable/.test(g.cc) && g.ct === 'video/mp4', 'a video is served in parts (Range) and the browser keeps it — not downloaded again each time'); }
   const days = {}; for (let d = 1; d <= 7; d++) days[d] = { stk: 's1' }; days[3] = { stk: 's2', text: 'good day brother, please do not forget to send PTI video today ({unit})' };
   r = await call('POST', '/api/sync', { kv: { ptiCfg: { tagPos: 'start', stickers: [{ id: 's1', file: vidId, mime: 'video/mp4', name: 'how-to-pti.mp4', cap: 'Hello! This is how the PTI is done.' }, { id: 's2', file: vidId, mime: 'video/mp4', name: 'b.mp4', cap: 'Part 2 for {unit}' }], days } } });
   ok(r.s === 200, 'stickers and daily messages saved');
