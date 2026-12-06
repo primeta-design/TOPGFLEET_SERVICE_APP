@@ -869,9 +869,12 @@ app.get('/api/pti/preview', auth(), staff, intOk, wrap(async (req, res) => {
   const chat = String(req.query.chat || ''), day = +req.query.day || 0; if (!/^-?\d{5,20}$/.test(chat) || day < 0 || day > 7) return res.status(400).json({ error: 'bad' });
   if (!TGD.pti) return res.status(503).json({ error: 'off' }); res.json({ ok: true, p: await TGD.pti.preview(chat, day || undefined) });
 }));
-app.post('/api/pti/remind-now', limit('ptinow', 10, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
+app.post('/api/pti/remind-now', limit('ptinow', 30, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
   if (!TG.enabled() || !TGD.pti) return res.status(503).json({ error: 'off' });
-  const { DB, S } = await loadAll(), n = TG.nowIn((S.tg && S.tg.tz) || 'America/Chicago'); const r = await TGD.pti.tick(n, S, DB, true); res.json({ ok: true, ...(typeof r === 'object' ? r : { sent: r }) });
+  const { DB, S } = await loadAll(), n = TG.nowIn((S.tg && S.tg.tz) || 'America/Chicago'); // many groups (and a first-time video upload) can take long: after 25 s the answer comes back and the sending goes on
+  const job = TGD.pti.tick(n, S, DB, true).catch(e => { console.error('pti now', e.message); return { error: e.message }; });
+  const r = await Promise.race([job, new Promise(z => setTimeout(() => z({ pending: true }), 25000))]);
+  if (r && r.error) return res.status(500).json({ error: r.error }); res.json({ ok: true, ...(typeof r === 'object' ? r : { sent: r }) });
 }));
 
 // ---------- parking: send the due / full list to the workers group now, or schedule it ----------
