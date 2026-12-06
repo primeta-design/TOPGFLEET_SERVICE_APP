@@ -16,7 +16,7 @@ const LOGIN_MAX = +process.env.RATE_LOGIN_MAX || 12;
 const SESSION_HOURS = 12, PW_STAGE_MIN = 10, LOCK_AFTER = 5, LOCK_MIN = 15;
 const COLLS = new Set(['trucks', 'trailers', 'drivers', 'issues', 'plans', 'svc', 'docs', 'inv', 'vend', 'links', 'hist', 'insp', 'park']);
 const KV_FLEET = new Set(['pti', 'ck', 'ph']);          // fleet-wide documents (members may write)
-const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd'];   // admin-only
+const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg'];   // admin-only
 const ROLES = new Set(['admin', 'member', 'driver']);
 
 const app = express();
@@ -431,6 +431,10 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
       else if (k === 'stat') { const pe = (await q("SELECT value FROM kv WHERE key='stEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); }   // truck statuses: owner, or people the owner approved
       else if (k === 'tstat') { const pe = (await q("SELECT value FROM kv WHERE key='stEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); if (!(Array.isArray(kv[k]) && kv[k].length >= 1 && kv[k].length <= 40 && kv[k].every(x => x && okId(x.id) && typeof x.n === 'string' && x.n.length <= 60))) return res.status(400).json({ error: 'bad' }); }   // trailer statuses: owner, or people the owner allowed
       else if (k === 'ptiTrig') { const pe = (await q("SELECT value FROM kv WHERE key='ptiTrigEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad' }); }   // the PTI trigger word: owner, or people the owner approved
+      else if (k === 'ptiCfg') {   // the PTI stickers + daily messages: like the Telegram settings (owner, or people allowed to change integrations)
+        okk = await canInt(req.u); const c = kv[k], it = x => x && typeof x === 'object' && (x.file === undefined || x.file === '' || okId(x.file)) && (x.mime === undefined || (typeof x.mime === 'string' && x.mime.length <= 80)) && (x.name === undefined || (typeof x.name === 'string' && x.name.length <= 160));
+        if (!(c && typeof c === 'object' && !Array.isArray(c) && (c.stickers === undefined || (Array.isArray(c.stickers) && c.stickers.length <= 12 && c.stickers.every(x => it(x) && (x.cap === undefined || (typeof x.cap === 'string' && x.cap.length <= 1000))))) && (c.days === undefined || (c.days && typeof c.days === 'object' && Object.entries(c.days).every(([d, x]) => /^[1-7]$/.test(d) && it(x) && (x.text === undefined || (typeof x.text === 'string' && x.text.length <= 3500))))) && (c.tagPos === undefined || c.tagPos === 'start' || c.tagPos === 'end'))) return res.status(400).json({ error: 'bad' });
+      }
       else if (k === 'prio') { const pe = (await q("SELECT value FROM kv WHERE key='prioEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); }   // priorities: owner, or people the owner allowed
       else if (k === 'comps' || k === 'teams') { const pe = (await q("SELECT value FROM kv WHERE key='compEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); }   // companies and teams: owner, or people the owner allowed
       if (k === 'tg' || k === 'tmAcc') {
@@ -847,7 +851,21 @@ app.post('/api/pti/group', auth(), staff, intOk, wrap(async (req, res) => {   //
   const b = req.body || {}; if (!(typeof b.chat === 'string' && /^-?\d{5,20}$/.test(b.chat)) || typeof (b.name ?? '') !== 'string' || String(b.name || '').length > 120 || !(b.truck === undefined || b.truck === '' || okId(b.truck))) return res.status(400).json({ error: 'bad' });
   if (!TGD.pti) return res.status(503).json({ error: 'off' });
   if (b.drop) { await TGD.pti.dropGroup(b.chat); audit(req.u.id, 'pti.group.drop', b.chat, {}, req.ip); return res.json({ ok: true }); }
-  const r = await TGD.pti.nameGroup(b.chat, String(b.name || '').trim(), b.truck || '', req.u.id); audit(req.u.id, 'pti.group', b.chat, { name: b.name, truck: r.truck }, req.ip); res.json({ ok: true, ...r });
+  if (b.drv !== undefined && !(typeof b.drv === 'string' && b.drv.length <= 200)) return res.status(400).json({ error: 'bad' });
+  const r = await TGD.pti.nameGroup(b.chat, b.name === undefined ? undefined : String(b.name || '').trim(), b.truck || '', req.u.id, b.drv); audit(req.u.id, 'pti.group', b.chat, { name: b.name, truck: r.truck, drv: b.drv }, req.ip); res.json({ ok: true, ...r });
+}));
+const VMAGIC = { 'video/mp4': b => b.slice(4, 8).toString() === 'ftyp', 'video/quicktime': b => b.slice(4, 8).toString() === 'ftyp' || b.slice(4, 8).toString() === 'moov' || b.slice(4, 8).toString() === 'wide' || b.slice(4, 8).toString() === 'mdat', 'image/jpeg': MAGIC['image/jpeg'], 'image/png': MAGIC['image/png'] };
+app.post('/api/pti/media', auth(), staff, intOk, express.raw({ type: Object.keys(VMAGIC), limit: '50mb' }), wrap(async (req, res) => {
+  const mime = (req.headers['content-type'] || '').split(';')[0];
+  if (!VMAGIC[mime] || !Buffer.isBuffer(req.body) || !req.body.length || !VMAGIC[mime](req.body)) return res.status(400).json({ error: 'type' });
+  const id = C.uid(); fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(path.join(DATA_DIR, id), req.body, { mode: 0o600 });
+  const name = decodeURIComponent(String(req.headers['x-filename'] || 'file')).replace(/[^\w.\- ]/g, '_').slice(0, 120);
+  await q('INSERT INTO files(id,name,mime,size,path,uploaded_by) VALUES($1,$2,$3,$4,$5,$6)', [id, name, mime, req.body.length, id, req.u.id]);
+  audit(req.u.id, 'pti.media', id, { name, size: req.body.length }, req.ip); res.json({ id, name, mime });
+}));
+app.get('/api/pti/preview', auth(), staff, intOk, wrap(async (req, res) => {
+  const chat = String(req.query.chat || ''), day = +req.query.day || 0; if (!/^-?\d{5,20}$/.test(chat) || day < 0 || day > 7) return res.status(400).json({ error: 'bad' });
+  if (!TGD.pti) return res.status(503).json({ error: 'off' }); res.json({ ok: true, p: await TGD.pti.preview(chat, day || undefined) });
 }));
 app.post('/api/pti/remind-now', limit('ptinow', 10, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
   if (!TG.enabled() || !TGD.pti) return res.status(503).json({ error: 'off' });
