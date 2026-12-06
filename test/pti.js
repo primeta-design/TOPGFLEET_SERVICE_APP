@@ -123,6 +123,13 @@ global.fetch = async (u, o) => {
   SENT.length = 0; await call('POST', '/api/pti/remind-now', {}); await sleep(300);
   const again = SENT.find(x => x.m === 'sendVideo' && String(x.b.chat_id) === '-1007003');
   ok(again && !again.form && again.b.video === 'TGVID', 'next time Telegram’s file id is reused (no upload again)');
+  // a sticker with several videos / photos → one album, the caption (tag) under the first; new files uploaded in the same request
+  r = await raw('/api/pti/media', Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(100)]), 'image/png', 'dash.png'); const picId = r.j.id;
+  await call('POST', '/api/sync', { kv: { ptiCfg: { tagPos: 'start', stickers: [{ id: 's1', files: [{ file: vidId, mime: 'video/mp4', name: 'a.mp4' }, { file: picId, mime: 'image/png', name: 'dash.png' }], cap: 'Two parts' }], days: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(d => [d, { stk: 's1' }])) } } });
+  r = await call('GET', '/api/pti/preview?chat=-1007003&day=2'); ok(r.j.p.items[0].files.length === 2 && /^@demlewis Two parts$/.test(r.j.p.items[0].text), 'preview: a sticker with 2 files');
+  SENT.length = 0; await call('POST', '/api/pti/remind-now', {}); await sleep(300);
+  const alb2 = SENT.find(x => x.m === 'sendMediaGroup' && String(x.b.chat_id) === '-1007003'), md = alb2 && JSON.parse(alb2.b.media);
+  ok(alb2 && alb2.form && md.length === 2 && md[0].type === 'video' && md[0].media === 'TGVID' && md[1].type === 'photo' && md[1].media === 'attach://f1' && alb2.b.f1 === '[file]' && /^@demlewis Two parts$/.test(md[0].caption), 'a sticker with a video + a photo goes as ONE album (the known video by its Telegram id, the new photo uploaded), caption + tag under the first');
   r = await call('GET', '/api/pti'); ok(Object.values(r.j.weeks[wk].t3.remAt || {}).length >= 1, 'the time of each reminder is kept for the report');
 
   // a gone group is unlinked; a renamed group is re-linked
