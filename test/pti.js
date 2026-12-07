@@ -139,6 +139,22 @@ global.fetch = async (u, o) => {
   ok(r.s === 200 && SENT.some(x => x.m === 'sendMessage' && String(x.b.chat_id) === '-1007003' && x.b.text === '❗❗❗ WEEKLY TRUCK PTI ❗❗❗\n@demlewis'), 'a text-only sticker on the day: sent as a message, the driver tagged (' + r.s + ' ' + JSON.stringify(r.j).slice(0, 200) + ')');
   r = await call('GET', '/api/pti'); ok(Object.values(r.j.weeks[wk].t3.remAt || {}).length >= 1, 'the time of each reminder is kept for the report');
 
+  // a company's own plan for a day (the other days follow All companies)
+  await call('POST', '/api/sync', { kv: { ptiCfg: { tagPos: 'start', stickers: [{ id: 'g', cap: 'General text' }, { id: 'r', cap: 'RAWDEAL text' }], days: { 2: { stk: 'g' }, 3: { stk: 'g' } }, co: { c1: { days: { 2: { stk: 'r' } } } } } } });
+  r = await call('GET', '/api/pti/preview?chat=-1007003&day=2'); ok(r.j.p.items[0].text === '@demlewis RAWDEAL text', 'a company can change a day for itself (RAWDEAL truck gets the RAWDEAL sticker)');
+  r = await call('GET', '/api/pti/preview?chat=-1007003&day=3'); ok(r.j.p.items[0].text === '@demlewis General text', 'a day it did not change follows All companies');
+  r = await call('GET', '/api/pti/preview?chat=-1007002&day=2'); ok(/General text$/.test(r.j.p.items[0].text), 'another company keeps the All companies plan');
+  // send now for one company only
+  await call('POST', '/api/pti/mark', { week: wk, truck: 't3', done: false });
+  SENT.length = 0; r = await call('POST', '/api/pti/remind-now', { co: 'c2' }); await sleep(200);
+  ok(r.s === 200 && !SENT.some(x => String(x.b.chat_id) === '-1007003'), 'Send now with a company chosen: only that company’s groups');
+  // the company topic chosen on the site
+  r = await call('POST', '/api/pti/topic', { co: 'c1', thread: 'https://t.me/c/1234567/88/990' }); ok(r.s === 200 && r.j.coTopic.c1 === '88', 'a company’s topic set from a message link');
+  r = await call('GET', '/api/pti'); ok(r.j.coTopic.c1 === '88' && r.j.topics.some(x => x.name === 'TURAN'), 'the site sees the topics and the choice');
+  r = await call('POST', '/api/pti/topic', { co: 'c1', thread: 'nonsense' }); ok(r.s === 400, 'a wrong link is refused');
+  // the bot leaves a group from the site
+  SENT.length = 0; r = await call('POST', '/api/pti/group', { chat: '-1007010', leave: true }); st = (await call('GET', '/api/state')).j.DB;
+  ok(r.s === 200 && SENT.some(x => x.m === 'leaveChat' && String(x.b.chat_id) === '-1007010') && !st.trucks.some(t => t.tg === '-1007010') && !(await call('GET', '/api/pti')).j.groups.some(g => g.chat === '-1007010'), 'Remove the bot: it leaves the Telegram group, the truck is unlinked, the group is off the list');
   // a gone group is unlinked; a renamed group is re-linked
   await call('POST', '/api/pti/mark', { week: wk, truck: 't3', done: false });
   await call('POST', '/api/pti/link', { chat: '-100999', truck: 't3' }); SENT.length = 0; await call('POST', '/api/pti/remind-now', {}); st = (await call('GET', '/api/state')).j.DB;
