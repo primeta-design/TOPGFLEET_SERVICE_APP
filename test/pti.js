@@ -7,7 +7,7 @@ const SENT = []; const realFetch = global.fetch; let topicN = 100;
 global.fetch = async (u, o) => {
   if (String(u).startsWith('https://api.telegram.org/bot')) {
     const m = String(u).split('/').pop(); const form = o && o.body && typeof o.body !== 'string'; const b = o && typeof o.body === 'string' ? JSON.parse(o.body) : form ? Object.fromEntries([...o.body.entries()].map(([k, v]) => [k, typeof v === 'string' ? v : '[file]'])) : {}; SENT.push({ m, b, form });
-    const res = m === 'getMe' ? { ok: true, result: { username: 'testbot', id: 7 } } : String(b.chat_id) === '-100999' ? { ok: false, description: 'Bad Request: chat not found' } : form && m === 'sendVideo' ? { ok: true, result: { message_id: 2, video: { file_id: 'TGVID' } } } : form && m === 'sendPhoto' ? { ok: true, result: { message_id: 3, photo: [{ file_id: 'TGPIC' }] } } : form && m === 'sendMediaGroup' ? { ok: false, description: 'Request Entity Too Large' } : m === 'createForumTopic' ? { ok: true, result: { message_thread_id: ++topicN, name: b.name } } : String(b.chat_id) === '-100999' ? { ok: false, description: 'Bad Request: chat not found' } : { ok: true, result: { message_id: 1 } };
+    const res = m === 'getMe' ? { ok: true, result: { username: 'testbot', id: 7 } } : String(b.chat_id) === '-100999' ? { ok: false, description: 'Bad Request: chat not found' } : String(b.chat_id) === '-5396518928' ? { ok: false, description: 'Bad Request: group chat was upgraded to a supergroup chat', parameters: { migrate_to_chat_id: -1005953803059 } } : form && m === 'sendVideo' ? { ok: true, result: { message_id: 2, video: { file_id: 'TGVID' } } } : form && m === 'sendPhoto' ? { ok: true, result: { message_id: 3, photo: [{ file_id: 'TGPIC' }] } } : form && m === 'sendMediaGroup' ? { ok: false, description: 'Request Entity Too Large' } : m === 'createForumTopic' ? { ok: true, result: { message_thread_id: ++topicN, name: b.name } } : String(b.chat_id) === '-100999' ? { ok: false, description: 'Bad Request: chat not found' } : { ok: true, result: { message_id: 1 } };
     return { json: async () => res };
   }
   return realFetch(u, o);
@@ -155,6 +155,14 @@ global.fetch = async (u, o) => {
   // the bot leaves a group from the site
   SENT.length = 0; r = await call('POST', '/api/pti/group', { chat: '-1007010', leave: true }); st = (await call('GET', '/api/state')).j.DB;
   ok(r.s === 200 && SENT.some(x => x.m === 'leaveChat' && String(x.b.chat_id) === '-1007010') && !st.trucks.some(t => t.tg === '-1007010') && !(await call('GET', '/api/pti')).j.groups.some(g => g.chat === '-1007010'), 'Remove the bot: it leaves the Telegram group, the truck is unlinked, the group is off the list');
+  // the PTI group was turned into a supergroup (topics on): its id changed — the bot follows the new id by itself
+  await call('POST', '/api/sync', { kv: { tg: { tz: 'America/Chicago', ptiGrp: '-5396518928', ptiTime: '09:30', ptiOn: true } } });
+  await call('POST', '/api/pti/mark', { week: wk, truck: 't1', done: false });
+  await msg(-1007001, 'RAWDEAL 8136 Clay Jayshon', { video: { file_id: 'M1', duration: 30 } }); const m1 = lastMid; await sleep(100);
+  SENT.length = 0; await msg(-1007001, 'RAWDEAL 8136 Clay Jayshon', { text: 'pti ok', from: { id: 5555, first_name: 'Boss' }, reply_to_message: { message_id: m1, date: Math.floor(Date.now() / 1000), from: { id: 9001 }, video: { file_id: 'M1' } } }); await sleep(500);
+  st = (await call('GET', '/api/state')).j;
+  ok(SENT.some(x => /sendVideo|sendMediaGroup/.test(x.m) && String(x.b.chat_id) === '-1005953803059') && st.S.tg.ptiGrp === '-1005953803059', 'the PTI group became a supergroup: the PTI goes to its new id, and the new id is saved');
+  r = await call('POST', '/api/pti/repost', { week: wk, truck: 't1' }); ok(r.s === 200 && r.j.ok, 'an accepted PTI can be sent to the PTI group again');
   // a gone group is unlinked; a renamed group is re-linked
   await call('POST', '/api/pti/mark', { week: wk, truck: 't3', done: false });
   await call('POST', '/api/pti/link', { chat: '-100999', truck: 't3' }); SENT.length = 0; await call('POST', '/api/pti/remind-now', {}); st = (await call('GET', '/api/state')).j.DB;
