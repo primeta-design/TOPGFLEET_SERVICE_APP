@@ -870,6 +870,10 @@ app.get('/api/pti/preview', auth(), staff, intOk, wrap(async (req, res) => {
   const chat = String(req.query.chat || ''), day = +req.query.day || 0; if (!/^-?\d{5,20}$/.test(chat) || day < 0 || day > 7) return res.status(400).json({ error: 'bad' });
   if (!TGD.pti) return res.status(503).json({ error: 'off' }); res.json({ ok: true, p: await TGD.pti.preview(chat, day || undefined) });
 }));
+app.post('/api/pti/repost', auth(), staff, ptiGuard(true), wrap(async (req, res) => {
+  const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || !(await ptiTrucks(req.u)).has(b.truck)) return res.status(400).json({ error: 'bad' });
+  const r = await TGD.pti.repost(b.week, b.truck); res.json({ ok: !!r.ok, error: r.ok ? undefined : r.description });
+}));
 app.post('/api/pti/topic', auth(), staff, intOk, wrap(async (req, res) => {   // which topic of the PTI Outsource group a company's PTIs go to ('' = found by the company name)
   const b = req.body || {}; let th = String(b.thread || '').trim(); const m = th.match(/t\.me\/c\/\d+\/(\d+)/) || th.match(/^(\d{1,12})$/);
   if (!okId(b.co) || (th && !m) || String(b.name || '').length > 128) return res.status(400).json({ error: 'bad' }); if (!TGD.pti) return res.status(503).json({ error: 'off' });
