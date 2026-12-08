@@ -12,10 +12,12 @@
     "test": "node test/run.js",
     "test:e2e": "node test/e2e.js",
     "test:v5": "node test/v5.js",
-    "test:pti": "node test/pti.js"
+    "test:pti": "node test/pti.js",
+    "test:sam": "node test/sam.js"
   },
   "dependencies": {
     "express": "^4.21.2",
+    "ffmpeg-static": "^5.3.0",
     "pg": "^8.13.1"
   }
 }
