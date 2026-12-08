@@ -3932,7 +3932,7 @@ const vlAgo=ts=>{const x=Date.parse(ts||"");return isFinite(x)?t("vl_ago",agoTxt
 const vlDT=ts=>{const x=Date.parse(ts||"");return isFinite(x)?new Date(x).toLocaleString(LOC[S.lang]||"en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"}):"–"};
 const vlErr=r=>{const e=r&&r.j&&r.j.error;return e=="scope"?t("vl_e_scope"):e=="busy"||r.s==429?t("vl_e_busy"):t("vl_e_other",(r.j&&(r.j.detail||r.j.error))||r.s)};
 function vlFindRun(kind){const s=vlS(),v=kind=="vehicle",q=(v?s.vq:s.q).trim();if(!q)return;if(v)s.vres="…";else s.res="…";page();
- api("GET","/api/sam/find?q="+encodeURIComponent(q)+(v?"&kind=vehicle":"")).then(r=>{const L=r.s==200&&r.j?r.j:{list:[],accounts:1};const out=L.accounts?L.list:"noacc";if(v){s.vres=out;if(Array.isArray(out)&&out.length==1){s.vsel=out[0];s.vres=null}}else{s.res=out;if(Array.isArray(out)&&out.length==1)vlPick(out[0])}if(V=="vlib")page()})}
+ api("GET","/api/sam/find?q="+encodeURIComponent(q)+(v?"&kind=vehicle":"")+(ptCo()?"&co="+encodeURIComponent(ptCo()):"")).then(r=>{const L=r.s==200&&r.j?r.j:{list:[],accounts:1};const out=L.accounts?L.list:"noacc";if(v){s.vres=out;if(Array.isArray(out)&&out.length==1){s.vsel=out[0];s.vres=null}}else{s.res=out;if(Array.isArray(out)&&out.length==1)vlPick(out[0])}if(V=="vlib")page()})}
 A.vlFind=()=>{const s=vlS(),i=$("#vl_q");if(i)s.q=i.value;vlFindRun("all")};A.vlFindV=()=>{const s=vlS(),i=$("#vl_vq");if(i)s.vq=i.value;vlFindRun("vehicle")};
 A.vlPick=el=>{const s=vlS(),L=el.dataset.v?s.vres:s.res,x=(Array.isArray(L)?L:[])[+el.dataset.i];if(!x)return;if(el.dataset.v){s.vsel=x;s.vres=null;page()}else vlPick(x)};
 function vlPick(x){const s=vlS();s.sel=x;s.res=null;s.info="…";page();vlLoad()}
