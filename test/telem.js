@@ -6,7 +6,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpgT-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const GOOD = 'samsara_api_GOODTOKEN1234567890abcd', SCOPELESS = 'samsara_api_NOSCOPE1234567890abcdef';
 const CALLS = []; let ODO = 160934400;   // 100,000 mi in meters
-const realFetch = global.fetch;
+let DUP = false; const realFetch = global.fetch;
 global.fetch = async (u, o = {}) => {
   const url = String(u);
   if (url.startsWith('https://api.samsara.com/') || url.startsWith('https://api.eu.samsara.com/')) {
@@ -15,11 +15,11 @@ global.fetch = async (u, o = {}) => {
     if (auth !== 'Bearer ' + GOOD && auth !== 'Bearer ' + SCOPELESS) return J(401, { message: 'Unauthorized' });
     const p = new URL(url);
     if (p.pathname === '/fleet/vehicles') {
-      if (!p.searchParams.get('after')) return J(200, { data: [{ id: '281474', name: '1965', vin: '3akjhhdr2nsna6660', make: 'Freightliner', model: 'Cascadia', year: '2022', licensePlate: 'P1345928', tags: [{ id: '1', name: 'ESL' }] }, { id: '281475', name: '777', vin: '1XKYD49X0LJ999999', make: 'Kenworth', model: 'T680', year: '2020', licensePlate: 'K777', tags: [{ id: '2', name: 'OTHER MC' }] }], pagination: { endCursor: 'c2', hasNextPage: true } });
-      return J(200, { data: [{ id: '281476', name: '4382', vin: '4V4NC9EH7MN283746', make: 'Volvo', model: 'VNL', year: '2021', tags: [{ id: '1', name: 'ESL' }] }, { id: '281474', name: '1965', vin: '3akjhhdr2nsna6660' }], pagination: { endCursor: '', hasNextPage: false } });
+      if (!p.searchParams.get('after')) return J(200, { data: [{ id: '281474', name: '1965', vin: '3akjhhdr2nsna6660', make: 'Freightliner', model: 'Cascadia', year: '2022', licensePlate: 'P1345928', gateway: { serial: 'G1AA-BBB-CCC', model: 'VG54NA' }, tags: [{ id: '1', name: 'ESL' }] }, { id: '281475', name: '777', vin: '1XKYD49X0LJ999999', make: 'Kenworth', model: 'T680', year: '2020', licensePlate: 'K777', gateway: null, tags: [{ id: '2', name: 'OTHER MC' }] }], pagination: { endCursor: 'c2', hasNextPage: true } });
+      return J(200, { data: [{ id: '281476', name: '4382', vin: '4V4NC9EH7MN283746', make: 'Volvo', model: 'VNL', year: '2021', gateway: { serial: 'G2AA-BBB-CCC', model: 'VG55NA' }, tags: [{ id: '1', name: 'ESL' }] }, { id: '281474', name: '1965', vin: '3akjhhdr2nsna6660' }, ...(DUP ? [{ id: '281479', name: '1965' }] : [])], pagination: { endCursor: '', hasNextPage: false } });
     }
     if (p.pathname === '/fleet/vehicles/stats') { if (auth === 'Bearer ' + SCOPELESS) return J(403, { message: 'forbidden' });
-      return J(200, { data: [{ id: '281474', name: '1965', obdOdometerMeters: { time: '2026-11-25T15:00:00Z', value: ODO }, gps: { latitude: 41.52, longitude: -88.08, time: '2026-11-25T15:00:00Z', reverseGeo: { formattedLocation: 'Joliet, IL' } } }, { id: '281476', name: '4382', gpsOdometerMeters: { time: '2026-11-25T15:00:00Z', value: 321868800 } }], pagination: { endCursor: '', hasNextPage: false } }); }
+      return J(200, { data: [...(DUP ? [{ id: '281479', name: '1965', obdOdometerMeters: { time: '2026-08-14T20:39:00Z', value: 1609.344 * 100 }, gps: { latitude: 31.2, longitude: -89.1, time: '2026-08-14T20:39:00Z' } }] : []), { id: '281474', name: '1965', obdOdometerMeters: { time: new Date(Date.now() - 3 * 36e5).toISOString(), value: ODO }, gps: { latitude: 41.52, longitude: -88.08, time: new Date(Date.now() - 3 * 36e5).toISOString(), reverseGeo: { formattedLocation: 'Joliet, IL' } } }, { id: '281476', name: '4382', gpsOdometerMeters: { time: new Date(Date.now() - 3 * 36e5).toISOString(), value: 321868800 } }], pagination: { endCursor: '', hasNextPage: false } }); }
     if (p.pathname === '/fleet/safety-events') return J(200, { data: [{ id: 'ev1', time: '2026-11-24T14:03:00.000Z', vehicle: { id: '281474', name: '1965' }, driver: { id: 'd1', name: 'Ali Karimov' }, behaviorLabels: [{ label: 'harshBrake', name: 'Harsh Brake', source: 'automated' }], location: { latitude: 41.5, longitude: -88.1 }, maxAccelerationGForce: 0.52, downloadForwardVideoUrl: 'https://cdn.samsara.com/v.mp4' }], pagination: { endCursor: '', hasNextPage: false } });
     return J(404, {});
   }
@@ -68,9 +68,9 @@ global.fetch = async (u, o = {}) => {
   ok(r.j.vehicles.find(v => v.name === '1965').mi === 100000, 'odometer meters become miles');
   r = await J(A, 'GET', '/api/telem/find?q=777'); ok(r.s === 200 && r.j.matches[0].vin === '1XKYD49X0LJ999999' && r.j.matches[0].make === 'Kenworth', 'find by unit number');
   r = await J(A, 'GET', '/api/telem/find?q=LJ999999'); ok(r.s === 200 && r.j.matches[0].name === '777', 'find by the end of the VIN');
-  r = await J(A, 'POST', '/api/telem/sync-miles', {}); ok(r.s === 200 && r.j.updated === 2 && r.j.unmatched === 1, 'sync mileage updates the matched trucks (' + JSON.stringify(r.j) + ')');
+  DUP = true; r = await J(A, 'POST', '/api/telem/sync-miles', {}); DUP = false; ok(r.s === 200 && r.j.updated === 2 && r.j.unmatched === 1, 'sync mileage updates the matched trucks (' + JSON.stringify(r.j) + ')');
   let s2 = await J(A, 'GET', '/api/state'); let t1 = s2.j.DB.trucks.find(x => x.id === 't1'), t2 = s2.j.DB.trucks.find(x => x.id === 't2');
-  ok(t1.miles === '100000' && t1.loc === 'Joliet, IL' && t1.tsid === '281474' && t1.mh[0].src === 'samsara' && t1.mh.some(m => m.mi === 529), 'truck gets miles, location, Samsara id and a history entry (old value kept)');
+  ok(t1.miles === '100000' && t1.loc === 'Joliet, IL' && t1.tsid === '281474' && t1.mh[0].src === 'samsara' && t1.mh.some(m => m.mi === 529), 'truck gets miles, location, Samsara id and a history entry (old value kept) — an old duplicate Samsara record of the same unit is ignored');
   ok(t2.miles === '200000', 'GPS odometer is used when there is no OBD one');
   ODO += 16093.44 * 10; r = await J(A, 'POST', '/api/telem/sync-miles', {});
   s2 = await J(A, 'GET', '/api/state'); t1 = s2.j.DB.trucks.find(x => x.id === 't1');
@@ -80,6 +80,9 @@ global.fetch = async (u, o = {}) => {
   r = await J(A, 'GET', '/api/telem/violations?from=2026-11-24T00:00:00Z&to=2026-11-25T00:00:00Z');
   ok(r.s === 200 && r.j.events.length === 1 && r.j.events[0].num === '1965' && r.j.events[0].labels[0] === 'Harsh Brake' && r.j.events[0].driver === 'Ali Karimov', 'safety events come with truck, driver and label');
   r = await J(A, 'GET', '/api/telem/violations?from=2026-01-01T00:00:00Z&to=2026-11-25T00:00:00Z'); ok(r.s === 400, 'more than 31 days is refused');
+  { const co1965 = A.ev('(DB.trucks.find(t=>t.num=="1965")||{}).company'), other = A.ev('(S.comps.find(c=>c.id!="'+'"+(DB.trucks.find(t=>t.num=="1965")||{}).company)||{}).id');
+    r = await J(A, 'GET', '/api/telem/violations?from=2026-11-24T00:00:00Z&to=2026-11-25T00:00:00Z&co=' + co1965); ok(r.s === 200 && r.j.events.length === 1, 'violations for the company of that truck: shown');
+    r = await J(A, 'GET', '/api/telem/violations?from=2026-11-24T00:00:00Z&to=2026-11-25T00:00:00Z&co=' + other); ok(r.s === 200 && r.j.events.length === 0, 'another company picked at the top: not shown'); }
 
   // ---- who may do what ----
   await J(A, 'POST', '/api/users', { name: 'Cora', username: 'cora', email: 'cora@example.com', role: 'member', password: 'Purple-Anchor-42', companies: [c1] });
@@ -98,7 +101,10 @@ global.fetch = async (u, o = {}) => {
   A.click('[data-a=tmAdd]'); await sleep(150); setv(A, '#tln', 'Bad'); setv(A, '#tlk', 'samsara_api_WRONGTOKEN123456789012'); A.d.querySelector('#tls').click(); await sleep(700);
   ok(!A.d.querySelector('#tlm').classList.contains('hide') && /rejected/.test(A.d.querySelector('#tlm').textContent), 'a wrong token shows a clear message in the form'); A.ev('closeMd()');
   A.ev('go("trucks")'); await sleep(300); A.ev('A.syncV()'); await sleep(900);
-  ok(/3 vehicles · 1 not on the site yet/.test(A.d.querySelector('.mdl').textContent) && A.d.querySelectorAll('[data-sv]').length === 1, 'Sync vehicles lists what is new');
+  ok(/3 vehicles · 1 not on the site yet/.test(A.d.querySelector('.mdl').textContent) && A.d.querySelector('#sv_live').checked, 'Sync vehicles lists what is new, Only connected is on');
+  ok(/Nothing matches/.test(A.d.querySelector('#sv_b').textContent), 'the new one has no Samsara device, so it is hidden while Only connected is on');
+  A.d.querySelector('#sv_live').checked = false; A.d.querySelector('#sv_live').dispatchEvent(new A.w.Event('change')); await sleep(50);
+  ok(/777/.test(A.d.querySelector('#sv_b').textContent) && /no device/.test(A.d.querySelector('#sv_b').textContent), 'turning it off shows it, marked "no device"');
   ok(A.d.querySelectorAll('#sv_b tr').length === 1, 'Only new is on by default');
   A.d.querySelector('#sv_new').checked = false; A.d.querySelector('#sv_new').dispatchEvent(new A.w.Event('change')); await sleep(50);
   ok(A.d.querySelectorAll('#sv_b tr').length === 3, 'a vehicle reported twice is listed once');
@@ -121,6 +127,9 @@ global.fetch = async (u, o = {}) => {
   r = await J(A, 'POST', '/api/telem', { p: 'samsara', n: 'Other MC', key: GOOD, co: c1 }); const acc2 = r.j.account.id;
   r = await J(A, 'GET', '/api/telem/vehicles?co=' + c0); ok(r.s === 200 && r.j.accounts === 1 && r.j.vehicles.every(v => v.acc === accId), 'Sync vehicles for one company leaves out the other company\'s account');
   r = await J(A, 'GET', '/api/telem/vehicles'); ok(r.j.accounts === 2, 'all companies: both accounts');
+  ok(r.j.vehicles.length === 3 && r.j.vehicles.every(v => v.accs.length === 2) && r.j.list.length === 2, 'two keys that see the same vehicles: each vehicle listed once, with both accounts');
+  r = await J(A, 'PATCH', '/api/telem/' + acc2, { n: 'MC 2 key' }); ok(r.s === 200 && r.j.account.n === 'MC 2 key' && r.j.account.co === c1, 'an account can be renamed');
+  r = await J(A, 'PATCH', '/api/telem/' + acc2, { co: 'nope' }); ok(r.s === 400, 'moving it to an unknown company is refused');
   A.ev(`setCur("${c0}");shellRefresh()`); A.ev('go("trucks")'); await sleep(200); A.ev('A.syncV()'); await sleep(900);
   ok(/For /.test(A.d.querySelector('.mdl').textContent) && A.d.querySelector('#sv_co').value === c0, 'the window says which company and pre-picks it');
   A.ev('closeMd();setCur("all")'); await J(A, 'DELETE', '/api/telem/' + acc2);
