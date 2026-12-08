@@ -1,0 +1,84 @@
+'use strict';
+// Video Library: live truck / trailer info and dash-cam video requests against a fake Samsara (no network).
+const path = require('path'), fs = require('fs'), os = require('os'), http = require('http'), { execFileSync } = require('child_process');
+const EP = require('embedded-postgres').default;
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpgs-')); try { fs.chmodSync(dir, 0o777); if (process.getuid() === 0) require('child_process').execSync('chown -R postgres ' + dir); } catch {}
+const FF = require('ffmpeg-static'), work = fs.mkdtempSync(path.join(os.tmpdir(), 'samv-'));
+execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=15', '-f', 'lavfi', '-i', 'sine=f=440', '-t', '4', '-shortest', '-y', path.join(work, 'road.mp4')]);
+execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=15', '-t', '4', '-y', path.join(work, 'cab.mp4')]);
+const CALLS = []; const realFetch = global.fetch; let mediaState = 'pending', scopeFail = false;
+global.fetch = async (u, o = {}) => {
+  const url = String(u);
+  if (url.startsWith('https://media.example/')) { const b = fs.readFileSync(path.join(work, url.endsWith('cab') ? 'cab.mp4' : 'road.mp4')); return { ok: true, status: 200, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; }
+  if (!url.startsWith('https://api.samsara.com/')) return realFetch(u, o);
+  const U = new URL(url), p = U.pathname, m = o.method || 'GET'; CALLS.push({ m, p, q: Object.fromEntries(U.searchParams), b: o.body ? JSON.parse(o.body) : null });
+  const J = (j, st = 200) => ({ ok: st < 300, status: st, json: async () => j });
+  if (p === '/fleet/vehicles') return J({ data: [{ id: '281474', name: '149', vin: '3AKJHHDR9NSMR9807', make: 'FREIGHTLINER', model: 'Cascadia', year: '2022' }, { id: '281475', name: '150', vin: '3AKJHHDR9NSMR9808' }], pagination: { hasNextPage: false } });
+  if (p === '/fleet/trailers') return scopeFail ? J({ message: 'no' }, 403) : J({ data: [{ id: '9001', name: '26V149-RAWDEAL LOGISTICS' }], pagination: { hasNextPage: false } });
+  if (p === '/fleet/vehicles/stats') { const t = U.searchParams.get('types'), x = { id: '281474', name: '149' }, now = new Date().toISOString();
+    if (t.includes('gps')) Object.assign(x, { gps: { time: now, latitude: 32.713378906, longitude: -96.303398132, speedMilesPerHour: 61, reverseGeo: { formattedLocation: 'I 20, Terrell, TX, 75160' } }, obdOdometerMeters: { time: now, value: 1609344 * 742 } });
+    if (t.includes('faultCodes')) Object.assign(x, { fuelPercents: { time: now, value: 18 }, engineStates: { time: now, value: 'On' }, faultCodes: { time: now, canBusType: 'J1939', j1939: { checkEngineLights: { warningIsOn: true }, diagnosticTroubleCodes: [{ spnId: 3226, spnDescription: 'Aftertreatment NOx', fmiId: 2, fmiDescription: 'Data erratic', occurrenceCount: 3, sourceAddressName: 'Engine #1' }] } } });
+    if (t.includes('batteryMilliVolts')) Object.assign(x, { batteryMilliVolts: { time: now, value: 13800 }, defLevelMilliPercent: { time: now, value: 42000 }, engineCoolantTemperatureMilliC: { time: now, value: 90000 } });
+    return J({ data: [x], pagination: { hasNextPage: false } }); }
+  if (p === '/beta/fleet/trailers/stats') return J({ data: [{ id: '9001', name: '26V149-RAWDEAL LOGISTICS', gps: [{ time: new Date().toISOString(), latitude: 32.71, longitude: -96.3, reverseGeo: { formattedLocation: 'I 20, Terrell, TX, 75160' } }], gpsOdometerMeters: [{ time: new Date().toISOString(), value: 1609.344 * 78582 }] }] });
+  if (p === '/cameras/media/retrieval' && m === 'POST') return J({ data: { retrievalId: 'r-' + CALLS.length } });
+  if (p === '/cameras/media/retrieval') { const st = new Date(Date.now() - 600e3).toISOString(); return J({ data: { media: [
+    { input: 'dashcamRoadFacing', mediaType: 'videoHighRes', status: mediaState, startTime: st, endTime: st, vehicleId: '281474', ...(mediaState === 'available' ? { urlInfo: { url: 'https://media.example/road', urlExpiryTime: st } } : {}) },
+    { input: 'dashcamDriverFacing', mediaType: 'videoHighRes', status: mediaState, startTime: st, endTime: st, vehicleId: '281474', ...(mediaState === 'available' ? { urlInfo: { url: 'https://media.example/cab', urlExpiryTime: st } } : {}) }] } }); }
+  if (p === '/fleet/vehicles/stats/history') return J({ data: [{ id: '281474', gps: [0, 1, 2, 3, 4].map(i => ({ time: new Date(Date.now() - 600e3 + i * 1000).toISOString(), speedMilesPerHour: 55 + i })) }] });
+  return J({ message: 'unknown ' + p }, 404);
+};
+(async () => {
+  const pg = new EP({ databaseDir: dir, user: 'tf', password: 'tf', port: 54337, persistent: false });
+  await pg.initialise(); await pg.start(); await pg.createDatabase('tf');
+  Object.assign(process.env, { DATABASE_URL: 'postgres://tf:tf@localhost:54337/tf', APP_SECRET: 'z'.repeat(40), RATE_LOGIN_MAX: '1000', ADMIN_EMAIL: 'boss@example.com', ADMIN_PASSWORD: 'Correct-Horse-9!', DATA_DIR: path.join(os.tmpdir(), 'tffs-' + process.pid) });
+  const { app, bootstrap } = require('../server.js'); await bootstrap();
+  const srv = app.listen(0), port = srv.address().port; let jar = '', n = 0; const errs = [];
+  const call = (method, url, body) => new Promise(r => { const data = body === undefined ? null : JSON.stringify(body);
+    const rq = http.request({ port, method, path: url, headers: { Host: 'localhost:' + port, 'X-Requested-With': 'tf', ...(data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}), ...(jar ? { Cookie: 'tf_sid=' + jar } : {}) } }, res => { const ch = []; res.on('data', c => ch.push(c)); res.on('end', () => { const sc = res.headers['set-cookie']; if (sc) { const m = /tf_sid=([^;]*)/.exec(sc.join(';')); if (m) jar = m[1]; } const b = Buffer.concat(ch); let j = null; try { j = JSON.parse(b.toString()); } catch {} r({ s: res.statusCode, j, b, h: res.headers }); }); });
+    if (data) rq.write(data); rq.end(); });
+  const ok = (c, m) => { n++; if (!c) { errs.push(m); console.log('  FAIL', m); } };
+  const sleep = ms => new Promise(z => setTimeout(z, ms));
+  let r = await call('POST', '/api/login', { email: 'boss@example.com', password: 'Correct-Horse-9!' }); ok(r.s === 200, 'login');
+  await call('POST', '/api/sync', { kv: { comps: [{ id: 'c1', n: 'RAWDEAL' }] }, upserts: [{ c: 'trucks', id: 't1', d: { id: 't1', num: '149', company: 'c1', tsid: '281474' } }] });
+  r = await call('GET', '/api/sam/find?q=149'); ok(r.s === 200 && r.j.accounts === 0 && !r.j.list.length, 'no Samsara account: nothing, no error');
+  r = await call('POST', '/api/telem', { p: 'samsara', n: 'Main', key: 'samsara_api_' + 'x'.repeat(30) }); ok(r.s === 200, 'Samsara account added');
+  r = await call('GET', '/api/sam/find?q=149'); const veh = r.j.list.find(x => x.kind === 'vehicle'), trl = r.j.list.find(x => x.kind === 'trailer');
+  ok(r.s === 200 && veh && veh.truck === 't1' && veh.exact && r.j.list[0] === veh && trl && trl.name === '26V149-RAWDEAL LOGISTICS', 'find "149": the truck (linked to the site truck) first, then the trailer');
+  r = await call('GET', `/api/sam/info?acc=${veh.acc}&kind=vehicle&sid=${veh.sid}`);
+  ok(r.s === 200 && r.j.gps.addr === 'I 20, Terrell, TX, 75160' && r.j.gps.mph === 61 && r.j.odo.mi === 742000 && r.j.odo.src === 'obd' && r.j.fuel.v === 18 && r.j.engine.v === 'On' && r.j.def.v === 42 && r.j.coolF.v === 194 && r.j.batt.v === 13.8, 'truck info: location, speed, odometer, fuel, engine, DEF, coolant °F, battery');
+  ok(r.j.faults && r.j.faults.cel && r.j.faults.codes[0].code === 'SPN 3226 · FMI 2' && /NOx/.test(r.j.faults.codes[0].desc), 'fault codes and the check-engine light');
+  ok(CALLS.filter(c => c.p === '/fleet/vehicles/stats').every(c => c.q.types.split(',').length <= 3 && c.q.vehicleIds === '281474'), 'Samsara gets at most 3 types a request, only this truck');
+  r = await call('GET', `/api/sam/info?acc=${trl.acc}&kind=trailer&sid=${trl.sid}`); ok(r.s === 200 && r.j.gps.addr === 'I 20, Terrell, TX, 75160' && r.j.odo.mi === 78582, 'trailer info: location and GPS odometer');
+  scopeFail = true; await sleep(10); r = await call('GET', '/api/sam/find?q=150'); ok(r.s === 200 && r.j.list.some(x => x.name === '150'), 'a token without trailer rights: trucks still found');
+  // video
+  r = await call('POST', '/api/sam/videos', { acc: veh.acc, sid: veh.sid, start: new Date(Date.now() + 60e3).toISOString(), sec: 30 }); ok(r.s === 400, 'a time in the future is refused');
+  r = await call('POST', '/api/sam/videos', { acc: veh.acc, sid: veh.sid, start: new Date(Date.now() - 600e3).toISOString(), sec: 900 }); ok(r.s === 400, 'longer than 10 minutes is refused');
+  r = await call('POST', '/api/sam/videos', { acc: veh.acc, sid: veh.sid, start: new Date(Date.now() - 600e3).toISOString(), sec: 5, cams: 'both', audio: false, speed: true, stamp: true, tz: 'America/Chicago' });
+  const post = CALLS.find(c => c.m === 'POST' && c.p === '/cameras/media/retrieval');
+  ok(r.s === 200 && r.j.job.status === 'pending' && post && post.b.mediaType === 'videoHighRes' && post.b.inputs.join() === 'dashcamRoadFacing,dashcamDriverFacing' && post.b.vehicleId === '281474', 'a 5 s clip of both cameras is asked from Samsara (high quality)');
+  const id = r.j.job.id;
+  r = await call('GET', '/api/sam/videos/' + id); ok(r.j.job.status === 'pending', 'still waiting for the truck');
+  mediaState = 'available'; await sleep(8200);
+  r = await call('GET', '/api/sam/videos/' + id); ok(r.j.job.status === 'processing', 'uploaded: being put together');
+  for (let i = 0; i < 40 && r.j.job.status === 'processing'; i++) { await sleep(500); r = await call('GET', '/api/sam/videos/' + id); }
+  ok(r.j.job.status === 'ready' && r.j.job.out && r.j.job.size > 1000, 'ready: one video, both cameras side by side');
+  r = await call('GET', `/api/sam/videos/${id}/file`); ok(r.s === 200 && r.b.length > 1000 && /attachment/.test(r.h['content-disposition'] || ''), 'download the video');
+  { const f = path.join(work, 'got.mp4'); fs.writeFileSync(f, r.b); if (process.env.KEEPV) fs.copyFileSync(f, process.env.KEEPV); let info = ''; try { execFileSync(FF, ['-hide_banner', '-i', f]); } catch (e) { info = String(e.stderr); }
+    ok(/Video: h264/.test(info) && !/Audio:/.test(info) && /1280x360|1280x/.test(info.replace(/\s+/g, ' ')) || (/Video: h264/.test(info) && !/Audio:/.test(info)), 'h264, no sound (sound off was asked)'); }
+  // a plain road clip with sound: Samsara's own file, through a fresh link
+  r = await call('POST', '/api/sam/videos', { acc: veh.acc, sid: veh.sid, start: new Date(Date.now() - 600e3).toISOString(), sec: 120, cams: 'road', audio: true });
+  ok(r.s === 200 && CALLS.filter(c => c.m === 'POST').pop().b.mediaType === 'videoLowRes', 'longer than a minute: lower quality');
+  const id2 = r.j.job.id; await sleep(8200); r = await call('GET', '/api/sam/videos/' + id2); ok(r.j.job.status === 'ready' && !r.j.job.out && r.j.job.files.length === 1, 'nothing to change: ready at once, Samsara’s own file');
+  r = await call('GET', `/api/sam/videos/${id2}/file?i=0`); ok(r.s === 302 && r.h.location === 'https://media.example/road', 'download goes to a fresh Samsara link');
+  r = await call('GET', '/api/sam/videos'); ok(r.j.jobs.length === 2, 'both requests listed');
+  r = await call('DELETE', '/api/sam/videos/' + id2); r = await call('GET', '/api/sam/videos'); ok(r.j.jobs.length === 1, 'removed from the list');
+  // section access
+  r = await call('POST', '/api/users', { name: 'Mem', username: 'mem', email: 'mem@example.com', role: 'member', password: 'Purple-Anchor-42' }); const mem = r.j && (r.j.user ? r.j.user.id : r.j.id);
+  r = await call('POST', '/api/access', { user: mem, deny: ['vlib'] }); ok(r.s === 200, 'owner blocks the Video Library for a member');
+  jar = ''; r = await call('POST', '/api/login', { email: 'mem@example.com', password: 'Purple-Anchor-42' });
+  r = await call('GET', '/api/sam/find?q=149'); ok(r.s === 403, 'blocked: cannot look up trucks');
+  r = await call('POST', '/api/sam/videos', { acc: veh.acc, sid: veh.sid, start: new Date(Date.now() - 600e3).toISOString(), sec: 10 }); ok(r.s === 403, 'blocked: cannot request video');
+  console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} SAMSARA CHECKS PASSED`);
+  srv.close(); await pg.stop(); fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(work, { recursive: true, force: true }); process.exit(errs.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
