@@ -399,9 +399,9 @@ function scopeState(DB, A) {
   return out;
 }
 async function loadAll() {
-  const [rec, kv] = await Promise.all([q('SELECT coll,data FROM records'), q('SELECT key,value FROM kv')]);
+  const [rec, kv] = await Promise.all([q('SELECT coll,id,data FROM records'), q('SELECT key,value FROM kv')]);
   const DB = {}; COLLS.forEach(c => DB[c] = []);
-  rec.rows.forEach(r => DB[r.coll] && DB[r.coll].push(r.data));
+  rec.rows.forEach(r => { if (!DB[r.coll] || !r.data || typeof r.data !== 'object') return; if (r.data.id !== r.id) r.data.id = r.id; DB[r.coll].push(r.data); });   // the row id is the record's id (a record written by the bot without one would otherwise block every later save)
   const S = {}; kv.rows.forEach(r => { if (KV_FLEET.has(r.key)) DB[r.key] = r.value; else if (SETTING_KEYS.includes(r.key)) S[r.key] = r.value; });
   return { DB, S };
 }
