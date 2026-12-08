@@ -181,6 +181,22 @@ global.fetch = async (u, o) => {
   r = await call('POST', '/api/pti/group', { chat: '-1007030', name: 'no number here' }); ok(r.s === 200 && r.j.truck === '', 'no truck in the name: saved, not linked');
   r = await call('POST', '/api/pti/group', { chat: '-1007030', drop: true }); r = await call('GET', '/api/pti'); ok(r.j.groups.some(g => g.chat === '-1007030' && g.ign), 'not a driver group: hidden');
   r = await call('POST', '/api/pti/group', { chat: 'abc', name: 'x' }); ok(r.s === 400, 'bad id refused');
+  // PM: a team member writes the keyword + mileage in a driver group → the truck's mileage is updated, the bot says thanks
+  st = (await call('GET', '/api/state')).j.DB; const pmT = st.trucks.find(t => t.tg === '-1007010' || t.tg === '-1007001');
+  r = await call('POST', '/api/sync', { kv: { pmTrig: 'mileage, odo' } }); ok(r.s === 200, 'mileage keyword saved');
+  SENT.length = 0; await msg(Number(pmT.tg), 'x', { text: 'Mileage\n742,350', from: { id: 5555, first_name: 'Boss' } }); await sleep(300);
+  st = (await call('GET', '/api/state')).j.DB; let pmT2 = st.trucks.find(t => t.id === pmT.id);
+  ok(pmT2.miles === '742350' && pmT2.mh.some(h => h.mi === 742350 && h.src === 'telegram') && SENT.some(x => x.m === 'sendMessage' && /Thank you/.test(x.b.text) && /742,350 mi/.test(x.b.text)), 'keyword + mileage on the next line → mileage updated, the bot thanks');
+  SENT.length = 0; await msg(Number(pmT.tg), 'x', { text: 'odo 800000', from: { id: 4242, first_name: 'Stranger' } }); await sleep(250);
+  st = (await call('GET', '/api/state')).j.DB; ok(st.trucks.find(t => t.id === pmT.id).miles === '742350' && !SENT.some(x => /Thank you/.test(x.b.text || '')), 'someone not on the team: ignored');
+  // Send now: a chosen sticker / text to all, to those who did not send, to those who sent — the weekly plan is untouched
+  SENT.length = 0; r = await call('POST', '/api/pti/broadcast', { kind: 'pti', stk: '', text: 'Hello drivers', aud: 'all' }); await sleep(200);
+  const bc = SENT.filter(x => x.m === 'sendMessage' && /Hello drivers/.test(x.b.text));
+  ok(r.s === 200 && r.j.ok && r.j.sent === bc.length && bc.length >= 2, 'broadcast to all the driver groups (' + JSON.stringify(r.j).slice(0, 160) + ')');
+  SENT.length = 0; r = await call('POST', '/api/pti/broadcast', { kind: 'pti', stk: '', text: 'Thanks', aud: 'done' }); await sleep(200);
+  ok(r.s === 200 && r.j.total < bc.length, 'only those who already sent: fewer groups');
+  r = await call('POST', '/api/pti/broadcast', { kind: 'pti', stk: '', text: '', aud: 'all' }); ok(r.s === 400, 'nothing to send: refused');
+  r = await call('POST', '/api/pti/broadcast', { kind: 'pm', stk: '', text: 'Send your mileage', aud: 'manual' }); ok(r.s === 200 && r.j.ok, 'PM broadcast to the manual trucks');
   r = await call('POST', '/tg/hook', {}, {}); ok(r.s === 403, 'webhook still needs the secret');
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} PTI CHECKS PASSED`);
   srv.close(); await pg.stop(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(errs.length ? 1 : 0);
