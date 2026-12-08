@@ -110,7 +110,7 @@ const admin = need('admin');
 // Integrations (Telegram, Samsara/Motive accounts): the owner, plus people the owner allowed (kv intEd)
 const canInt = async u => { if (u.is_owner) return true; const r = (await q("SELECT value FROM kv WHERE key='intEd'")).rows[0]; return !!r && Array.isArray(r.value) && r.value.includes(u.id); };
 // Section access: the owner can switch any section off for any person (kv pageDeny: { userId: [section keys] })
-const SECTIONS = ['today', 'trucks', 'trailers', 'hookdrop', 'drivers', 'maintenance', 'pti', 'inspections', 'documents', 'violations', 'invoices', 'vendors', 'parking'];
+const SECTIONS = ['today', 'trucks', 'trailers', 'hookdrop', 'drivers', 'maintenance', 'pti', 'pm', 'inspections', 'documents', 'violations', 'invoices', 'vendors', 'parking'];
 const SECTION_COLLS = { today: ['issues'], hookdrop: ['links', 'hist'], trucks: ['trucks'], trailers: ['trailers'], drivers: ['drivers'], maintenance: ['plans', 'svc'], documents: ['docs'], inspections: ['insp'], invoices: ['inv'], vendors: ['vend'], parking: ['park'] };
 const roOf = async u => { if (u.is_owner) return []; const r = (await q("SELECT value FROM kv WHERE key='pageRead'")).rows[0]; const l = r && r.value && r.value[u.id]; return Array.isArray(l) ? l.filter(k => SECTIONS.includes(k)) : []; };
 const denyOf = async u => { if (u.is_owner) return []; const r = (await q("SELECT value FROM kv WHERE key='pageDeny'")).rows[0]; const l = r && r.value && r.value[u.id]; return Array.isArray(l) ? l.filter(k => SECTIONS.includes(k)) : []; };
@@ -421,7 +421,8 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
   for (const x of deletes) if (!COLLS.has(x.c) || !okId(x.id)) return res.status(400).json({ error: 'bad' });
   if (!req.u.is_owner && deletes.some(x => x.c === 'park')) { const pe = (await q("SELECT value FROM kv WHERE key='pkDel'")).rows[0]; if (!(pe && Array.isArray(pe.value) && pe.value.includes(req.u.id))) return res.status(403).json({ error: 'owner' }); }   // closed parking records: only the owner, or people the owner approved, may delete
   if (!req.u.is_owner && deletes.some(x => x.c === 'vend')) return res.status(403).json({ error: 'owner' });   // only the owner may delete a vendor
-  { const lim = [...await denyOf(req.u), ...await roOf(req.u)]; if (lim.length) { const blocked = new Set(lim.flatMap(k => SECTION_COLLS[k] || [])); if ([...upserts, ...deletes].some(x => blocked.has(x.c)) || (lim.includes('pti') && kv.pti !== undefined)) return res.status(403).json({ error: 'section' }); } }
+  { const lim = [...await denyOf(req.u), ...await roOf(req.u)]; if (lim.length) { const blocked = new Set(lim.flatMap(k => SECTION_COLLS[k] || [])), pmLim = lim.includes('pm'), isPm = x => x.c === 'plans' && x.d && x.d.pm;   /* a PM service plan (pm:1) belongs to the PM section, the other plans to Maintenance */
+    if (upserts.some(x => isPm(x) ? pmLim : blocked.has(x.c)) || deletes.some(x => blocked.has(x.c)) || (pmLim && (kv.pmCfg !== undefined || kv.pmTrig !== undefined)) || (lim.includes('pti') && kv.pti !== undefined)) return res.status(403).json({ error: 'section' }); } }
   const kvKeys = Object.keys(kv);
   for (const k of kvKeys) {
     if (KV_FLEET.has(k)) { if (JSON.stringify(kv[k]).length > 400000) return res.status(400).json({ error: 'bad' }); }
@@ -878,6 +879,7 @@ app.post('/api/pti/repost', auth(), staff, ptiGuard(true), wrap(async (req, res)
 app.post('/api/pti/broadcast', limit('ptibc', 30, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {   // a one-off send: a sticker and/or a text to the groups chosen
   const b = req.body || {}; if (!['pti', 'pm'].includes(b.kind) || !(b.stk === undefined || b.stk === '' || okId(b.stk)) || String(b.text || '').length > 3500 || !['all', 'not', 'done', 'manual', 'due'].includes(b.aud) || !(b.co === undefined || b.co === '' || (okId(b.co) && (!allowedOf(req.u) || allowedOf(req.u).has(b.co))))) return res.status(400).json({ error: 'bad' });
   if (!b.stk && !String(b.text || '').trim()) return res.status(400).json({ error: 'empty' });
+  if ([...await denyOf(req.u), ...await roOf(req.u)].includes(b.kind)) return res.status(403).json({ error: 'section' });   // PTI / PM section blocked for this person
   if (!TG.enabled() || !TGD.pti) return res.status(503).json({ error: 'off' });
   const job = TGD.pti.broadcast(b.kind, { stk: b.stk || '', text: b.text || '', aud: b.aud }, b.co || '').catch(e => ({ ok: false, description: e.message }));
   const r = await Promise.race([job, new Promise(z => setTimeout(() => z({ pending: true }), 25000))]); audit(req.u.id, 'pti.broadcast', b.kind, { aud: b.aud, stk: b.stk, co: b.co }, req.ip); res.json(r);
