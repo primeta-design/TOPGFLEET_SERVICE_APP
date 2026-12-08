@@ -110,7 +110,7 @@ const admin = need('admin');
 // Integrations (Telegram, Samsara/Motive accounts): the owner, plus people the owner allowed (kv intEd)
 const canInt = async u => { if (u.is_owner) return true; const r = (await q("SELECT value FROM kv WHERE key='intEd'")).rows[0]; return !!r && Array.isArray(r.value) && r.value.includes(u.id); };
 // Section access: the owner can switch any section off for any person (kv pageDeny: { userId: [section keys] })
-const SECTIONS = ['today', 'trucks', 'trailers', 'hookdrop', 'drivers', 'maintenance', 'pti', 'pm', 'inspections', 'documents', 'violations', 'invoices', 'vendors', 'parking'];
+const SECTIONS = ['today', 'trucks', 'trailers', 'hookdrop', 'drivers', 'maintenance', 'pti', 'pm', 'vlib', 'inspections', 'documents', 'violations', 'invoices', 'vendors', 'parking'];
 const SECTION_COLLS = { today: ['issues'], hookdrop: ['links', 'hist'], trucks: ['trucks'], trailers: ['trailers'], drivers: ['drivers'], maintenance: ['plans', 'svc'], documents: ['docs'], inspections: ['insp'], invoices: ['inv'], vendors: ['vend'], parking: ['park'] };
 const roOf = async u => { if (u.is_owner) return []; const r = (await q("SELECT value FROM kv WHERE key='pageRead'")).rows[0]; const l = r && r.value && r.value[u.id]; return Array.isArray(l) ? l.filter(k => SECTIONS.includes(k)) : []; };
 const denyOf = async u => { if (u.is_owner) return []; const r = (await q("SELECT value FROM kv WHERE key='pageDeny'")).rows[0]; const l = r && r.value && r.value[u.id]; return Array.isArray(l) ? l.filter(k => SECTIONS.includes(k)) : []; };
@@ -1006,9 +1006,10 @@ app.get('/api/roadside/:tok/f/:fid', limit('rsf', 240, 600e3), wrap(async (req, 
 // ---------- Samsara / Motive (read-only; keys sealed on the server) ----------
 const TM = TELEM.make({ q, C, audit, loadAll, allowedOf });
 TM.routes(app, { auth, staff, intOk, wrap, limit, okId, denyOf, roOf });
+const SL = require('./lib/samlive').make(TM.h, { q, audit, loadAll, allowedOf, dataDir: DATA_DIR }); SL.routes(app, { auth, staff, wrap, limit, denyOf, roOf });
 app.use('/api', (req, res) => res.status(404).json({ error: 'none' }));
 app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html', maxAge: 0, setHeaders: r => r.setHeader('Cache-Control', 'no-cache') }));
-const PAGES = new Set(['dashboard', 'alerts', 'fleet', 'trailers', 'hook-drop', 'drivers', 'maintenance', 'pti', 'inspections', 'documents', 'violation-report', 'invoices', 'vendors', 'parking', 'ai', 'ai-expenses', 'profile', 'companies', 'pti-groups', 'pti-report', 'pm-service', 'pm-resources']);
+const PAGES = new Set(['dashboard', 'alerts', 'fleet', 'trailers', 'hook-drop', 'drivers', 'maintenance', 'pti', 'inspections', 'documents', 'violation-report', 'invoices', 'vendors', 'parking', 'ai', 'ai-expenses', 'profile', 'companies', 'pti-groups', 'pti-report', 'pm-service', 'pm-resources', 'video-library']);
 app.get('/invite/:t', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'index.html')); });
 app.get('/fleet/:id', (req, res, next) => okId(req.params.id) ? (res.setHeader('Cache-Control', 'no-cache'), res.sendFile(path.join(__dirname, 'public', 'index.html'))) : next());
 app.get('/r/:tok', (req, res, next) => okTok(req.params.tok) ? (res.setHeader('Cache-Control', 'no-cache'), res.setHeader('Referrer-Policy', 'no-referrer'), res.sendFile(path.join(__dirname, 'public', 'index.html'))) : next());
@@ -1019,7 +1020,7 @@ app.use((req, res) => res.status(404).type('text').send('Not found'));
 async function bootstrap() {
   await migrate();
   try { const r = await q("SELECT value FROM kv WHERE key='req2fa'"); REQ2FA = !!(r.rows[0] && r.rows[0].value === true); } catch (e) {}
-  TM.start();
+  TM.start(); SL.start();
   TG.init(TGD, process.env.PUBLIC_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : ''));
   const n = +(await q('SELECT count(*) FROM users')).rows[0].count;
   if (!n) {
