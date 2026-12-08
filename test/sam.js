@@ -41,7 +41,7 @@ global.fetch = async (u, o = {}) => {
   const ok = (c, m) => { n++; if (!c) { errs.push(m); console.log('  FAIL', m); } };
   const sleep = ms => new Promise(z => setTimeout(z, ms));
   let r = await call('POST', '/api/login', { email: 'boss@example.com', password: 'Correct-Horse-9!' }); ok(r.s === 200, 'login');
-  await call('POST', '/api/sync', { kv: { comps: [{ id: 'c1', n: 'RAWDEAL' }] }, upserts: [{ c: 'trucks', id: 't1', d: { id: 't1', num: '149', company: 'c1', tsid: '281474' } }] });
+  await call('POST', '/api/sync', { kv: { comps: [{ id: 'c1', n: 'RAWDEAL' }] }, upserts: [{ c: 'trucks', id: 't1', d: { id: 't1', num: '149', company: 'c1', tsid: '281474' } }, { c: 'trucks', id: 't9', d: { id: 't9', num: 'UNIT 1203', company: 'c1', tsid: '281476' } }] });
   r = await call('GET', '/api/sam/find?q=149'); ok(r.s === 200 && r.j.accounts === 0 && !r.j.list.length, 'no Samsara account: nothing, no error');
   r = await call('POST', '/api/telem', { p: 'samsara', n: 'Main', key: 'samsara_api_' + 'x'.repeat(30) }); ok(r.s === 200, 'Samsara account added');
   r = await call('GET', '/api/sam/find?q=149'); const veh = r.j.list.find(x => x.kind === 'vehicle'), trl = r.j.list.find(x => x.kind === 'trailer');
@@ -51,6 +51,7 @@ global.fetch = async (u, o = {}) => {
   ok(r.j.faults && r.j.faults.cel && r.j.faults.codes[0].code === 'SPN 3226 · FMI 2' && /NOx/.test(r.j.faults.codes[0].desc), 'fault codes and the check-engine light');
   ok(CALLS.filter(c => c.p === '/fleet/vehicles/stats').every(c => c.q.types.split(',').length <= 3 && c.q.vehicleIds === '281474'), 'Samsara gets at most 3 types a request, only this truck');
   r = await call('GET', '/api/sam/find?q=1203'); ok(r.s === 200 && r.j.list.length === 1 && r.j.list[0].sid === '281480' && r.j.list[0].dups === 4, 'three Samsara records named Unit 1203 + one under another name with the same VIN: only the one online lately is shown');
+  r = await call('GET', '/api/sam/find?q=1'); { const L = r.j.list, at = L.map(x => Date.parse(x.seen || '') || 0); ok(L.filter(x => x.kind === 'vehicle').every(x => 'seen' in x) && L.find(x => x.sid === '281480'), 'every result carries when it last reported'); }
   r = await call('GET', `/api/sam/info?acc=${trl.acc}&kind=trailer&sid=${trl.sid}`); ok(r.s === 200 && r.j.gps.addr === 'I 20, Terrell, TX, 75160' && r.j.odo.mi === 78582, 'trailer info: location and GPS odometer');
   scopeFail = true; await sleep(10); r = await call('GET', '/api/sam/find?q=150'); ok(r.s === 200 && r.j.list.some(x => x.name === '150'), 'a token without trailer rights: trucks still found');
   // video
