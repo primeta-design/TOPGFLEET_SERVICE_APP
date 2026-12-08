@@ -16,7 +16,7 @@ const LOGIN_MAX = +process.env.RATE_LOGIN_MAX || 12;
 const SESSION_HOURS = 12, PW_STAGE_MIN = 10, LOCK_AFTER = 5, LOCK_MIN = 15;
 const COLLS = new Set(['trucks', 'trailers', 'drivers', 'issues', 'plans', 'svc', 'docs', 'inv', 'vend', 'links', 'hist', 'insp', 'park']);
 const KV_FLEET = new Set(['pti', 'ck', 'ph']);          // fleet-wide documents (members may write)
-const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg'];   // admin-only
+const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg', 'pmTrig', 'pmCfg'];   // admin-only
 const ROLES = new Set(['admin', 'member', 'driver']);
 
 const app = express();
@@ -430,8 +430,9 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
       if (k === 'prioEd' || k === 'compEd' || k === 'intEd' || k === 'stEd' || k === 'pkDel' || k === 'pkSend' || k === 'pinMove' || k === 'ptiTrigEd') { okk = !!req.u.is_owner; if (!(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(okId))) return res.status(400).json({ error: 'bad' }); }
       else if (k === 'stat') { const pe = (await q("SELECT value FROM kv WHERE key='stEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); }   // truck statuses: owner, or people the owner approved
       else if (k === 'tstat') { const pe = (await q("SELECT value FROM kv WHERE key='stEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); if (!(Array.isArray(kv[k]) && kv[k].length >= 1 && kv[k].length <= 40 && kv[k].every(x => x && okId(x.id) && typeof x.n === 'string' && x.n.length <= 60))) return res.status(400).json({ error: 'bad' }); }   // trailer statuses: owner, or people the owner allowed
+      else if (k === 'pmTrig') { const pe = (await q("SELECT value FROM kv WHERE key='ptiTrigEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad' }); }   // the PM mileage keyword: same people as the PTI trigger word
       else if (k === 'ptiTrig') { const pe = (await q("SELECT value FROM kv WHERE key='ptiTrigEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad' }); }   // the PTI trigger word: owner, or people the owner approved
-      else if (k === 'ptiCfg') {   // the PTI stickers + daily messages: like the Telegram settings (owner, or people allowed to change integrations)
+      else if (k === 'ptiCfg' || k === 'pmCfg') {   // the PTI stickers + daily messages: like the Telegram settings (owner, or people allowed to change integrations)
         okk = await canInt(req.u); const c = kv[k], it = x => x && typeof x === 'object' && (x.file === undefined || x.file === '' || okId(x.file)) && (x.mime === undefined || (typeof x.mime === 'string' && x.mime.length <= 80)) && (x.name === undefined || (typeof x.name === 'string' && x.name.length <= 160)) && (x.id === undefined || okId(x.id)) && (x.stk === undefined || x.stk === '' || okId(x.stk)) && (x.poster === undefined || x.poster === '' || okId(x.poster));
         if (!(c && typeof c === 'object' && !Array.isArray(c) && (c.stickers === undefined || (Array.isArray(c.stickers) && c.stickers.length <= 30 && c.stickers.every(x => it(x) && (x.files === undefined || (Array.isArray(x.files) && x.files.length <= 10 && x.files.every(it))) && (x.cap === undefined || (typeof x.cap === 'string' && x.cap.length <= 1000))))) && (c.days === undefined || (c.days && typeof c.days === 'object' && Object.entries(c.days).every(([d, x]) => /^[1-7]$/.test(d) && it(x) && (x.text === undefined || (typeof x.text === 'string' && x.text.length <= 3500))))) && (c.tagPos === undefined || c.tagPos === 'start' || c.tagPos === 'end') && (c.co === undefined || (c.co && typeof c.co === 'object' && !Array.isArray(c.co) && Object.keys(c.co).length <= 100 && Object.entries(c.co).every(([k, v]) => okId(k) && v && typeof v === 'object' && (v.days === undefined || (v.days && typeof v.days === 'object' && Object.entries(v.days).every(([d, x]) => /^[1-7]$/.test(d) && it(x) && (x.text === undefined || (typeof x.text === 'string' && x.text.length <= 3500)))))))))) return res.status(400).json({ error: 'bad' });
       }
@@ -873,6 +874,13 @@ app.get('/api/pti/preview', auth(), staff, intOk, wrap(async (req, res) => {
 app.post('/api/pti/repost', auth(), staff, ptiGuard(true), wrap(async (req, res) => {
   const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || !(await ptiTrucks(req.u)).has(b.truck)) return res.status(400).json({ error: 'bad' });
   const r = await TGD.pti.repost(b.week, b.truck); res.json({ ok: !!r.ok, error: r.ok ? undefined : r.description });
+}));
+app.post('/api/pti/broadcast', limit('ptibc', 30, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {   // a one-off send: a sticker and/or a text to the groups chosen
+  const b = req.body || {}; if (!['pti', 'pm'].includes(b.kind) || !(b.stk === undefined || b.stk === '' || okId(b.stk)) || String(b.text || '').length > 3500 || !['all', 'not', 'done', 'manual', 'due'].includes(b.aud) || !(b.co === undefined || b.co === '' || (okId(b.co) && (!allowedOf(req.u) || allowedOf(req.u).has(b.co))))) return res.status(400).json({ error: 'bad' });
+  if (!b.stk && !String(b.text || '').trim()) return res.status(400).json({ error: 'empty' });
+  if (!TG.enabled() || !TGD.pti) return res.status(503).json({ error: 'off' });
+  const job = TGD.pti.broadcast(b.kind, { stk: b.stk || '', text: b.text || '', aud: b.aud }, b.co || '').catch(e => ({ ok: false, description: e.message }));
+  const r = await Promise.race([job, new Promise(z => setTimeout(() => z({ pending: true }), 25000))]); audit(req.u.id, 'pti.broadcast', b.kind, { aud: b.aud, stk: b.stk, co: b.co }, req.ip); res.json(r);
 }));
 app.post('/api/pti/topic', auth(), staff, intOk, wrap(async (req, res) => {   // which topic of the PTI Outsource group a company's PTIs go to ('' = found by the company name)
   const b = req.body || {}; let th = String(b.thread || '').trim(); const m = th.match(/t\.me\/c\/\d+\/(\d+)/) || th.match(/^(\d{1,12})$/);
