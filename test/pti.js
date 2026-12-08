@@ -193,7 +193,7 @@ global.fetch = async (u, o) => {
   { const d0 = st.trucks.find(t => t.id === pmT.id); const { id: _i, ...dd } = d0; await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: pmT.id, d: { ...dd, tsid: 'sam9', miles: '250000' } }] }); }
   SENT.length = 0; await msg(Number(pmT.tg), 'x', { text: 'mileage 980,000', from: { id: 5555, first_name: 'Boss' } }); await sleep(300);
   st = (await call('GET', '/api/state')).j.DB; { const pl = st.plans.find(p => p.truck === pmT.id && p.pm);
-    ok(st.trucks.find(t => t.id === pmT.id).miles === '250000' && pl && pl.src === 'dash' && pl.off === 730000 && SENT.some(x => /dash mileage updated/.test(x.b.text || '')), 'Samsara truck: dash 980,000 vs Samsara 250,000 → difference 730,000 kept, Samsara mileage untouched'); }
+    ok(st.trucks.find(t => t.id === pmT.id).miles === '250000' && pl && pl.id && pl.src === 'dash' && pl.off === 730000 && SENT.some(x => /dash mileage updated/.test(x.b.text || '')), 'Samsara truck: dash 980,000 vs Samsara 250,000 → difference 730,000 kept, Samsara mileage untouched'); }
   // Send now: a chosen sticker / text to all, to those who did not send, to those who sent — the weekly plan is untouched
   SENT.length = 0; r = await call('POST', '/api/pti/broadcast', { kind: 'pti', stk: '', text: 'Hello drivers', aud: 'all' }); await sleep(200);
   const bc = SENT.filter(x => x.m === 'sendMessage' && /Hello drivers/.test(x.b.text));
