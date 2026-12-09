@@ -1252,9 +1252,9 @@ function invForm(id){const x=id?byId(DB.inv,id):null,f=x||{};PG.sp={by:f.sby||"p
   if(o.reason=="lumper")r.vendor="";
   else if(o.reason=="parking"){r.vendor="Parking";r.ploc=String(sloc||"").trim();r.pfrom=pfrom;r.pto=pto;if(btn)btn.disabled=true;await ivShopCreate("Parking",sloc,true);if(btn)btn.disabled=false}
   else if(!ivShopKnown(o.vendor)){if(btn)btn.disabled=true;const ok=await ivShopCreate(o.vendor,sloc);if(btn)btn.disabled=false;if(!ok)return toast(t("iv_shop_nf"),"er")}
-  const lw=v=>String(v||"").trim().toLowerCase();let tk=uPick(DB.trucks,tn,nco)||(uCands(DB.trucks,tn).length>1?null:ivTruckOf(tn));
+  const lw=v=>String(v||"").trim().toLowerCase();let tk=uPick(DB.trucks,tn,nco)||(nco?null:(uCands(DB.trucks,tn).length>1?null:ivTruckOf(tn)));
   if(!tk&&String(tn||"").trim()&&!isNA(tn)&&nco){tk={id:uid(),added:Date.now(),num:String(tn).trim().slice(0,40),company:nco,status:(S.stat[0]||{}).id||"",stAt:Date.now()};DB.trucks.push(tk);toast(t("iv_nco_add",tk.num))}   // a truck that is not on the site yet joins that company's truck list
-  const tr2=uPick(DB.trailers,tl,nco||(tk&&tk.company))||uCands(DB.trailers,tl)[0]||null,co0=(tk&&tk.company)||nco||(tr2&&tr2.company)||(curCo&&curCo()!="all"?curCo():"")||(x&&x.co)||"";
+  const coTl=nco||(tk&&tk.company),tr2=uPick(DB.trailers,tl,coTl)||(coTl?null:uCands(DB.trailers,tl)[0])||null,co0=(tk&&tk.company)||nco||(tr2&&tr2.company)||(curCo&&curCo()!="all"?curCo():"")||(x&&x.co)||"";
   const row={...r,amt:am,free:/^\s*free\s*$/i.test(String(o.amt)),tp:null,files:parseFiles(files),truck:tk?tk.id:"",trailer:tr2?tr2.id:"",truckT:tk?"":String(tn||"").trim().slice(0,40),trailerT:tr2?"":String(tl||"").trim().slice(0,40),co:co0,split:o.who=="sp"?PG.sp.rows.map(q=>({p:q.p,v:+q.v||0})):[],sby:PG.sp.by};let nx=x;if(x)Object.assign(x,row);else{nx={id:uid(),by:meName(),byAt:today(),...row};DB.inv.push(nx)}
   if(o.reason=="parking")ivParkSync(nx,[tk&&{kind:"truck",u:tk},tr2&&{kind:"trailer",u:tr2}].filter(Boolean));closeDr();refresh()}});
  setTimeout(()=>{const w=$("#f_who"),am=$("#f_amt");if(w){w.onchange=spDraw;spDraw()}if(am)am.addEventListener("input",spBal);
@@ -1266,7 +1266,7 @@ const isNA=v=>/^(n\s*\/?\s*a|none|no|-+|—|–)$/i.test(String(v||"").trim());
 /* the same unit number can exist in two companies (001 at ESL and at B ONE): the unit lists show each unit's company, the field shows the company
    of what was typed, and when the number is in more than one company (picked from the list or just typed) the company is asked */
 const uCands=(arr,v)=>{v=String(v||"").trim().toLowerCase();return v&&!isNA(v)?arr.filter(y=>!y.archived&&String(y.num||"").trim().toLowerCase()==v):[]};
-const uPick=(arr,v,co)=>{const L=uCands(arr,v);return L.length?(co&&L.find(y=>y.company==co))||(L.length==1?L[0]:null):null};
+const uPick=(arr,v,co)=>{const L=uCands(arr,v);if(!L.length)return null;if(co)return L.find(y=>y.company==co)||null;return L.length==1?L[0]:null};
 const uOpts=arr=>arr.filter(y=>!y.archived).map(y=>`<option value="${esc(y.num)}" label="${esc((compOf(y.company)||{}).n||"")}">`).join("");
 // what the form needs: the company is asked when a unit is new, or its number is in several companies, or nothing tells the company
 function uState(a,b){a=String(a||"").trim();b=String(b||"").trim();const T=uCands(DB.trucks,a),L=uCands(DB.trailers,b),tNew=!!a&&!isNA(a)&&!T.length,lNew=!!b&&!isNA(b)&&!L.length,
@@ -1274,15 +1274,16 @@ function uState(a,b){a=String(a||"").trim();b=String(b||"").trim();const T=uCand
  return {T,L,K,tAmb,lAmb,tNew,lNew,need:tAmb||lAmb||tNew||(lNew&&!K)||!K}}
 function uCoWire(tn,tl,co,cb,lbls){if(!tn)return;const tg=inp=>{if(!inp)return null;const fd=inp.closest(".fd"),lb=fd&&fd.querySelector("label");if(!lb)return null;let x=lb.querySelector(".ucot");if(!x){x=document.createElement("span");x.className="ucot";lb.appendChild(x)}return x};
  const nm=id=>esc((compOf(id)||{}).n||t("pm_noco")),dotC=id=>dot((compOf(id)||{}).c||"var(--mu)");
- const run=()=>{const a=tn.value.trim(),b=tl?tl.value.trim():"",st=uState(a,b);
+ const run=()=>{const a=tn.value.trim(),b=tl?tl.value.trim():"",st=uState(a,b),key=a+"||"+b,hasUnit=(!!a&&!isNA(a))||(!!b&&!isNA(b));
   if(co&&(st.tAmb||st.lAmb)&&co.dataset.auto&&co.value==co.dataset.auto){co.value="";delete co.dataset.auto}   // a company filled in by itself for another unit is not a choice
-  if(co&&!st.need&&st.K&&co.value!=st.K){co.value=st.K;co.dataset.auto=st.K}const sel=co?co.value:"";if(cb)cb.style.display=st.need&&!(lbls.quietEmpty&&!a&&!b)?"":"none";
-  if(cb){const lb=cb.querySelector("label");if(lb&&lb.firstChild)lb.firstChild.textContent=st.tAmb?t("u_amb_l",a):st.lAmb?t("u_amb_l",b):st.tNew?lbls.newT(a):st.lNew&&!st.K?lbls.newL(b):lbls.none()}
+  if(co&&st.K&&!st.need&&co.dataset.manualFor!==key){co.value=st.K;co.dataset.auto=st.K}   // single match: pre-fill its company, but keep any manual override for this unit
+  const sel=co?co.value:"",typed=a!==""||b!=="";if(cb)cb.style.display=(typed&&(st.need||hasUnit))?"":"none";   // the company is shown once a unit is typed, so it can be sent to another company as a new unit
+  if(cb){const lb=cb.querySelector("label");if(lb&&lb.firstChild)lb.firstChild.textContent=st.tAmb?t("u_amb_l",a):st.lAmb?t("u_amb_l",b):st.tNew?lbls.newT(a):st.lNew&&!st.K?lbls.newL(b):st.K?t("u_change",a||b):lbls.none()}
   const show=(inp,L,amb,isNew)=>{const x=tg(inp);if(!x)return;const own=amb&&sel&&L.find(y=>y.company==sel);
    x.innerHTML=own?` · ${dotC(sel)} ${nm(sel)}`:amb?` · <span style="color:var(--am)">⚠ ${esc(t("u_amb",L.length))}</span>`:L.length==1?` · ${dotC(L[0].company)} ${nm(L[0].company)}`:isNew?` · <span style="color:var(--ac)">${esc(t("u_new"))}</span>`:""};
   show(tn,st.T,st.tAmb,st.tNew);if(tl)show(tl,st.L,st.lAmb||st.L.length>1&&!sel&&!st.K,st.lNew)};
- if(co)co.addEventListener("change",()=>{delete co.dataset.auto});[tn,tl,co].forEach(e=>{if(e){e.addEventListener("input",run);e.addEventListener("change",run)}});run()}
-Object.assign(D,{u_amb:["in {0} companies","{0} ta kompaniyada","в {0} компаниях"],u_amb_l:["Unit {0} is in more than one company — which one? ","{0} unit bir nechta kompaniyada bor — qaysi biri? ","Юнит {0} есть в нескольких компаниях — какой? "],u_new:["new unit","yangi unit","новый юнит"],u_co_need:["Pick the company of this unit.","Shu unitning kompaniyasini tanlang.","Выберите компанию юнита."]});
+ if(co)["input","change"].forEach(ev=>co.addEventListener(ev,()=>{delete co.dataset.auto;co.dataset.manualFor=tn.value.trim()+"||"+(tl?tl.value.trim():"")}));[tn,tl,co].forEach(e=>{if(e){e.addEventListener("input",run);e.addEventListener("change",run)}});run()}
+Object.assign(D,{u_amb:["in {0} companies","{0} ta kompaniyada","в {0} компаниях"],u_amb_l:["Unit {0} is in more than one company — which one? ","{0} unit bir nechta kompaniyada bor — qaysi biri? ","Юнит {0} есть в нескольких компаниях — какой? "],u_new:["new unit","yangi unit","новый юнит"],u_change:["Company of unit {0} — change it if this is a different unit in another company","{0} unitning kompaniyasi — agar bu boshqa kompaniyadagi boshqa unit bo‘lsa, o‘zgartiring","Компания юнита {0} — измените, если это другой юнит"],u_co_need:["Pick the company of this unit.","Shu unitning kompaniyasini tanlang.","Выберите компанию юнита."]});
 
 const ivTrucks=()=>{const c=typeof curSel=="function"?curSel():"all";return c&&c!="all"?scopeDB(DB,c).trucks:DB.trucks},ivTruckOf=v=>{v=String(v||"").trim().toLowerCase();return v?DB.trucks.find(y=>String(y.num||"").trim().toLowerCase()==v):null};
 /* a parking invoice also books the unit on the Parking page (one booking per unit; editing the invoice updates it) */
@@ -3205,7 +3206,7 @@ function pkForm(id){const x=id?byId(DB.park,id):null;DR.pkId=id;
  extra:x?`${x.status=="closed"?`<span class="mu" style="font-size:calc(12px*var(--fz,1));margin-right:auto">${t("pk_closed_on",x.closedAt?fd(x.closedAt):"–",esc(x.closedBy||"–"))}</span>`:""}<button class="b" data-a="pkToggle">${t(x.status=="closed"?"reopen":"pk_close")}</button>`:"",
  onSave:o=>{const tn=String(o.tn||"").trim(),tl=String(o.tl||"").trim(),st={status:(S.stat[0]||{}).id||"",stAt:Date.now()};
   let tk=isNA(tn)?null:uPick(DB.trucks,tn,o.nco);if(!tk&&!isNA(tn)){tk={id:uid(),added:Date.now(),num:tn.slice(0,40),company:o.nco,...st};DB.trucks.push(tk);toast(t("iv_nco_add",tk.num))}   // a unit not on the site joins that company
-  let tr=isNA(tl)?null:(uPick(DB.trailers,tl,o.nco||(tk&&tk.company))||uCands(DB.trailers,tl)[0]||null);if(!tr&&!isNA(tl)){tr={id:uid(),num:tl.slice(0,40),company:o.nco||(tk&&tk.company)||"",type:"dry"};DB.trailers.push(tr)}
+  let tr=isNA(tl)?null:(uPick(DB.trailers,tl,o.nco||(tk&&tk.company))||((o.nco||(tk&&tk.company))?null:uCands(DB.trailers,tl)[0])||null);if(!tr&&!isNA(tl)){tr={id:uid(),num:tl.slice(0,40),company:o.nco||(tk&&tk.company)||"",type:"dry"};DB.trailers.push(tr)}
   const g=(x&&(x.grp||x.inv))||uid(),base={loc:o.loc,bnum:String(o.bnum||"").trim().slice(0,60),driver:o.driver,from:o.from,to:o.to,note:o.note,grp:g},keep=[];
   [tk&&{kind:"truck",u:tk},tr&&{kind:"trailer",u:tr}].filter(Boolean).forEach(f=>{let p=grp.find(p=>p.kind==f.kind&&!keep.includes(p.id));const row={...base,kind:f.kind,uid:f.u.id};
    if(p)Object.assign(p,row);else{p={id:uid(),by:meName(),status:x?x.status||"":"",...row};if(!p.status)delete p.status;DB.park.push(p)}keep.push(p.id)});
