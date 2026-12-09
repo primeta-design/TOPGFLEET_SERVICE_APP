@@ -13,7 +13,8 @@
     "test:e2e": "node test/e2e.js",
     "test:v5": "node test/v5.js",
     "test:pti": "node test/pti.js",
-    "test:sam": "node test/sam.js"
+    "test:sam": "node test/sam.js",
+    "test:ws": "node test/ws.js"
   },
   "dependencies": {
     "express": "^4.21.2",
