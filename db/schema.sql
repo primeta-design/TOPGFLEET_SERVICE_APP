@@ -123,3 +123,49 @@ CREATE TABLE IF NOT EXISTS ai_log (
 );
 CREATE INDEX IF NOT EXISTS ai_log_at ON ai_log(at DESC);
 CREATE INDEX IF NOT EXISTS ai_log_user ON ai_log(user_id, at DESC);
+
+-- v5: workspaces (multi-tenant). All existing rows stay in the 'main' workspace; 'main' belongs to the platform super-owner.
+CREATE TABLE IF NOT EXISTS workspaces (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  disabled   BOOLEAN NOT NULL DEFAULT FALSE,
+  lock_set   BOOLEAN NOT NULL DEFAULT TRUE,   -- settings changes wait for the super-owner's approval
+  created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO workspaces(id,name,lock_set) VALUES('main','Main',FALSE) ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE users    ADD COLUMN IF NOT EXISTS ws TEXT NOT NULL DEFAULT 'main';
+ALTER TABLE users    ADD COLUMN IF NOT EXISTS super BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE records  ADD COLUMN IF NOT EXISTS ws TEXT NOT NULL DEFAULT 'main';
+ALTER TABLE kv       ADD COLUMN IF NOT EXISTS ws TEXT NOT NULL DEFAULT 'main';
+ALTER TABLE files    ADD COLUMN IF NOT EXISTS ws TEXT NOT NULL DEFAULT 'main';
+ALTER TABLE invites  ADD COLUMN IF NOT EXISTS ws TEXT NOT NULL DEFAULT 'main';
+ALTER TABLE audit    ADD COLUMN IF NOT EXISTS ws TEXT;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS act_ws TEXT;
+
+-- repoint primary keys so the same key / record id can exist in more than one workspace
+DO $$ BEGIN
+  IF (SELECT array_length(conkey,1) FROM pg_constraint WHERE conname='records_pkey' AND conrelid='records'::regclass) = 2 THEN
+    ALTER TABLE records DROP CONSTRAINT records_pkey;
+    ALTER TABLE records ADD CONSTRAINT records_pkey PRIMARY KEY (ws,coll,id);
+  END IF;
+  IF (SELECT array_length(conkey,1) FROM pg_constraint WHERE conname='kv_pkey' AND conrelid='kv'::regclass) = 1 THEN
+    ALTER TABLE kv DROP CONSTRAINT kv_pkey;
+    ALTER TABLE kv ADD CONSTRAINT kv_pkey PRIMARY KEY (ws,key);
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS records_ws_coll ON records(ws,coll);
+
+-- settings changes awaiting the super-owner's approval (one row per workspace+key, newest wins)
+CREATE TABLE IF NOT EXISTS pending_settings (
+  ws       TEXT NOT NULL,
+  key      TEXT NOT NULL,
+  value    JSONB NOT NULL,
+  by_user  TEXT,
+  at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (ws,key)
+);
+
+-- the platform super-owner is the owner of the main workspace
+UPDATE users SET super=TRUE WHERE is_owner=TRUE AND ws='main' AND super=FALSE;
