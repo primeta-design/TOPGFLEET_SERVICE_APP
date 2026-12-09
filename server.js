@@ -74,8 +74,9 @@ function setCookie(req, res, tok, maxAgeSec) {
   res.setHeader('Set-Cookie', `${COOKIE}=${tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSec}${secure ? '; Secure' : ''}`);
 }
 const clearCookie = (req, res) => setCookie(req, res, '', 0);
-const audit = (userId, action, target, detail, ip) =>
-  q('INSERT INTO audit(user_id,action,target,detail,ip) VALUES($1,$2,$3,$4,$5)', [userId || null, action, target || null, detail ? JSON.stringify(detail) : null, ip || null]).catch(e => console.error('audit', e.message));
+const auditWs = (ws, userId, action, target, detail, ip) =>
+  q('INSERT INTO audit(ws,user_id,action,target,detail,ip) VALUES($1,$2,$3,$4,$5,$6)', [ws || 'main', userId || null, action, target || null, detail ? JSON.stringify(detail) : null, ip || null]).catch(e => console.error('audit', e.message));
+const audit = (userId, action, target, detail, ip) => auditWs('main', userId, action, target, detail, ip);
 let REQ2FA = false;
 const cleanAvatar = x => { if (x === null || x === '') return null; x = String(x); return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(x) && x.length <= 450000 ? x : undefined; };
 const avUrl = u => u.avatar ? '/api/avatar/' + u.id + '?v=' + C.sha(u.avatar).slice(0, 10) : null;
@@ -86,6 +87,15 @@ const okId = s => typeof s === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(s);
 const cleanCompanies = v => v === null ? null : (Array.isArray(v) && v.length <= 200 && v.every(okId) ? [...new Set(v)] : undefined);
 const allowedOf = u => (u.role !== 'admin' && Array.isArray(u.companies)) ? new Set(u.companies) : null;   // null = sees everything
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { console.error(e); res.status(500).json({ error: 'server' }); });
+// ---------- workspaces (multi-tenant) ----------
+// Every tenant's data lives under a workspace id. 'main' is the platform super-owner's own fleet.
+// A normal user is pinned to their home workspace; the super-owner can silently "enter" any workspace (req.ws),
+// and inside it is invisible (no audit rows, not in the team / online lists, which are scoped to that workspace).
+const kvGet = async (ws, key) => { const r = await q('SELECT value FROM kv WHERE ws=$1 AND key=$2', [ws, key]); return r.rows[0] ? r.rows[0].value : undefined; };
+const wsOf = async id => (await q('SELECT * FROM workspaces WHERE id=$1', [id])).rows[0];
+const isSuper = u => !!(u && u.super);
+const actingElsewhere = req => isSuper(req.u) && req.ws && req.ws !== req.u.ws;   // super watching another workspace: stay invisible there
+const wsAudit = (req, action, target, detail) => { if (actingElsewhere(req)) return; auditWs(req.ws, req.u.id, action, target, detail, req.ip); };
 
 async function newSession(req, res, userId, stage) {
   const tok = C.token(), ttl = stage === 'pw' ? PW_STAGE_MIN * 60 : SESSION_HOURS * 3600;
@@ -95,27 +105,30 @@ async function newSession(req, res, userId, stage) {
 }
 async function sessionOf(req) {
   const tok = readCookie(req); if (!tok) return null;
-  const r = await q(`SELECT s.token_hash,s.stage,u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND NOT u.disabled`, [C.sha(tok)]);
+  const r = await q(`SELECT s.token_hash,s.stage,s.act_ws,u.* FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN workspaces w ON w.id=u.ws WHERE s.token_hash=$1 AND s.expires_at>now() AND NOT u.disabled AND (u.ws='main' OR (w.id IS NOT NULL AND NOT w.disabled))`, [C.sha(tok)]);
   return r.rows[0] || null;
 }
 const auth = (stage = 'full') => wrap(async (req, res, next) => {
   const s = await sessionOf(req);
   if (!s || s.stage !== stage) return res.status(401).json({ error: 'auth' });
   if (REQ2FA && s.is_owner && !s.totp_on && stage === 'full' && !(req.path === '/api/me' && req.method === 'GET') && !req.path.startsWith('/api/2fa/') && req.path !== '/api/password') return res.status(403).json({ error: '2fa_setup' });
-  req.u = s; req.sh = s.token_hash; next();
+  req.u = s; req.sh = s.token_hash;
+  req.ws = (s.super && s.act_ws) ? s.act_ws : (s.ws || 'main');   // super-owner may be acting inside another workspace
+  next();
 });
 const need = (...roles) => (req, res, next) => roles.includes(req.u.role) ? next() : res.status(403).json({ error: 'role' });
 const staff = need('admin', 'member');
 const admin = need('admin');
 // Integrations (Telegram, Samsara/Motive accounts): the owner, plus people the owner allowed (kv intEd)
-const canInt = async u => { if (u.is_owner) return true; const r = (await q("SELECT value FROM kv WHERE key='intEd'")).rows[0]; return !!r && Array.isArray(r.value) && r.value.includes(u.id); };
+const canInt = async u => { if (u.is_owner || u.super) return true; const v = await kvGet(u.ws || 'main', 'intEd'); return Array.isArray(v) && v.includes(u.id); };
 // Section access: the owner can switch any section off for any person (kv pageDeny: { userId: [section keys] })
 const SECTIONS = ['today', 'trucks', 'trailers', 'hookdrop', 'drivers', 'maintenance', 'pti', 'pm', 'vlib', 'inspections', 'documents', 'violations', 'invoices', 'vendors', 'parking'];
 const SECTION_COLLS = { today: ['issues'], hookdrop: ['links', 'hist'], trucks: ['trucks'], trailers: ['trailers'], drivers: ['drivers'], maintenance: ['plans', 'svc'], documents: ['docs'], inspections: ['insp'], invoices: ['inv'], vendors: ['vend'], parking: ['park'] };
-const roOf = async u => { if (u.is_owner) return []; const r = (await q("SELECT value FROM kv WHERE key='pageRead'")).rows[0]; const l = r && r.value && r.value[u.id]; return Array.isArray(l) ? l.filter(k => SECTIONS.includes(k)) : []; };
-const denyOf = async u => { if (u.is_owner) return []; const r = (await q("SELECT value FROM kv WHERE key='pageDeny'")).rows[0]; const l = r && r.value && r.value[u.id]; return Array.isArray(l) ? l.filter(k => SECTIONS.includes(k)) : []; };
+const roOf = async u => { if (u.is_owner || u.super) return []; const v = await kvGet(u.ws || 'main', 'pageRead'); const l = v && v[u.id]; return Array.isArray(l) ? l.filter(k => SECTIONS.includes(k)) : []; };
+const denyOf = async u => { if (u.is_owner || u.super) return []; const v = await kvGet(u.ws || 'main', 'pageDeny'); const l = v && v[u.id]; return Array.isArray(l) ? l.filter(k => SECTIONS.includes(k)) : []; };
 const intOk = wrap(async (req, res, next) => { if (!(await canInt(req.u))) return res.status(403).json({ error: 'role' }); next(); });
 const ownerOnly = (req, res, next) => req.u.is_owner ? next() : res.status(403).json({ error: 'role' });
+const mainOnly = (req, res, next) => req.ws === 'main' ? next() : res.status(403).json({ error: 'ws_int' });   // the Telegram bot / Samsara / AI integrations serve the main workspace only (for now)
 const baseUrl = req => (process.env.PUBLIC_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : (PROD ? 'https' : req.protocol) + '://' + req.get('host'))).replace(/\/$/, '');
 const cleanTg = v => { const x = String(v == null ? '' : v).trim().replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, ''); return !x ? '' : /^[A-Za-z0-9_]{5,32}$/.test(x) ? x : undefined; };
 const okMail = e => /^[^@\s]{1,64}@[^@\s]{1,200}$/.test(e);
@@ -153,6 +166,7 @@ app.post('/api/login', limit('login', LOGIN_MAX, 10 * 60e3), wrap(async (req, re
   const u = r.rows[0];
   if (!u) { await C.dummyVerify(pw); audit(null, 'login.fail', email, { why: 'unknown' }, req.ip); return res.status(401).json({ error: 'creds' }); }
   if (u.disabled) { await C.dummyVerify(pw); return res.status(401).json({ error: 'creds' }); }
+  if (u.ws && u.ws !== 'main') { const w = await wsOf(u.ws); if (!w || w.disabled) { await C.dummyVerify(pw); return res.status(401).json({ error: 'creds' }); } }
   if (u.locked_until && new Date(u.locked_until) > new Date()) { audit(u.id, 'login.locked', u.email, null, req.ip); return res.status(429).json({ error: 'locked' }); }
   const ok = await C.verifyPassword(pw, u.pass_hash);
   if (!ok) {
@@ -236,7 +250,7 @@ app.get('/api/2fa/policy', auth(), (req, res) => res.json({ on: REQ2FA }));
 app.post('/api/2fa/policy', limit('login', LOGIN_MAX, 10 * 60e3), auth(), wrap(async (req, res) => {
   if (!req.u.is_owner) return res.status(403).json({ error: 'role' });
   const on = !!(req.body && req.body.on); if (on && !req.u.totp_on) return res.status(409).json({ error: 'ownerfirst' });
-  await q("INSERT INTO kv(key,value,updated_by) VALUES('req2fa',$1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by", [JSON.stringify(on), req.u.id]);
+  await q("INSERT INTO kv(ws,key,value,updated_by) VALUES('main','req2fa',$1,$2) ON CONFLICT (ws,key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by", [JSON.stringify(on), req.u.id]);
   REQ2FA = on; audit(req.u.id, on ? '2fa.require_on' : '2fa.require_off', null, null, req.ip); res.json({ on });
 }));
 app.post('/api/2fa/disable', limit('login', LOGIN_MAX, 10 * 60e3), auth(), wrap(async (req, res) => {
@@ -258,17 +272,18 @@ app.post('/api/password', limit('login', LOGIN_MAX, 10 * 60e3), auth(), wrap(asy
 
 // ---------- users: owner manages everyone; an admin sees members (and edits them only if the owner allows); members see nobody ----------
 const getUser = async id => (await q('SELECT * FROM users WHERE id=$1', [id])).rows[0];
+const sameWs = (req, t) => t && (t.ws || 'main') === req.ws;   // a user is only manageable from inside their own workspace
 app.get('/api/users', auth(), admin, wrap(async (req, res) => {
   const own = req.u.is_owner;
-  const r = await q(own ? 'SELECT * FROM users ORDER BY created_at' : "SELECT * FROM users WHERE id=$1 OR role IN ('member','driver') ORDER BY created_at", own ? [] : [req.u.id]);
+  const r = await q(own ? 'SELECT * FROM users WHERE ws=$1 ORDER BY created_at' : "SELECT * FROM users WHERE ws=$2 AND (id=$1 OR role IN ('member','driver')) ORDER BY created_at", own ? [req.ws] : [req.u.id, req.ws]);
   const sx = (await q("SELECT user_id, count(*)::int n, max(created_at) last, (array_agg(ip ORDER BY created_at DESC))[1] ip, (array_agg(ua ORDER BY created_at DESC))[1] ua FROM sessions WHERE stage='full' AND expires_at>now() GROUP BY user_id")).rows, sm = Object.fromEntries(sx.map(x => [x.user_id, x]));
   res.json({ users: r.rows.map(u => ({ ...publicUser(u), disabled: u.disabled, online: (sm[u.id] || {}).n || 0, lastIn: (sm[u.id] || {}).last || null, lastIp: own ? (sm[u.id] || {}).ip || null : null, lastUa: own ? String((sm[u.id] || {}).ua || '').slice(0, 120) : '' })) });
 }));
 app.post('/api/users/:id/signout', auth(), admin, wrap(async (req, res) => {
-  const t = await getUser(req.params.id); if (!t) return res.status(404).json({ error: 'none' });
+  const t = await getUser(req.params.id); if (!t || !sameWs(req, t)) return res.status(404).json({ error: 'none' });
   if (t.is_owner) return res.status(400).json({ error: 'owner' });
   if (!canManage(req.u, t)) return res.status(403).json({ error: 'role' });
-  await q('DELETE FROM sessions WHERE user_id=$1', [t.id]); audit(req.u.id, 'user.signout', t.email, null, req.ip); res.json({ ok: true });
+  await q('DELETE FROM sessions WHERE user_id=$1', [t.id]); wsAudit(req, 'user.signout', t.email); res.json({ ok: true });
 }));
 app.post('/api/users', auth(), admin, wrap(async (req, res) => {
   const b = req.body, username = String(b.username || '').trim().toLowerCase(), name = String(b.name || '').trim(), email = String(b.email || '').trim().toLowerCase() || (username + '@no-email.local');
@@ -278,12 +293,12 @@ app.post('/api/users', auth(), admin, wrap(async (req, res) => {
   try {
     const id = C.uid();
     const cos = b.companies === undefined ? null : cleanCompanies(b.companies); if (cos === undefined) return res.status(400).json({ error: 'bad' });
-    await q('INSERT INTO users(id,email,username,name,role,pass_hash,must_change,is_test,companies,color) VALUES($1,$2,$3,$4,$5,$6,TRUE,$7,$8,$9)', [id, email, username, name, b.role, await C.hashPassword(b.password), !!b.test, cos ? JSON.stringify(cos) : null, /^#[0-9a-fA-F]{6}$/.test(String(b.color || '')) ? b.color : null]);
-    audit(req.u.id, 'user.create', email, { role: b.role }, req.ip); res.json({ id });
+    await q('INSERT INTO users(id,email,username,name,role,pass_hash,must_change,is_test,companies,color,ws) VALUES($1,$2,$3,$4,$5,$6,TRUE,$7,$8,$9,$10)', [id, email, username, name, b.role, await C.hashPassword(b.password), !!b.test, cos ? JSON.stringify(cos) : null, /^#[0-9a-fA-F]{6}$/.test(String(b.color || '')) ? b.color : null, req.ws]);
+    wsAudit(req, 'user.create', email, { role: b.role }); res.json({ id });
   } catch (e) { if (e.code === '23505') return res.status(409).json({ error: 'dupe' }); throw e; }
 }));
 app.patch('/api/users/:id', auth(), admin, wrap(async (req, res) => {
-  const t = await getUser(req.params.id); if (!t) return res.status(404).json({ error: 'none' });
+  const t = await getUser(req.params.id); if (!t || !sameWs(req, t)) return res.status(404).json({ error: 'none' });
   const b = req.body || {}, own = req.u.is_owner, mng = canManage(req.u, t);
   if (!own && t.id === req.u.id) return res.status(403).json({ error: 'role' });
   const onlyDis = Object.keys(b).length > 0 && Object.keys(b).every(k => k === 'disabled' && typeof b[k] === 'boolean');   // any admin may block / unblock a member or driver
@@ -310,21 +325,21 @@ app.patch('/api/users/:id', auth(), admin, wrap(async (req, res) => {
   let perm = !!t.perm_edit; if (typeof b.permEdit === 'boolean') { if (!own || t.role !== 'admin' || t.is_owner) return res.status(403).json({ error: 'role' }); perm = b.permEdit; }
   await q('UPDATE users SET role=$2, disabled=$3, name=$4, companies=$5, color=$6, email=$7, avatar=$8, av_lock=$9, username=$10, tg_user=$11, perm_edit=$12, email_ok=$13 WHERE id=$1', [t.id, role, disabled, name, cos ? JSON.stringify(cos) : null, color, email, avatar, avLock, username, tg, perm, emailOk]);
   if (disabled || role !== t.role) await q('DELETE FROM sessions WHERE user_id=$1', [t.id]);
-  audit(req.u.id, 'user.update', t.email, { role, disabled, perm }, req.ip); res.json({ ok: true });
+  wsAudit(req, 'user.update', t.email, { role, disabled, perm }); res.json({ ok: true });
 }));
 app.post('/api/users/:id/reset', auth(), admin, wrap(async (req, res) => {
-  const t = await getUser(req.params.id); if (!t) return res.status(404).json({ error: 'none' });
+  const t = await getUser(req.params.id); if (!t || !sameWs(req, t)) return res.status(404).json({ error: 'none' });
   if (!canManage(req.u, t)) return res.status(403).json({ error: 'role' });
   const bad = C.passwordProblem(req.body.password, t); if (bad) return res.status(400).json({ error: 'weak', why: bad });
   await q('UPDATE users SET pass_hash=$2, must_change=TRUE, failed=0, locked_until=NULL, totp_on=FALSE, totp_secret=NULL WHERE id=$1', [t.id, await C.hashPassword(req.body.password)]);
   await q('DELETE FROM sessions WHERE user_id=$1', [t.id]);
-  audit(req.u.id, 'user.reset', t.email, null, req.ip); res.json({ ok: true });
+  wsAudit(req, 'user.reset', t.email); res.json({ ok: true });
 }));
 app.delete('/api/users/:id', auth(), admin, wrap(async (req, res) => {
-  const t = await getUser(req.params.id); if (!t) return res.status(404).json({ error: 'none' });
+  const t = await getUser(req.params.id); if (!t || !sameWs(req, t)) return res.status(404).json({ error: 'none' });
   if (t.is_owner || t.id === req.u.id) return res.status(400).json({ error: 'owner' });
   if (!req.u.is_owner) return res.status(403).json({ error: 'role' });
-  await q('DELETE FROM users WHERE id=$1', [t.id]); audit(req.u.id, 'user.delete', t.email, null, req.ip); res.json({ ok: true });
+  await q('DELETE FROM users WHERE id=$1', [t.id]); wsAudit(req, 'user.delete', t.email); res.json({ ok: true });
 }));
 
 // ---------- invites: owner (any role) and admins (members only) send a one-time link ----------
@@ -398,28 +413,34 @@ function scopeState(DB, A) {
   if (DB.pti) out.pti = Object.fromEntries(Object.entries(DB.pti).filter(([k]) => tids.has(k)));
   return out;
 }
-async function loadAll() {
-  const [rec, kv] = await Promise.all([q('SELECT coll,id,data FROM records'), q('SELECT key,value FROM kv')]);
+async function loadAll(ws = 'main') {
+  const [rec, kv] = await Promise.all([q('SELECT coll,id,data FROM records WHERE ws=$1', [ws]), q('SELECT key,value FROM kv WHERE ws=$1', [ws])]);
   const DB = {}; COLLS.forEach(c => DB[c] = []);
   rec.rows.forEach(r => { if (!DB[r.coll] || !r.data || typeof r.data !== 'object') return; if (r.data.id !== r.id) r.data.id = r.id; DB[r.coll].push(r.data); });   // the row id is the record's id (a record written by the bot without one would otherwise block every later save)
   const S = {}; kv.rows.forEach(r => { if (KV_FLEET.has(r.key)) DB[r.key] = r.value; else if (SETTING_KEYS.includes(r.key)) S[r.key] = r.value; });
   return { DB, S };
 }
 app.get('/api/state', auth(), staff, wrap(async (req, res) => {
-  let { DB, S } = await loadAll();
+  let { DB, S } = await loadAll(req.ws);
   const A = allowedOf(req.u); if (A) DB = scopeState(DB, A);
   const deny = await denyOf(req.u); if (deny.includes('invoices')) DB.inv = []; if (deny.includes('vendors')) DB.vend = []; if (deny.includes('parking')) DB.park = [];
-  const tm = (await q("SELECT id,name,username,email,role,is_owner,color,companies,is_test,avatar,tg_user FROM users WHERE role<>'driver' AND NOT disabled ORDER BY created_at")).rows;
+  const tm = (await q("SELECT id,name,username,email,role,is_owner,color,companies,is_test,avatar,tg_user FROM users WHERE ws=$1 AND role<>'driver' AND NOT disabled ORDER BY created_at", [req.ws])).rows;
   const team = tm.map(u => ({ id: u.id, n: u.name, u: u.username, m: (req.u.is_owner || (req.u.role === 'admin' && (u.role === 'member' || u.id === req.u.id)) || u.id === req.u.id) ? u.email : '', r: u.role, owner: u.is_owner, c: u.color, av: avUrl(u), tg: u.tg_user || '', co: u.role === 'admin' ? null : (u.companies || null), test: u.is_test }));
-  res.json({ DB, S, team, user: { ...publicUser(req.u), ai: await TG.ai().info(req.u), deny, ro: await roOf(req.u) } });
+  res.json({ DB, S, team, ws: await wsContext(req), user: { ...publicUser(req.u), ai: await TG.ai().info(req.u), deny, ro: await roOf(req.u), mainWs: req.ws === 'main' } });
 }));
+// what the client shows about workspaces: for the super-owner, the list + where they are now + how many settings changes wait
+async function wsContext(req) {
+  if (!isSuper(req.u)) return null;
+  const list = (await q('SELECT w.id,w.name,w.disabled,w.lock_set, (SELECT count(*)::int FROM pending_settings p WHERE p.ws=w.id) AS pend, (SELECT count(*)::int FROM users u WHERE u.ws=w.id AND NOT u.disabled) AS users FROM workspaces w ORDER BY (w.id=\'main\') DESC, w.created_at')).rows;
+  return { super: true, here: req.ws, home: req.u.ws || 'main', list, pending: list.reduce((n, w) => n + (w.id === 'main' ? 0 : w.pend), 0) };
+}
 
 app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, res) => {
   const { upserts = [], deletes = [], kv = {} } = req.body || {};
   if (!Array.isArray(upserts) || !Array.isArray(deletes) || typeof kv !== 'object' || upserts.length + deletes.length > 2000) return res.status(400).json({ error: 'bad' });
   for (const x of upserts) if (!COLLS.has(x.c) || !okId(x.id) || typeof x.d !== 'object' || !x.d || JSON.stringify(x.d).length > 100000) return res.status(400).json({ error: 'bad' });
   for (const x of deletes) if (!COLLS.has(x.c) || !okId(x.id)) return res.status(400).json({ error: 'bad' });
-  if (!req.u.is_owner && deletes.some(x => x.c === 'park')) { const pe = (await q("SELECT value FROM kv WHERE key='pkDel'")).rows[0]; if (!(pe && Array.isArray(pe.value) && pe.value.includes(req.u.id))) return res.status(403).json({ error: 'owner' }); }   // closed parking records: only the owner, or people the owner approved, may delete
+  if (!req.u.is_owner && deletes.some(x => x.c === 'park')) { const pe = await kvGet(req.ws, 'pkDel'); if (!(Array.isArray(pe) && pe.includes(req.u.id))) return res.status(403).json({ error: 'owner' }); }   // closed parking records: only the owner, or people the owner approved, may delete
   if (!req.u.is_owner && deletes.some(x => x.c === 'vend')) return res.status(403).json({ error: 'owner' });   // only the owner may delete a vendor
   { const lim = [...await denyOf(req.u), ...await roOf(req.u)]; if (lim.length) { const blocked = new Set(lim.flatMap(k => SECTION_COLLS[k] || [])), pmLim = lim.includes('pm'), isPm = x => x.c === 'plans' && x.d && x.d.pm;   /* a PM service plan (pm:1) belongs to the PM section, the other plans to Maintenance */
     if (upserts.some(x => isPm(x) ? pmLim : blocked.has(x.c)) || deletes.some(x => blocked.has(x.c)) || (pmLim && (kv.pmCfg !== undefined || kv.pmTrig !== undefined)) || (lim.includes('pti') && kv.pti !== undefined)) return res.status(403).json({ error: 'section' }); } }
@@ -429,16 +450,16 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
     else if (SETTING_KEYS.includes(k)) {
       let okk = req.u.role === 'admin' || !!req.u.is_owner;
       if (k === 'prioEd' || k === 'compEd' || k === 'intEd' || k === 'stEd' || k === 'pkDel' || k === 'pkSend' || k === 'pinMove' || k === 'ptiTrigEd') { okk = !!req.u.is_owner; if (!(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(okId))) return res.status(400).json({ error: 'bad' }); }
-      else if (k === 'stat') { const pe = (await q("SELECT value FROM kv WHERE key='stEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); }   // truck statuses: owner, or people the owner approved
-      else if (k === 'tstat') { const pe = (await q("SELECT value FROM kv WHERE key='stEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); if (!(Array.isArray(kv[k]) && kv[k].length >= 1 && kv[k].length <= 40 && kv[k].every(x => x && okId(x.id) && typeof x.n === 'string' && x.n.length <= 60))) return res.status(400).json({ error: 'bad' }); }   // trailer statuses: owner, or people the owner allowed
-      else if (k === 'pmTrig') { const pe = (await q("SELECT value FROM kv WHERE key='ptiTrigEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad' }); }   // the PM mileage keyword: same people as the PTI trigger word
-      else if (k === 'ptiTrig') { const pe = (await q("SELECT value FROM kv WHERE key='ptiTrigEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad' }); }   // the PTI trigger word: owner, or people the owner approved
+      else if (k === 'stat') { const pe = await kvGet(req.ws, 'stEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); }   // truck statuses: owner, or people the owner approved
+      else if (k === 'tstat') { const pe = await kvGet(req.ws, 'stEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); if (!(Array.isArray(kv[k]) && kv[k].length >= 1 && kv[k].length <= 40 && kv[k].every(x => x && okId(x.id) && typeof x.n === 'string' && x.n.length <= 60))) return res.status(400).json({ error: 'bad' }); }   // trailer statuses: owner, or people the owner allowed
+      else if (k === 'pmTrig') { const pe = await kvGet(req.ws, 'ptiTrigEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad' }); }   // the PM mileage keyword: same people as the PTI trigger word
+      else if (k === 'ptiTrig') { const pe = await kvGet(req.ws, 'ptiTrigEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad' }); }   // the PTI trigger word: owner, or people the owner approved
       else if (k === 'ptiCfg' || k === 'pmCfg') {   // the PTI stickers + daily messages: like the Telegram settings (owner, or people allowed to change integrations)
         okk = await canInt(req.u); const c = kv[k], it = x => x && typeof x === 'object' && (x.file === undefined || x.file === '' || okId(x.file)) && (x.mime === undefined || (typeof x.mime === 'string' && x.mime.length <= 80)) && (x.name === undefined || (typeof x.name === 'string' && x.name.length <= 160)) && (x.id === undefined || okId(x.id)) && (x.stk === undefined || x.stk === '' || okId(x.stk)) && (x.poster === undefined || x.poster === '' || okId(x.poster));
         if (!(c && typeof c === 'object' && !Array.isArray(c) && (c.stickers === undefined || (Array.isArray(c.stickers) && c.stickers.length <= 30 && c.stickers.every(x => it(x) && (x.files === undefined || (Array.isArray(x.files) && x.files.length <= 10 && x.files.every(it))) && (x.cap === undefined || (typeof x.cap === 'string' && x.cap.length <= 1000))))) && (c.days === undefined || (c.days && typeof c.days === 'object' && Object.entries(c.days).every(([d, x]) => /^[1-7]$/.test(d) && it(x) && (x.text === undefined || (typeof x.text === 'string' && x.text.length <= 3500))))) && (c.tagPos === undefined || c.tagPos === 'start' || c.tagPos === 'end') && (c.co === undefined || (c.co && typeof c.co === 'object' && !Array.isArray(c.co) && Object.keys(c.co).length <= 100 && Object.entries(c.co).every(([k, v]) => okId(k) && v && typeof v === 'object' && (v.days === undefined || (v.days && typeof v.days === 'object' && Object.entries(v.days).every(([d, x]) => /^[1-7]$/.test(d) && it(x) && (x.text === undefined || (typeof x.text === 'string' && x.text.length <= 3500)))))))))) return res.status(400).json({ error: 'bad' });
       }
-      else if (k === 'prio') { const pe = (await q("SELECT value FROM kv WHERE key='prioEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); }   // priorities: owner, or people the owner allowed
-      else if (k === 'comps' || k === 'teams') { const pe = (await q("SELECT value FROM kv WHERE key='compEd'")).rows[0]; okk = !!req.u.is_owner || (!!pe && Array.isArray(pe.value) && pe.value.includes(req.u.id)); }   // companies and teams: owner, or people the owner allowed
+      else if (k === 'prio') { const pe = await kvGet(req.ws, 'prioEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); }   // priorities: owner, or people the owner allowed
+      else if (k === 'comps' || k === 'teams') { const pe = await kvGet(req.ws, 'compEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); }   // companies and teams: owner, or people the owner allowed
       if (k === 'tg' || k === 'tmAcc') {
         okk = await canInt(req.u);
         if (k === 'tg') { const g = kv[k], idOk = v => v === undefined || v === '' || (typeof v === 'string' && /^-?\d{5,20}$/.test(v)), tzOk = v => { try { new Intl.DateTimeFormat('en', { timeZone: v }); return typeof v === 'string' && v.length < 60; } catch { return false; } };
@@ -457,37 +478,37 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
     for (const x of upserts) if ((x.c === 'trucks' || x.c === 'trailers') && !A.has(x.d.company)) return res.status(403).json({ error: 'scope' });
     const guard = [...upserts, ...deletes].filter(x => x.c === 'trucks' || x.c === 'trailers');
     for (const x of guard) {
-      const ex = (await q('SELECT data FROM records WHERE coll=$1 AND id=$2', [x.c, x.id])).rows[0];
+      const ex = (await q('SELECT data FROM records WHERE ws=$3 AND coll=$1 AND id=$2', [x.c, x.id, req.ws])).rows[0];
       if (ex && !A.has(ex.data.company)) return res.status(403).json({ error: 'scope' });
     }
     if (kv.pti) {   // keep the PTI of trucks this member cannot see
-      const old = (await q("SELECT value FROM kv WHERE key='pti'")).rows[0], oldV = old ? old.value : {};
-      const trucks = (await q("SELECT id,data FROM records WHERE coll='trucks'")).rows, mine = new Set(trucks.filter(r => A.has(r.data.company)).map(r => r.id));
+      const oldV = (await kvGet(req.ws, 'pti')) || {};
+      const trucks = (await q("SELECT id,data FROM records WHERE ws=$1 AND coll='trucks'", [req.ws])).rows, mine = new Set(trucks.filter(r => A.has(r.data.company)).map(r => r.id));
       const merged = {}; for (const k of Object.keys(oldV)) if (!mine.has(k)) merged[k] = oldV[k];
       for (const k of Object.keys(kv.pti)) if (mine.has(k)) merged[k] = kv.pti[k];
       kv.pti = merged;
     }
   }
   const issueUps = upserts.filter(x => x.c === 'issues'), invUps = upserts.filter(x => x.c === 'inv');
-  const existing = async (coll, L) => L.length ? new Set((await q('SELECT id FROM records WHERE coll=$1 AND id=ANY($2)', [coll, L.map(x => x.id)])).rows.map(r => r.id)) : new Set();
+  const existing = async (coll, L) => L.length ? new Set((await q('SELECT id FROM records WHERE ws=$3 AND coll=$1 AND id=ANY($2)', [coll, L.map(x => x.id), req.ws])).rows.map(r => r.id)) : new Set();
   const had = await existing('issues', issueUps), hadInv = await existing('inv', invUps);
   for (const x of invUps) if (!hadInv.has(x.id) && !x.d.by) { x.d.by = req.u.name; x.d.byAt = new Date().toISOString().slice(0, 10); }   // who added a new invoice
   // an edited invoice keeps its Telegram message ids (the page may not have them yet), so the group message can be fixed after the save
-  const oldInv = new Map(); { const ids = invUps.filter(x => hadInv.has(x.id)).map(x => x.id); if (ids.length) (await q("SELECT id,data FROM records WHERE coll='inv' AND id=ANY($1)", [ids])).rows.forEach(r => oldInv.set(r.id, r.data)); }
+  const oldInv = new Map(); { const ids = invUps.filter(x => hadInv.has(x.id)).map(x => x.id); if (ids.length) (await q("SELECT id,data FROM records WHERE ws=$2 AND coll='inv' AND id=ANY($1)", [ids, req.ws])).rows.forEach(r => oldInv.set(r.id, r.data)); }
   for (const x of invUps) { const o = oldInv.get(x.id); if (!o) continue; if (o.tgm) x.d.tgm = o.tgm; else delete x.d.tgm; if (o.tg) x.d.tg = o.tg; else delete x.d.tg; }   // the server's copy is the truth
   // moving a map pin (lat / lng on an issue or a parking booking): the owner, plus people the owner approved (kv pinMove)
   const pinUps = upserts.filter(x => (x.c === 'issues' || x.c === 'park') && x.d);
   if (pinUps.length && !req.u.is_owner) {
-    const pr = (await q("SELECT value FROM kv WHERE key='pinMove'")).rows[0], okPin = pr && Array.isArray(pr.value) && pr.value.includes(req.u.id);
+    const pr = await kvGet(req.ws, 'pinMove'), okPin = Array.isArray(pr) && pr.includes(req.u.id);
     if (!okPin) {
-      const old = new Map((await q('SELECT coll,id,data FROM records WHERE coll IN (\'issues\',\'park\') AND id=ANY($1)', [pinUps.map(x => x.id)])).rows.map(r => [r.coll + ':' + r.id, r.data]));
+      const old = new Map((await q('SELECT coll,id,data FROM records WHERE ws=$2 AND coll IN (\'issues\',\'park\') AND id=ANY($1)', [pinUps.map(x => x.id), req.ws])).rows.map(r => [r.coll + ':' + r.id, r.data]));
       for (const x of pinUps) { const o = old.get(x.c + ':' + x.id) || {}; ['lat', 'lng', 'llFor'].forEach(k => { if (o[k] === undefined) delete x.d[k]; else x.d[k] = o[k]; }); }
     }
   }
   // shop reviews: only the person who wrote a review can remove or change it
   const vendUps = upserts.filter(x => x.c === 'vend' && x.d);
   if (vendUps.length && !req.u.is_owner) {   // the owner may remove anything
-    const old = new Map((await q("SELECT id,data FROM records WHERE coll='vend' AND id=ANY($1)", [vendUps.map(x => x.id)])).rows.map(r => [r.id, r.data]));
+    const old = new Map((await q("SELECT id,data FROM records WHERE ws=$2 AND coll='vend' AND id=ANY($1)", [vendUps.map(x => x.id), req.ws])).rows.map(r => [r.id, r.data]));
     for (const x of vendUps) {
       const was = (old.get(x.id) || {}).revs || [], now = Array.isArray(x.d.revs) ? x.d.revs.filter(r => r && typeof r === 'object') : [];
       const keep = was.filter(r => r.by !== req.u.name);   // other people's reviews stay exactly as they were
@@ -495,27 +516,98 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
       x.d.revs = [...keep, ...mine].slice(0, 500);
     }
   }
+  // in a workspace whose settings are locked, a settings change waits for the super-owner's approval (fleet data still applies at once)
+  const wrow = await wsOf(req.ws), lockSet = !!(wrow && wrow.lock_set) && !isSuper(req.u);
+  const setKv = lockSet ? kvKeys.filter(k => SETTING_KEYS.includes(k)) : [];
+  const applyKv = kvKeys.filter(k => !setKv.includes(k));
   const cl = await pool.connect();
   try {
     await cl.query('BEGIN');
     for (const x of upserts) {
       x.d.id = x.id;
-      await cl.query(`INSERT INTO records(coll,id,data,updated_by) VALUES($1,$2,$3,$4) ON CONFLICT (coll,id) DO UPDATE SET data=EXCLUDED.data, updated_at=now(), updated_by=EXCLUDED.updated_by`, [x.c, x.id, JSON.stringify(x.d), req.u.id]);
+      await cl.query(`INSERT INTO records(ws,coll,id,data,updated_by) VALUES($5,$1,$2,$3,$4) ON CONFLICT (ws,coll,id) DO UPDATE SET data=EXCLUDED.data, updated_at=now(), updated_by=EXCLUDED.updated_by`, [x.c, x.id, JSON.stringify(x.d), req.u.id, req.ws]);
     }
-    for (const x of deletes) await cl.query('DELETE FROM records WHERE coll=$1 AND id=$2', [x.c, x.id]);
-    for (const k of kvKeys) await cl.query(`INSERT INTO kv(key,value,updated_by) VALUES($1,$2,$3) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by`, [k, JSON.stringify(kv[k]), req.u.id]);
+    for (const x of deletes) await cl.query('DELETE FROM records WHERE ws=$3 AND coll=$1 AND id=$2', [x.c, x.id, req.ws]);
+    for (const k of applyKv) await cl.query(`INSERT INTO kv(ws,key,value,updated_by) VALUES($4,$1,$2,$3) ON CONFLICT (ws,key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by`, [k, JSON.stringify(kv[k]), req.u.id, req.ws]);
+    for (const k of setKv) await cl.query(`INSERT INTO pending_settings(ws,key,value,by_user) VALUES($1,$2,$3,$4) ON CONFLICT (ws,key) DO UPDATE SET value=EXCLUDED.value, by_user=EXCLUDED.by_user, at=now()`, [req.ws, k, JSON.stringify(kv[k]), req.u.id]);
     await cl.query('COMMIT');
   } catch (e) { await cl.query('ROLLBACK').catch(() => {}); throw e; } finally { cl.release(); }
   if (upserts.length || deletes.length || kvKeys.length)
-    audit(req.u.id, 'sync', null, { up: upserts.slice(0, 50).map(x => x.c + '/' + x.id), upN: upserts.length, del: deletes.slice(0, 50).map(x => x.c + '/' + x.id), delN: deletes.length, kv: kvKeys }, req.ip);
-  const fresh = issueUps.filter(x => !had.has(x.id)).map(x => x.d); if (fresh.length) TG.notifyNewIssues(fresh);
-  const freshInv = invUps.filter(x => !hadInv.has(x.id)).map(x => x.d); if (freshInv.length) TG.notifyNewInvoices(freshInv, 'https://' + req.get('host'));
-  for (const x of invUps) { const o = oldInv.get(x.id); if (o && x.d.tgm && TG.updateInvoice) TG.updateInvoice(x.d, 'https://' + req.get('host'), o).catch(() => {}); }   // edited after it was posted: fix the group message
-  res.json({ ok: true });
+    wsAudit(req, 'sync', null, { up: upserts.slice(0, 50).map(x => x.c + '/' + x.id), upN: upserts.length, del: deletes.slice(0, 50).map(x => x.c + '/' + x.id), delN: deletes.length, kv: applyKv, pend: setKv });
+  if (req.ws === 'main') {   // the Telegram bot serves the main workspace
+    const fresh = issueUps.filter(x => !had.has(x.id)).map(x => x.d); if (fresh.length) TG.notifyNewIssues(fresh);
+    const freshInv = invUps.filter(x => !hadInv.has(x.id)).map(x => x.d); if (freshInv.length) TG.notifyNewInvoices(freshInv, 'https://' + req.get('host'));
+    for (const x of invUps) { const o = oldInv.get(x.id); if (o && x.d.tgm && TG.updateInvoice) TG.updateInvoice(x.d, 'https://' + req.get('host'), o).catch(() => {}); }   // edited after it was posted: fix the group message
+  }
+  res.json({ ok: true, pendingSettings: setKv.length ? setKv : undefined });
+}));
+
+// ---------- workspaces: the super-owner creates company copies, enters them silently, and approves their settings ----------
+const superOnly = (req, res, next) => isSuper(req.u) ? next() : res.status(403).json({ error: 'role' });
+const okWs = s => typeof s === 'string' && /^[a-z0-9][a-z0-9-]{1,30}$/.test(s);
+app.get('/api/ws', auth(), superOnly, wrap(async (req, res) => res.json(await wsContext(req) || { super: false })));
+app.post('/api/ws', limit('wscreate', 20, 3600e3), auth(), superOnly, wrap(async (req, res) => {
+  const b = req.body || {}, name = String(b.name || '').trim().slice(0, 80);
+  const email = String(b.email || '').trim().toLowerCase().slice(0, 200), username = String(b.username || '').trim().toLowerCase(), oname = String(b.ownerName || '').trim().slice(0, 100) || name + ' owner';
+  if (!name || !okMail(email) || !/^[a-z0-9._-]{3,30}$/.test(username)) return res.status(400).json({ error: 'bad' });
+  const bad = C.passwordProblem(b.password, { email, username, name: oname }); if (bad) return res.status(400).json({ error: 'weak', why: bad });
+  let id = (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24)) || 'ws'; if (!okWs(id)) id = 'ws';
+  { const base = id; for (let n = 1; await wsOf(id); n++) { id = base + '-' + n; if (n > 999) return res.status(400).json({ error: 'id' }); } }   // a free workspace id from the name
+  try {
+    await q('INSERT INTO workspaces(id,name,lock_set,created_by) VALUES($1,$2,$3,$4)', [id, name, b.lockSet !== false, req.u.id]);
+    await q('INSERT INTO users(id,email,username,name,role,is_owner,ws,pass_hash,must_change) VALUES($1,$2,$3,$4,\'admin\',TRUE,$5,$6,TRUE)', [C.uid(), email, username, oname, id, await C.hashPassword(b.password)]);
+  } catch (e) { if (e.code === '23505') return res.status(409).json({ error: 'dupe' }); throw e; }
+  audit(req.u.id, 'ws.create', id, { name, email }, req.ip);
+  res.json({ ok: true, ws: id });
+}));
+app.patch('/api/ws/:id', auth(), superOnly, wrap(async (req, res) => {
+  const w = await wsOf(req.params.id); if (!w || w.id === 'main') return res.status(404).json({ error: 'none' });
+  const b = req.body || {}, name = b.name !== undefined ? String(b.name).trim().slice(0, 80) : w.name;
+  const disabled = typeof b.disabled === 'boolean' ? b.disabled : w.disabled, lock = typeof b.lockSet === 'boolean' ? b.lockSet : w.lock_set;
+  if (!name) return res.status(400).json({ error: 'bad' });
+  await q('UPDATE workspaces SET name=$2, disabled=$3, lock_set=$4 WHERE id=$1', [w.id, name, disabled, lock]);
+  if (disabled) await q('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE ws=$1)', [w.id]);
+  audit(req.u.id, 'ws.update', w.id, { name, disabled, lock }, req.ip); res.json({ ok: true });
+}));
+app.delete('/api/ws/:id', limit('wsdel', 10, 3600e3), auth(), superOnly, wrap(async (req, res) => {
+  const w = await wsOf(req.params.id); if (!w || w.id === 'main') return res.status(400).json({ error: 'main' });
+  if (String((req.body || {}).confirm || '') !== w.name) return res.status(400).json({ error: 'confirm' });   // the super-owner retypes the name
+  const files = (await q('SELECT id FROM files WHERE ws=$1', [w.id])).rows;
+  const cl = await pool.connect();
+  try { await cl.query('BEGIN');
+    for (const t of ['records', 'kv', 'files', 'invites', 'audit', 'pending_settings']) await cl.query(`DELETE FROM ${t} WHERE ws=$1`, [w.id]);
+    await cl.query('DELETE FROM users WHERE ws=$1', [w.id]);   // sessions cascade
+    await cl.query('DELETE FROM workspaces WHERE id=$1', [w.id]);
+    await cl.query('COMMIT');
+  } catch (e) { await cl.query('ROLLBACK').catch(() => {}); cl.release(); throw e; } cl.release();
+  for (const f of files) { try { fs.unlinkSync(path.join(DATA_DIR, f.id)); } catch {} }
+  await q('UPDATE sessions SET act_ws=NULL WHERE act_ws=$1', [w.id]);
+  audit(req.u.id, 'ws.delete', w.id, { name: w.name }, req.ip); res.json({ ok: true });
+}));
+// enter a workspace silently (or go back to main). The super-owner is invisible inside it.
+app.post('/api/ws/enter', auth(), superOnly, wrap(async (req, res) => {
+  const id = String((req.body || {}).ws || 'main');
+  if (id !== 'main') { const w = await wsOf(id); if (!w || w.disabled) return res.status(404).json({ error: 'none' }); }
+  await q('UPDATE sessions SET act_ws=$2 WHERE token_hash=$1', [req.sh, id === 'main' ? null : id]);
+  audit(req.u.id, 'ws.enter', id, null, req.ip); res.json({ ok: true, ws: id });
+}));
+app.post('/api/ws/leave', auth(), superOnly, wrap(async (req, res) => { await q('UPDATE sessions SET act_ws=NULL WHERE token_hash=$1', [req.sh]); res.json({ ok: true }); }));
+// settings changes from the workspaces waiting for approval
+app.get('/api/ws/pending', auth(), superOnly, wrap(async (req, res) => {
+  const r = await q("SELECT p.ws,p.key,p.value,p.at,w.name AS ws_name,u.name AS by_name FROM pending_settings p JOIN workspaces w ON w.id=p.ws LEFT JOIN users u ON u.id=p.by_user WHERE p.ws<>'main' ORDER BY p.at DESC");
+  res.json({ rows: r.rows });
+}));
+app.post('/api/ws/pending/:act', limit('wspend', 120, 60e3), auth(), superOnly, wrap(async (req, res) => {
+  const b = req.body || {}, ws = String(b.ws || ''), key = String(b.key || ''), act = req.params.act;
+  const p = (await q('SELECT * FROM pending_settings WHERE ws=$1 AND key=$2', [ws, key])).rows[0]; if (!p) return res.status(404).json({ error: 'none' });
+  if (act === 'approve') { await saveKv(ws, key, p.value, req.u.id); audit(req.u.id, 'ws.setting.approve', ws, { key }, req.ip); }
+  else if (act === 'reject') audit(req.u.id, 'ws.setting.reject', ws, { key }, req.ip);
+  else return res.status(400).json({ error: 'bad' });
+  await q('DELETE FROM pending_settings WHERE ws=$1 AND key=$2', [ws, key]); res.json({ ok: true });
 }));
 
 app.get('/api/audit', auth(), ownerOnly, wrap(async (req, res) => {
-  const r = await q('SELECT a.id,a.at,a.action,a.target,a.detail,a.ip,u.email AS who, u.name AS wname FROM audit a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.id DESC'); res.json({ rows: r.rows });
+  const r = await q('SELECT a.id,a.at,a.action,a.target,a.detail,a.ip,u.email AS who, u.name AS wname FROM audit a LEFT JOIN users u ON u.id=a.user_id WHERE a.ws=$1 ORDER BY a.id DESC', [req.ws]); res.json({ rows: r.rows });
 }));
 
 // ---------- files (stored on the Railway volume) ----------
@@ -526,12 +618,12 @@ app.post('/api/files', auth(), staff, express.raw({ type: Object.keys(MAGIC), li
   const id = C.uid(); fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.writeFileSync(path.join(DATA_DIR, id), req.body, { mode: 0o600 });
   const name = decodeURIComponent(String(req.headers['x-filename'] || 'file')).replace(/[^\w.\- ]/g, '_').slice(0, 120);
-  await q('INSERT INTO files(id,name,mime,size,path,uploaded_by) VALUES($1,$2,$3,$4,$5,$6)', [id, name, mime, req.body.length, id, req.u.id]);
-  audit(req.u.id, 'file.upload', id, { name, size: req.body.length }, req.ip); res.json({ id, name });
+  await q('INSERT INTO files(id,name,mime,size,path,uploaded_by,ws) VALUES($1,$2,$3,$4,$5,$6,$7)', [id, name, mime, req.body.length, id, req.u.id, req.ws]);
+  wsAudit(req, 'file.upload', id, { name, size: req.body.length }); res.json({ id, name });
 }));
 app.get('/api/files/:id', auth(), wrap(async (req, res) => {
   if (!okId(req.params.id)) return res.status(404).end();
-  const f = (await q('SELECT * FROM files WHERE id=$1', [req.params.id])).rows[0]; if (!f) return res.status(404).end();
+  const f = (await q('SELECT * FROM files WHERE id=$1 AND ws=$2', [req.params.id, req.ws])).rows[0]; if (!f) return res.status(404).end();
   res.setHeader('Content-Type', f.mime); res.setHeader('Content-Disposition', `inline; filename="${f.name.replace(/"/g, '')}"`);
   res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
   // a file never changes (a new upload gets a new id): the browser may keep it, and a video can be played in parts (Range) instead of downloading it all again
@@ -563,7 +655,7 @@ function parseKml(x) {
 }
 /* Shops added by hand (not in the Google My Map). Merged into /api/mymap so they count as map shops. */
 const MX_KEY = 'mapExtra';
-const mxGet = async () => { const r = (await q("SELECT value FROM kv WHERE key=$1", [MX_KEY])).rows[0]; return Array.isArray(r && r.value) ? r.value : []; };
+const mxGet = async ws => { const r = (await q("SELECT value FROM kv WHERE ws=$2 AND key=$1", [MX_KEY, ws])).rows[0]; return Array.isArray(r && r.value) ? r.value : []; };
 const mxPlace = e => ({ id: e.id, name: e.name, lat: e.lat, lng: e.lng, note: e.note || '', c: '#2563eb', img: '', own: 1, a: e.a || '', p: e.p || '', w: e.w || '', n: e.n || '' });
 const mxClean = b => {
   const s = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
@@ -575,25 +667,25 @@ const mxClean = b => {
 const mxGuard = wrap(async (req, res, next) => { if ((await denyOf(req.u)).includes('vendors')) return res.status(403).json({ error: 'role' }); next(); });
 app.get('/api/mymap', auth(), staff, wrap(async (req, res, next) => {
   const oj = res.json.bind(res);
-  res.json = async o => { try { const ex = await mxGet(); o = { ...(o || {}), places: [...((o && o.places) || []), ...ex.map(mxPlace)] }; } catch (e) {} return oj(o); };
+  res.json = async o => { try { const ex = await mxGet(req.ws); o = { ...(o || {}), places: [...((o && o.places) || []), ...ex.map(mxPlace)] }; } catch (e) {} return oj(o); };
   next();
 }));
 app.post('/api/mapshop', auth(), staff, mxGuard, wrap(async (req, res) => {
   const o = mxClean(req.body || {}); if (!o) return res.status(400).json({ error: 'bad' });
-  const l = await mxGet(); if (l.length >= 1000) return res.status(400).json({ error: 'full' });
-  o.id = 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); l.push(o); await saveKv(MX_KEY, l, req.u.id); res.json({ place: mxPlace(o) });
+  const l = await mxGet(req.ws); if (l.length >= 1000) return res.status(400).json({ error: 'full' });
+  o.id = 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); l.push(o); await saveKv(req.ws, MX_KEY, l, req.u.id); res.json({ place: mxPlace(o) });
 }));
 app.put('/api/mapshop/:id', auth(), staff, mxGuard, wrap(async (req, res) => {
   const o = mxClean(req.body || {}); if (!o) return res.status(400).json({ error: 'bad' });
-  const l = await mxGet(), i = l.findIndex(x => x.id === req.params.id); if (i < 0) return res.status(404).json({ error: 'nf' });
-  o.id = l[i].id; l[i] = o; await saveKv(MX_KEY, l, req.u.id); res.json({ place: mxPlace(o) });
+  const l = await mxGet(req.ws), i = l.findIndex(x => x.id === req.params.id); if (i < 0) return res.status(404).json({ error: 'nf' });
+  o.id = l[i].id; l[i] = o; await saveKv(req.ws, MX_KEY, l, req.u.id); res.json({ place: mxPlace(o) });
 }));
 app.delete('/api/mapshop/:id', auth(), staff, need('admin','member'), (req, res, next) => req.u.is_owner ? next() : res.status(403).json({ error: 'owner' }), mxGuard, wrap(async (req, res) => {
-  const l = await mxGet(), n = l.filter(x => x.id !== req.params.id); if (n.length === l.length) return res.status(404).json({ error: 'nf' });
-  await saveKv(MX_KEY, n, req.u.id); res.json({ ok: 1 });
+  const l = await mxGet(req.ws), n = l.filter(x => x.id !== req.params.id); if (n.length === l.length) return res.status(404).json({ error: 'nf' });
+  await saveKv(req.ws, MX_KEY, n, req.u.id); res.json({ ok: 1 });
 }));
 app.get('/api/mymap', auth(), staff, wrap(async (req, res) => {
-  const r = (await q("SELECT value FROM kv WHERE key='myMap'")).rows[0], mid = r && typeof r.value === 'string' ? r.value : '';
+  const r = (await q("SELECT value FROM kv WHERE ws=$1 AND key='myMap'", [req.ws])).rows[0], mid = r && typeof r.value === 'string' ? r.value : '';
   if (!/^[A-Za-z0-9_-]{10,}$/.test(mid)) return res.json({ places: [] });
   const c = KML_CACHE.get(mid); if (c && Date.now() - c.t < 600000) return res.json({ places: c.p });
   try {
@@ -807,20 +899,20 @@ app.get('/api/placeinfo', limit('pinfo', 60, 60e3), auth(), staff, wrap(async (r
   const a = [[t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '), t['addr:city'], t['addr:state'], t['addr:postcode']].filter(Boolean).join(', ');
   res.json({ found: true, cat: cat.charAt(0).toUpperCase() + cat.slice(1), phone: String(t.phone || t['contact:phone'] || '').slice(0, 40), web: String(t.website || t['contact:website'] || '').slice(0, 160), hours: String(t.opening_hours || '').slice(0, 200), addr: a.slice(0, 160) });
 }));
-app.get('/api/tg/info', auth(), staff, wrap(async (req, res) => {
+app.get('/api/tg/info', auth(), staff, mainOnly, wrap(async (req, res) => {
   const i = await TG.info(), mine = (await q('SELECT chat_id,digest FROM tg_chats WHERE user_id=$1', [req.u.id])).rows;
   res.json({ enabled: i.enabled, bot: i.bot || null, webhook: (await canInt(req.u)) ? i.webhook : undefined, linked: mine.length > 0, digest: mine.length ? mine[0].digest : null, ai: req.u.is_owner ? !!process.env.ANTHROPIC_API_KEY : undefined });
 }));
-app.post('/api/tg/code', limit('tgcode', 20, 10 * 60e3), auth(), staff, wrap(async (req, res) => {
+app.post('/api/tg/code', limit('tgcode', 20, 10 * 60e3), auth(), staff, mainOnly, wrap(async (req, res) => {
   if (!TG.enabled()) return res.status(503).json({ error: 'off' }); const b = await TG.me(); if (!b) return res.status(503).json({ error: 'off' });
   const code = await TG.linkCode(req.u.id); res.json({ code, bot: b.username, link: `https://t.me/${b.username}?start=${code}`, minutes: 10 });
 }));
-app.post('/api/tg/unlink', auth(), staff, wrap(async (req, res) => { await q('DELETE FROM tg_chats WHERE user_id=$1', [req.u.id]); res.json({ ok: true }); }));
-app.post('/api/tg/digest', auth(), staff, wrap(async (req, res) => { await q('UPDATE tg_chats SET digest=$2 WHERE user_id=$1', [req.u.id, !!(req.body || {}).on]); res.json({ ok: true }); }));
-app.post('/api/tg/reconnect', limit('tgre', 10, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
+app.post('/api/tg/unlink', auth(), staff, mainOnly, wrap(async (req, res) => { await q('DELETE FROM tg_chats WHERE user_id=$1', [req.u.id]); res.json({ ok: true }); }));
+app.post('/api/tg/digest', auth(), staff, mainOnly, wrap(async (req, res) => { await q('UPDATE tg_chats SET digest=$2 WHERE user_id=$1', [req.u.id, !!(req.body || {}).on]); res.json({ ok: true }); }));
+app.post('/api/tg/reconnect', limit('tgre', 10, 10 * 60e3), auth(), staff, mainOnly, intOk, wrap(async (req, res) => {
   const r = await TG.setWebhook('https://' + req.get('host')); audit(req.u.id, 'telegram.webhook', req.get('host'), { ok: !!r.ok }, req.ip); res.json({ ok: !!r.ok, error: r.ok ? null : r.description });
 }));
-app.post('/api/tg/test', limit('tgtest', 20, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
+app.post('/api/tg/test', limit('tgtest', 20, 10 * 60e3), auth(), staff, mainOnly, intOk, wrap(async (req, res) => {
   if (!TG.enabled()) return res.status(503).json({ error: 'off' });
   const { S } = await loadAll(), g = S.tg || {}, out = [];
   const tgts = [['workers', g.work]]; (S.comps || []).forEach(c => { if (c.inv) tgts.push([c.n + ' invoices', c.inv]); if (c.mgr) tgts.push([c.n + ' managers', c.mgr]); });
@@ -828,7 +920,7 @@ app.post('/api/tg/test', limit('tgtest', 20, 10 * 60e3), auth(), staff, intOk, w
   const mine = (await q('SELECT chat_id FROM tg_chats WHERE user_id=$1', [req.u.id])).rows; for (const m of mine) { const r = await TG.send(m.chat_id, '✅ TOPGFLEET test message'); out.push({ group: 'you', ok: !!r.ok, error: r.ok ? null : r.description }); }
   res.json({ results: out });
 }));
-app.post('/api/tg/send-now', limit('tgnow', 20, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
+app.post('/api/tg/send-now', limit('tgnow', 20, 10 * 60e3), auth(), staff, mainOnly, intOk, wrap(async (req, res) => {
   if (!TG.enabled()) return res.status(503).json({ error: 'off' }); const { DB, S } = await loadAll(); const r = await TG.sendWorkersList(S, DB, true); res.json({ ok: !!r.ok, error: r.ok ? null : r.description });
 }));
 
@@ -837,21 +929,21 @@ const TGD = { q, loadAll, scopeState, allowedOf, audit, dataDir: DATA_DIR };
 const ptiGuard = ro => wrap(async (req, res, next) => { const lim = [...await denyOf(req.u), ...(ro ? await roOf(req.u) : [])]; if (lim.includes('pti')) return res.status(403).json({ error: 'section' }); if (!TGD.pti) return res.status(503).json({ error: 'off' }); next(); });
 const ptiTrucks = async u => { const A = allowedOf(u), { DB } = await loadAll(); return new Set((DB.trucks || []).filter(t => !A || A.has(t.company)).map(t => t.id)); };
 const okWeek = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v);
-app.get('/api/pti', auth(), staff, ptiGuard(false), wrap(async (req, res) => { const A = allowedOf(req.u); res.json(await TGD.pti.view(A ? await ptiTrucks(req.u) : null, await canInt(req.u))); }));
-app.post('/api/pti/mark', auth(), staff, ptiGuard(true), wrap(async (req, res) => {
+app.get('/api/pti', auth(), staff, mainOnly, ptiGuard(false), wrap(async (req, res) => { const A = allowedOf(req.u); res.json(await TGD.pti.view(A ? await ptiTrucks(req.u) : null, await canInt(req.u))); }));
+app.post('/api/pti/mark', auth(), staff, mainOnly, ptiGuard(true), wrap(async (req, res) => {
   const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || !(await ptiTrucks(req.u)).has(b.truck)) return res.status(400).json({ error: 'bad' });
   const r = await TGD.pti.mark(b.week, b.truck, !!b.done, req.u.name); audit(req.u.id, 'pti.mark', b.truck, { week: b.week, done: !!b.done }, req.ip); res.json({ ok: true, r });
 }));
-app.post('/api/pti/note', auth(), staff, ptiGuard(true), wrap(async (req, res) => {
+app.post('/api/pti/note', auth(), staff, mainOnly, ptiGuard(true), wrap(async (req, res) => {
   const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || typeof (b.note ?? '') !== 'string' || String(b.note || '').length > 200 || !(await ptiTrucks(req.u)).has(b.truck)) return res.status(400).json({ error: 'bad' });
   res.json({ ok: true, r: await TGD.pti.note(b.week, b.truck, String(b.note || '').trim()) });
 }));
-app.post('/api/pti/link', auth(), staff, intOk, wrap(async (req, res) => {
+app.post('/api/pti/link', auth(), staff, mainOnly, intOk, wrap(async (req, res) => {
   const b = req.body || {}; if (!(typeof b.chat === 'string' && /^-?\d{5,20}$/.test(b.chat)) || !(b.truck === '' || okId(b.truck))) return res.status(400).json({ error: 'bad' });
   if (!TGD.pti) return res.status(503).json({ error: 'off' });
   const r = await TGD.pti.link(b.chat, b.truck, req.u.id); audit(req.u.id, 'pti.link', b.chat, { truck: b.truck }, req.ip); res.json({ ok: true, num: r && r.num });
 }));
-app.post('/api/pti/group', auth(), staff, intOk, wrap(async (req, res) => {   // a group's own name on the site (and its truck), or a group added by its id
+app.post('/api/pti/group', auth(), staff, mainOnly, intOk, wrap(async (req, res) => {   // a group's own name on the site (and its truck), or a group added by its id
   const b = req.body || {}; if (!(typeof b.chat === 'string' && /^-?\d{5,20}$/.test(b.chat)) || typeof (b.name ?? '') !== 'string' || String(b.name || '').length > 120 || !(b.truck === undefined || b.truck === '' || okId(b.truck))) return res.status(400).json({ error: 'bad' });
   if (!TGD.pti) return res.status(503).json({ error: 'off' });
   if (b.leave) { const r = await TGD.pti.leaveGroup(b.chat); audit(req.u.id, 'pti.group.leave', b.chat, {}, req.ip); return res.json({ ok: true, left: !!(r && r.ok), error: r && !r.ok ? r.description : undefined }); }
@@ -860,23 +952,23 @@ app.post('/api/pti/group', auth(), staff, intOk, wrap(async (req, res) => {   //
   const r = await TGD.pti.nameGroup(b.chat, b.name === undefined ? undefined : String(b.name || '').trim(), b.truck || '', req.u.id, b.drv); audit(req.u.id, 'pti.group', b.chat, { name: b.name, truck: r.truck, drv: b.drv }, req.ip); res.json({ ok: true, ...r });
 }));
 const VMAGIC = { 'video/mp4': b => b.slice(4, 8).toString() === 'ftyp', 'video/quicktime': b => b.slice(4, 8).toString() === 'ftyp' || b.slice(4, 8).toString() === 'moov' || b.slice(4, 8).toString() === 'wide' || b.slice(4, 8).toString() === 'mdat', 'image/jpeg': MAGIC['image/jpeg'], 'image/png': MAGIC['image/png'] };
-app.post('/api/pti/media', auth(), staff, intOk, express.raw({ type: Object.keys(VMAGIC), limit: '50mb' }), wrap(async (req, res) => {
+app.post('/api/pti/media', auth(), staff, mainOnly, intOk, express.raw({ type: Object.keys(VMAGIC), limit: '50mb' }), wrap(async (req, res) => {
   const mime = (req.headers['content-type'] || '').split(';')[0];
   if (!VMAGIC[mime] || !Buffer.isBuffer(req.body) || !req.body.length || !VMAGIC[mime](req.body)) return res.status(400).json({ error: 'type' });
   const id = C.uid(); fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(path.join(DATA_DIR, id), req.body, { mode: 0o600 });
   const name = decodeURIComponent(String(req.headers['x-filename'] || 'file')).replace(/[^\w.\- ]/g, '_').slice(0, 120);
-  await q('INSERT INTO files(id,name,mime,size,path,uploaded_by) VALUES($1,$2,$3,$4,$5,$6)', [id, name, mime, req.body.length, id, req.u.id]);
+  await q('INSERT INTO files(id,name,mime,size,path,uploaded_by,ws) VALUES($1,$2,$3,$4,$5,$6,$7)', [id, name, mime, req.body.length, id, req.u.id, req.ws]);
   audit(req.u.id, 'pti.media', id, { name, size: req.body.length }, req.ip); res.json({ id, name, mime });
 }));
-app.get('/api/pti/preview', auth(), staff, intOk, wrap(async (req, res) => {
+app.get('/api/pti/preview', auth(), staff, mainOnly, intOk, wrap(async (req, res) => {
   const chat = String(req.query.chat || ''), day = +req.query.day || 0; if (!/^-?\d{5,20}$/.test(chat) || day < 0 || day > 7) return res.status(400).json({ error: 'bad' });
   if (!TGD.pti) return res.status(503).json({ error: 'off' }); res.json({ ok: true, p: await TGD.pti.preview(chat, day || undefined) });
 }));
-app.post('/api/pti/repost', auth(), staff, ptiGuard(true), wrap(async (req, res) => {
+app.post('/api/pti/repost', auth(), staff, mainOnly, ptiGuard(true), wrap(async (req, res) => {
   const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || !(await ptiTrucks(req.u)).has(b.truck)) return res.status(400).json({ error: 'bad' });
   const r = await TGD.pti.repost(b.week, b.truck); res.json({ ok: !!r.ok, error: r.ok ? undefined : r.description });
 }));
-app.post('/api/pti/broadcast', limit('ptibc', 30, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {   // a one-off send: a sticker and/or a text to the groups chosen
+app.post('/api/pti/broadcast', limit('ptibc', 30, 10 * 60e3), auth(), staff, mainOnly, intOk, wrap(async (req, res) => {   // a one-off send: a sticker and/or a text to the groups chosen
   const b = req.body || {}; if (!['pti', 'pm'].includes(b.kind) || !(b.stk === undefined || b.stk === '' || okId(b.stk)) || String(b.text || '').length > 3500 || !['all', 'not', 'done', 'manual', 'due'].includes(b.aud) || !(b.co === undefined || b.co === '' || (okId(b.co) && (!allowedOf(req.u) || allowedOf(req.u).has(b.co))))) return res.status(400).json({ error: 'bad' });
   if (!b.stk && !String(b.text || '').trim()) return res.status(400).json({ error: 'empty' });
   if ([...await denyOf(req.u), ...await roOf(req.u)].includes(b.kind)) return res.status(403).json({ error: 'section' });   // PTI / PM section blocked for this person
@@ -884,12 +976,12 @@ app.post('/api/pti/broadcast', limit('ptibc', 30, 10 * 60e3), auth(), staff, int
   const job = TGD.pti.broadcast(b.kind, { stk: b.stk || '', text: b.text || '', aud: b.aud }, b.co || '').catch(e => ({ ok: false, description: e.message }));
   const r = await Promise.race([job, new Promise(z => setTimeout(() => z({ pending: true }), 25000))]); audit(req.u.id, 'pti.broadcast', b.kind, { aud: b.aud, stk: b.stk, co: b.co }, req.ip); res.json(r);
 }));
-app.post('/api/pti/topic', auth(), staff, intOk, wrap(async (req, res) => {   // which topic of the PTI Outsource group a company's PTIs go to ('' = found by the company name)
+app.post('/api/pti/topic', auth(), staff, mainOnly, intOk, wrap(async (req, res) => {   // which topic of the PTI Outsource group a company's PTIs go to ('' = found by the company name)
   const b = req.body || {}; let th = String(b.thread || '').trim(); const m = th.match(/t\.me\/c\/\d+\/(\d+)/) || th.match(/^(\d{1,12})$/);
   if (!okId(b.co) || (th && !m) || String(b.name || '').length > 128) return res.status(400).json({ error: 'bad' }); if (!TGD.pti) return res.status(503).json({ error: 'off' });
   res.json({ ok: true, coTopic: await TGD.pti.setTopic(b.co, th ? m[1] : '', b.name || '') });
 }));
-app.post('/api/pti/remind-now', limit('ptinow', 30, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
+app.post('/api/pti/remind-now', limit('ptinow', 30, 10 * 60e3), auth(), staff, mainOnly, intOk, wrap(async (req, res) => {
   if (!TG.enabled() || !TGD.pti) return res.status(503).json({ error: 'off' });
   const { DB, S } = await loadAll(), n = TG.nowIn((S.tg && S.tg.tz) || 'America/Chicago'), co = (req.body || {}).co; if (co !== undefined && co !== '' && !(okId(co) && (!allowedOf(req.u) || allowedOf(req.u).has(co)))) return res.status(400).json({ error: 'bad' }); // many groups (and a first-time video upload) can take long: after 25 s the answer comes back and the sending goes on
   const job = TGD.pti.tick(n, S, DB, true, co || '').catch(e => { console.error('pti now', e.message); return { error: e.message }; });
@@ -901,23 +993,23 @@ app.post('/api/pti/remind-now', limit('ptinow', 30, 10 * 60e3), auth(), staff, i
 const parkGuard = wrap(async (req, res, next) => { if ([...await denyOf(req.u), ...await roOf(req.u)].includes('parking')) return res.status(403).json({ error: 'section' }); next(); });
 const parkScope = v => { v = String(v || 'all'); return v === 'all' || /^(t:)?[A-Za-z0-9_-]{1,40}$/.test(v) ? v : 'all'; };
 // sending the parking lists to Telegram (now or on a schedule): the owner, plus people the owner approved (kv pkSend)
-const pkSendOk = wrap(async (req, res, next) => { if (req.u.is_owner) return next(); const r = (await q("SELECT value FROM kv WHERE key='pkSend'")).rows[0]; if (!(r && Array.isArray(r.value) && r.value.includes(req.u.id))) return res.status(403).json({ error: 'role' }); next(); });
-const parkSchedGet = async () => { const r = (await q("SELECT value FROM kv WHERE key='parkSched'")).rows[0]; return Array.isArray(r && r.value) ? r.value : []; };
-app.post('/api/park/send', limit('parksend', 20, 10 * 60e3), auth(), staff, parkGuard, pkSendOk, wrap(async (req, res) => {
+const pkSendOk = wrap(async (req, res, next) => { if (req.u.is_owner) return next(); const r = (await q("SELECT value FROM kv WHERE ws=$1 AND key='pkSend'", [req.ws])).rows[0]; if (!(r && Array.isArray(r.value) && r.value.includes(req.u.id))) return res.status(403).json({ error: 'role' }); next(); });
+const parkSchedGet = async ws => { const r = (await q("SELECT value FROM kv WHERE ws=$1 AND key='parkSched'", [ws])).rows[0]; return Array.isArray(r && r.value) ? r.value : []; };
+app.post('/api/park/send', limit('parksend', 20, 10 * 60e3), auth(), staff, mainOnly, parkGuard, pkSendOk, wrap(async (req, res) => {
   if (!TG.enabled()) return res.status(503).json({ error: 'off' });
   const b = req.body || {}, kind = b.kind === 'full' ? 'full' : 'due', r = await TG.sendParkList(kind, parkScope(b.scope), allowedOf(req.u));
   res.json({ ok: !!r.ok, error: r.ok ? null : r.description });
 }));
-app.get('/api/park/sched', auth(), staff, parkGuard, wrap(async (req, res) => res.json({ items: await parkSchedGet() })));
-app.post('/api/park/sched', limit('parksch', 30, 10 * 60e3), auth(), staff, parkGuard, pkSendOk, wrap(async (req, res) => {
+app.get('/api/park/sched', auth(), staff, mainOnly, parkGuard, wrap(async (req, res) => res.json({ items: await parkSchedGet(req.ws) })));
+app.post('/api/park/sched', limit('parksch', 30, 10 * 60e3), auth(), staff, mainOnly, parkGuard, pkSendOk, wrap(async (req, res) => {
   const b = req.body || {}, kind = b.kind === 'full' ? 'full' : 'due', time = String(b.time || ''), daily = !!b.daily, date = String(b.date || '');
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || (!daily && !/^\d{4}-\d{2}-\d{2}$/.test(date))) return res.status(400).json({ error: 'bad' });
-  const list = await parkSchedGet(); if (list.length >= 30) return res.status(400).json({ error: 'many' });
+  const list = await parkSchedGet(req.ws); if (list.length >= 30) return res.status(400).json({ error: 'many' });
   list.push({ id: require('crypto').randomBytes(6).toString('hex'), kind, scope: parkScope(b.scope), date: daily ? '' : date, time, daily, by: req.u.name });
-  await saveKv('parkSched', list, req.u.id); audit(req.u.id, 'park.sched', kind, null, req.ip); res.json({ items: list });
+  await saveKv(req.ws, 'parkSched', list, req.u.id); audit(req.u.id, 'park.sched', kind, null, req.ip); res.json({ items: list });
 }));
-app.delete('/api/park/sched/:id', auth(), staff, parkGuard, pkSendOk, wrap(async (req, res) => {
-  const list = (await parkSchedGet()).filter(x => x.id !== req.params.id); await saveKv('parkSched', list, req.u.id); res.json({ items: list });
+app.delete('/api/park/sched/:id', auth(), staff, mainOnly, parkGuard, pkSendOk, wrap(async (req, res) => {
+  const list = (await parkSchedGet(req.ws)).filter(x => x.id !== req.params.id); await saveKv(req.ws, 'parkSched', list, req.u.id); res.json({ items: list });
 }));
 
 app.post('/api/invoices/:id/telegram', limit('tginv', 30, 10 * 60e3), auth(), staff, wrap(async (req, res) => {
@@ -932,47 +1024,47 @@ app.post('/api/invoices/:id/telegram', limit('tginv', 30, 10 * 60e3), auth(), st
   res.json({ ok: true, tg: sent[0].at, tgm: sent[0] });
 }));
 // ---------- AI page: who may use the bot, who sees the costs, what it costs ----------
-app.get('/api/access', auth(), ownerOnly, wrap(async (req, res) => { const r = (await q("SELECT value FROM kv WHERE key='pageDeny'")).rows[0]; const rr = (await q("SELECT value FROM kv WHERE key='pageRead'")).rows[0]; res.json({ deny: (r && r.value) || {}, read: (rr && rr.value) || {}, sections: SECTIONS }); }));
-const saveKv = (key, v, uid) => q("INSERT INTO kv(key,value,updated_by) VALUES($1,$2,$3) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by", [key, JSON.stringify(v), uid]);
-const kvGet = async key => { const r = (await q('SELECT value FROM kv WHERE key=$1', [key])).rows[0]; return Object.assign({}, r && r.value); };
+app.get('/api/access', auth(), ownerOnly, wrap(async (req, res) => { const r = (await q("SELECT value FROM kv WHERE ws=$1 AND key='pageDeny'", [req.ws])).rows[0]; const rr = (await q("SELECT value FROM kv WHERE ws=$1 AND key='pageRead'", [req.ws])).rows[0]; res.json({ deny: (r && r.value) || {}, read: (rr && rr.value) || {}, sections: SECTIONS }); }));
+const saveKv = (ws, key, v, uid) => q("INSERT INTO kv(ws,key,value,updated_by) VALUES($1,$2,$3,$4) ON CONFLICT (ws,key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by", [ws, key, JSON.stringify(v), uid]);
+const kvObj = async (ws, key) => { const r = (await q('SELECT value FROM kv WHERE ws=$1 AND key=$2', [ws, key])).rows[0]; return Object.assign({}, r && r.value); };
 app.post('/api/access', limit('access', 120, 60e3), auth(), ownerOnly, wrap(async (req, res) => {
   const { user, deny, read } = req.body || {}; if (!okId(user) || !Array.isArray(deny) || deny.length > 40 || !deny.every(k => SECTIONS.includes(k)) || (read !== undefined && !(Array.isArray(read) && read.every(k => SECTIONS.includes(k))))) return res.status(400).json({ error: 'bad' });
-  const t = (await q("SELECT id,is_owner,role FROM users WHERE id=$1", [user])).rows[0]; if (!t || t.is_owner || t.role === 'driver') return res.status(400).json({ error: 'bad' });
-  const all = await kvGet('pageDeny'), rd = await kvGet('pageRead'), list = [...new Set(deny)];
+  const t = (await q("SELECT id,is_owner,role,ws FROM users WHERE id=$1", [user])).rows[0]; if (!t || t.is_owner || t.role === 'driver' || t.ws !== req.ws) return res.status(400).json({ error: 'bad' });
+  const all = await kvObj(req.ws, 'pageDeny'), rd = await kvObj(req.ws, 'pageRead'), list = [...new Set(deny)];
   if (list.length) all[user] = list; else delete all[user];
   if (read !== undefined) { const r2 = [...new Set(read)].filter(k => !list.includes(k)); if (r2.length) rd[user] = r2; else delete rd[user]; } else if (rd[user]) { rd[user] = rd[user].filter(k => !list.includes(k)); if (!rd[user].length) delete rd[user]; }
-  await saveKv('pageDeny', all, req.u.id); await saveKv('pageRead', rd, req.u.id);
-  audit(req.u.id, 'access.sections', user, { deny: list, read: rd[user] || [] }, req.ip); res.json({ ok: true, deny: all, read: rd });
+  await saveKv(req.ws, 'pageDeny', all, req.u.id); await saveKv(req.ws, 'pageRead', rd, req.u.id);
+  wsAudit(req, 'access.sections', user, { deny: list, read: rd[user] || [] }); res.json({ ok: true, deny: all, read: rd });
 }));
 app.post('/api/access/section', limit('access', 120, 60e3), auth(), ownerOnly, wrap(async (req, res) => {
   const { section, allow, read } = req.body || {}; if (!SECTIONS.includes(section) || !Array.isArray(allow) || allow.length > 500 || !allow.every(okId) || (read !== undefined && !(Array.isArray(read) && read.length <= 500 && read.every(okId)))) return res.status(400).json({ error: 'bad' });
-  const staffIds = (await q("SELECT id FROM users WHERE NOT is_owner AND role<>'driver' AND NOT disabled")).rows.map(r => r.id);
-  const all = await kvGet('pageDeny'), rd = await kvGet('pageRead'), ok = new Set(allow), ro = new Set(read || []);
+  const staffIds = (await q("SELECT id FROM users WHERE ws=$1 AND NOT is_owner AND role<>'driver' AND NOT disabled", [req.ws])).rows.map(r => r.id);
+  const all = await kvObj(req.ws, 'pageDeny'), rd = await kvObj(req.ws, 'pageRead'), ok = new Set(allow), ro = new Set(read || []);
   for (const id of staffIds) {
     const d = new Set(Array.isArray(all[id]) ? all[id] : []), r = new Set(Array.isArray(rd[id]) ? rd[id] : []);
     if (ok.has(id)) d.delete(section); else d.add(section);
     if (ok.has(id) && ro.has(id)) r.add(section); else r.delete(section);
     if (d.size) all[id] = [...d]; else delete all[id]; if (r.size) rd[id] = [...r]; else delete rd[id];
   }
-  await saveKv('pageDeny', all, req.u.id); await saveKv('pageRead', rd, req.u.id);
-  audit(req.u.id, 'access.section', section, { allow: [...ok], read: [...ro] }, req.ip); res.json({ ok: true, deny: all, read: rd });
+  await saveKv(req.ws, 'pageDeny', all, req.u.id); await saveKv(req.ws, 'pageRead', rd, req.u.id);
+  wsAudit(req, 'access.section', section, { allow: [...ok], read: [...ro] }); res.json({ ok: true, deny: all, read: rd });
 }));
-app.get('/api/ai/admin', auth(), ownerOnly, wrap(async (req, res) => res.json(await TG.ai().adminData())));
-app.post('/api/ai/config', limit('aicfg', 60, 60e3), auth(), ownerOnly, wrap(async (req, res) => {
+app.get('/api/ai/admin', auth(), ownerOnly, mainOnly, wrap(async (req, res) => res.json(await TG.ai().adminData())));
+app.post('/api/ai/config', limit('aicfg', 60, 60e3), auth(), ownerOnly, mainOnly, wrap(async (req, res) => {
   let c; try { c = await TG.ai().saveCfg(req.body || {}, req.u.id); } catch (e) { return res.status(400).json({ error: 'bad' }); }
   audit(req.u.id, 'ai.config', null, { keys: Object.keys(req.body || {}) }, req.ip); res.json({ ok: true, cfg: c });
 }));
-app.get('/api/ai/costs', auth(), staff, wrap(async (req, res) => { const ai = TG.ai(); if (!(await ai.costOk(req.u))) return res.status(403).json({ error: 'role' }); res.json(await ai.costData(!!req.u.is_owner)); }));
-app.get('/api/ai/log', limit('ailog', 30, 60e3), auth(), ownerOnly, wrap(async (req, res) => {
+app.get('/api/ai/costs', auth(), staff, mainOnly, wrap(async (req, res) => { const ai = TG.ai(); if (!(await ai.costOk(req.u))) return res.status(403).json({ error: 'role' }); res.json(await ai.costData(!!req.u.is_owner)); }));
+app.get('/api/ai/log', limit('ailog', 30, 60e3), auth(), ownerOnly, mainOnly, wrap(async (req, res) => {
   const u = String(req.query.user || 'all'); if (u !== 'all' && !okId(u)) return res.status(400).json({ error: 'bad' });
   const days = Math.min(3650, Math.max(0, parseInt(req.query.days, 10) || 0)); audit(req.u.id, 'ai.log.read', u, { days }, req.ip); res.json(await TG.ai().logRows(u, days));
 }));
 app.get('/healthz', (req, res) => res.type('text').send('ok'));
 // ---------- one truck -> its Telegram group in one click (bot deep link ?startgroup=CODE) ----------
-app.post('/api/tg/truck-link', limit('tgtruck', 30, 10 * 60e3), auth(), staff, wrap(async (req, res) => {
+app.post('/api/tg/truck-link', limit('tgtruck', 30, 10 * 60e3), auth(), staff, mainOnly, wrap(async (req, res) => {
   const id = (req.body || {}).truck; if (!okId(id)) return res.status(400).json({ error: 'bad' });
   if ([...await denyOf(req.u), ...await roOf(req.u)].includes('trucks')) return res.status(403).json({ error: 'section' });
-  const tr = (await q("SELECT data FROM records WHERE coll='trucks' AND id=$1", [id])).rows[0]; if (!tr) return res.status(404).json({ error: 'none' });
+  const tr = (await q("SELECT data FROM records WHERE ws=$2 AND coll='trucks' AND id=$1", [id, req.ws])).rows[0]; if (!tr) return res.status(404).json({ error: 'none' });
   const A = allowedOf(req.u); if (A && !A.has(tr.data.company)) return res.status(403).json({ error: 'scope' });
   if (!TG.enabled()) return res.status(503).json({ error: 'off' }); const b = await TG.me(); if (!b) return res.status(503).json({ error: 'off' });
   const code = await TG.truckCode(id, req.u.id); audit(req.u.id, 'telegram.truck.link', id, null, req.ip);
@@ -982,17 +1074,17 @@ app.post('/api/tg/truck-link', limit('tgtruck', 30, 10 * 60e3), auth(), staff, w
 const okTok = t => /^[A-Za-z0-9_-]{24,64}$/.test(String(t || ''));
 async function roadsideOf(tok) {
   if (!okTok(tok)) return null;
-  const tr = (await q("SELECT data FROM records WHERE coll='trucks' AND data->>'rsTok'=$1 LIMIT 1", [tok])).rows[0]; if (!tr) return null;
-  const docs = (await q("SELECT data FROM records WHERE coll='docs' AND data->>'kind'='truck' AND data->>'uid'=$1", [tr.data.id])).rows.map(r => r.data).filter(d => d.vis !== false);
-  return { tr: tr.data, docs };
+  const tr = (await q("SELECT ws,data FROM records WHERE coll='trucks' AND data->>'rsTok'=$1 LIMIT 1", [tok])).rows[0]; if (!tr) return null;
+  const docs = (await q("SELECT data FROM records WHERE ws=$2 AND coll='docs' AND data->>'kind'='truck' AND data->>'uid'=$1", [tr.data.id, tr.ws])).rows.map(r => r.data).filter(d => d.vis !== false);
+  return { tr: tr.data, docs, ws: tr.ws };
 }
 const HIDEF_DEF = { tr: ['plate', 'cab', 'owner'], tl: ['ins', 'notes'] };   // same default as the site
-const hideOf = async () => { const r = (await q("SELECT value FROM kv WHERE key='hideF'")).rows[0], h = (r && r.value) || HIDEF_DEF; return { tr: Array.isArray(h.tr) ? h.tr.filter(x => typeof x === 'string').slice(0, 20) : [], tl: Array.isArray(h.tl) ? h.tl.filter(x => typeof x === 'string').slice(0, 20) : [] }; };
+const hideOf = async (ws = 'main') => { const r = (await q("SELECT value FROM kv WHERE ws=$1 AND key='hideF'", [ws])).rows[0], h = (r && r.value) || HIDEF_DEF; return { tr: Array.isArray(h.tr) ? h.tr.filter(x => typeof x === 'string').slice(0, 20) : [], tl: Array.isArray(h.tl) ? h.tl.filter(x => typeof x === 'string').slice(0, 20) : [] }; };
 const rsFiles = d => (Array.isArray(d.files) ? d.files : []).filter(f => f && okId(f.id));
 app.get('/api/roadside/:tok', limit('rs', 120, 600e3), wrap(async (req, res) => {
   const r = await roadsideOf(req.params.tok); if (!r) return res.status(404).json({ error: 'none' });
-  const cr = (await q("SELECT value FROM kv WHERE key='comps'")).rows[0], co = cr && Array.isArray(cr.value) ? cr.value.find(c => c && c.id === r.tr.company) : null, s = v => String(v == null ? '' : v).slice(0, 120);
-  res.setHeader('Cache-Control', 'no-store'); const H = await hideOf(), hv = (f, v) => H.tr.includes(f) ? '' : s(v);   // hidden fields are not sent at all
+  const cr = (await q("SELECT value FROM kv WHERE ws=$1 AND key='comps'", [r.ws])).rows[0], co = cr && Array.isArray(cr.value) ? cr.value.find(c => c && c.id === r.tr.company) : null, s = v => String(v == null ? '' : v).slice(0, 120);
+  res.setHeader('Cache-Control', 'no-store'); const H = await hideOf(r.ws), hv = (f, v) => H.tr.includes(f) ? '' : s(v);   // hidden fields are not sent at all
   res.json({ hide: H, unit: { num: s(r.tr.num), year: hv('year', r.tr.year), make: hv('make', r.tr.make), model: hv('model', r.tr.model), vin: hv('vin', r.tr.vin), plate: hv('plate', r.tr.plate), cab: hv('cab', r.tr.cab), ins: hv('ins', r.tr.ins) }, company: co ? s(co.n) : '',
     docs: r.docs.map(d => ({ type: s(d.type), title: s(d.title), exp: s(d.exp), files: rsFiles(d).map(f => ({ id: f.id, name: s(f.name || 'file'), type: s(f.type) })) })) });
 }));
@@ -1005,11 +1097,11 @@ app.get('/api/roadside/:tok/f/:fid', limit('rsf', 240, 600e3), wrap(async (req, 
 }));
 // ---------- Samsara / Motive (read-only; keys sealed on the server) ----------
 const TM = TELEM.make({ q, C, audit, loadAll, allowedOf });
-TM.routes(app, { auth, staff, intOk, wrap, limit, okId, denyOf, roOf });
-const SL = require('./lib/samlive').make(TM.h, { q, audit, loadAll, allowedOf, dataDir: DATA_DIR }); SL.routes(app, { auth, staff, wrap, limit, denyOf, roOf });
+TM.routes(app, { auth, staff, intOk, wrap, limit, okId, denyOf, roOf, mainOnly });
+const SL = require('./lib/samlive').make(TM.h, { q, audit, loadAll, allowedOf, dataDir: DATA_DIR }); SL.routes(app, { auth, staff, wrap, limit, denyOf, roOf, mainOnly });
 app.use('/api', (req, res) => res.status(404).json({ error: 'none' }));
 app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html', maxAge: 0, setHeaders: r => r.setHeader('Cache-Control', 'no-cache') }));
-const PAGES = new Set(['dashboard', 'alerts', 'fleet', 'trailers', 'hook-drop', 'drivers', 'maintenance', 'pti', 'inspections', 'documents', 'violation-report', 'invoices', 'vendors', 'parking', 'ai', 'ai-expenses', 'profile', 'companies', 'pti-groups', 'pti-report', 'pm-service', 'pm-resources', 'video-library']);
+const PAGES = new Set(['dashboard', 'alerts', 'fleet', 'trailers', 'hook-drop', 'drivers', 'maintenance', 'pti', 'inspections', 'documents', 'violation-report', 'invoices', 'vendors', 'parking', 'ai', 'ai-expenses', 'profile', 'companies', 'pti-groups', 'pti-report', 'pm-service', 'pm-resources', 'video-library', 'workspaces']);
 app.get('/invite/:t', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'index.html')); });
 app.get('/fleet/:id', (req, res, next) => okId(req.params.id) ? (res.setHeader('Cache-Control', 'no-cache'), res.sendFile(path.join(__dirname, 'public', 'index.html'))) : next());
 app.get('/r/:tok', (req, res, next) => okTok(req.params.tok) ? (res.setHeader('Cache-Control', 'no-cache'), res.setHeader('Referrer-Policy', 'no-referrer'), res.sendFile(path.join(__dirname, 'public', 'index.html'))) : next());
@@ -1019,7 +1111,7 @@ app.use((req, res) => res.status(404).type('text').send('Not found'));
 // ---------- start ----------
 async function bootstrap() {
   await migrate();
-  try { const r = await q("SELECT value FROM kv WHERE key='req2fa'"); REQ2FA = !!(r.rows[0] && r.rows[0].value === true); } catch (e) {}
+  try { const r = await q("SELECT value FROM kv WHERE ws='main' AND key='req2fa'"); REQ2FA = !!(r.rows[0] && r.rows[0].value === true); } catch (e) {}
   TM.start(); SL.start();
   TG.init(TGD, process.env.PUBLIC_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : ''));
   const n = +(await q('SELECT count(*) FROM users')).rows[0].count;
@@ -1028,7 +1120,7 @@ async function bootstrap() {
     if (!email || !pw) { console.warn('No users yet. Set ADMIN_EMAIL and ADMIN_PASSWORD in the environment and restart.'); return; }
     const username = (process.env.ADMIN_USERNAME || email.split('@')[0]).toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 30) || 'admin';
     const bad = C.passwordProblem(pw, { email, username }); if (bad) throw new Error('ADMIN_PASSWORD is too weak (' + bad + ')');
-    await q('INSERT INTO users(id,email,username,name,role,is_owner,pass_hash) VALUES($1,$2,$3,$4,\'admin\',TRUE,$5)', [C.uid(), email, username, process.env.ADMIN_NAME || 'Owner', await C.hashPassword(pw)]);
+    await q('INSERT INTO users(id,email,username,name,role,is_owner,super,ws,pass_hash) VALUES($1,$2,$3,$4,\'admin\',TRUE,TRUE,\'main\',$5)', [C.uid(), email, username, process.env.ADMIN_NAME || 'Owner', await C.hashPassword(pw)]);
     console.log('Owner account created for', email);
   }
 }
