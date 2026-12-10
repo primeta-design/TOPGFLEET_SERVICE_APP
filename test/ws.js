@@ -40,6 +40,15 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpgw-')); try { fs.chmodSync
   // an integration route is blocked outside main
   who = 'ann'; r = await call('GET', '/api/pti'); ok(r.s === 403, 'PTI (bot integration) is blocked in a workspace'); r = await call('GET', '/api/ws'); ok(r.s === 403, 'a workspace owner cannot use the super-owner API');
 
+  // Samsara is per-workspace: open in a workspace (not blocked), starts empty, isolated from main
+  r = await call('GET', '/api/telem'); ok(r.s === 200 && Array.isArray(r.j.accounts) && r.j.accounts.length === 0, 'Samsara is open in a workspace and starts empty');
+  r = await call('GET', '/api/sam/videos'); ok(r.s === 200 && Array.isArray(r.j.jobs) && r.j.jobs.length === 0, 'Video Library works in a workspace and starts empty');
+  // white-label: the workspace owner sets its own name, isolated from main
+  r = await call('POST', '/api/brand', { name: 'Acme Fleet' }); ok(r.s === 200 && r.j.brand.name === 'Acme Fleet', 'workspace owner sets its own brand name');
+  r = await call('GET', '/api/state'); ok(r.j.brand && r.j.brand.name === 'Acme Fleet' && r.j.samsara === 0, 'state carries the workspace brand and a Samsara count');
+  who = 'super'; r = await call('GET', '/api/state'); ok(!(r.j.brand && r.j.brand.name === 'Acme Fleet'), 'the main fleet does not get the workspace brand');
+  who = 'ann';
+
   // settings change in the locked workspace waits for approval
   r = await call('POST', '/api/sync', { kv: { comps: [{ id: 'cb', n: 'Acme Co' }] } });
   ok(r.s === 200 && Array.isArray(r.j.pendingSettings) && r.j.pendingSettings.includes('comps'), 'a settings change is held for approval');
