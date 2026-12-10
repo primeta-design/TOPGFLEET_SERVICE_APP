@@ -426,13 +426,29 @@ app.get('/api/state', auth(), staff, wrap(async (req, res) => {
   const deny = await denyOf(req.u); if (deny.includes('invoices')) DB.inv = []; if (deny.includes('vendors')) DB.vend = []; if (deny.includes('parking')) DB.park = [];
   const tm = (await q("SELECT id,name,username,email,role,is_owner,color,companies,is_test,avatar,tg_user FROM users WHERE ws=$1 AND role<>'driver' AND NOT disabled ORDER BY created_at", [req.ws])).rows;
   const team = tm.map(u => ({ id: u.id, n: u.name, u: u.username, m: (req.u.is_owner || (req.u.role === 'admin' && (u.role === 'member' || u.id === req.u.id)) || u.id === req.u.id) ? u.email : '', r: u.role, owner: u.is_owner, c: u.color, av: avUrl(u), tg: u.tg_user || '', co: u.role === 'admin' ? null : (u.companies || null), test: u.is_test }));
-  res.json({ DB, S, team, ws: await wsContext(req), user: { ...publicUser(req.u), ai: await TG.ai().info(req.u), deny, ro: await roOf(req.u), mainWs: req.ws === 'main' } });
+  const telemV = await kvGet(req.ws, 'telem'); const samsara = Array.isArray(telemV) ? telemV.length : 0;
+  res.json({ DB, S, team, ws: await wsContext(req), brand: await wsBrand(req), samsara, user: { ...publicUser(req.u), ai: await TG.ai().info(req.u), deny, ro: await roOf(req.u), mainWs: req.ws === 'main' } });
+}));
+// white-label: the owner (or the super-owner inside a workspace) sets the name and logo shown in the top-left
+app.post('/api/brand', limit('brand', 30, 10 * 60e3), auth(), ownerOnly, wrap(async (req, res) => {
+  const b = req.body || {}, name = String(b.name || '').trim().slice(0, 40);
+  const logo = typeof b.logo === 'string' && /^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(b.logo) && b.logo.length <= 60000 ? b.logo : '';
+  await saveKv(req.ws, 'brand', { name, logo }, req.u.id); wsAudit(req, 'brand.set', null, { name, logo: !!logo });
+  res.json({ ok: true, brand: { name, logo } });
 }));
 // what the client shows about workspaces: for the super-owner, the list + where they are now + how many settings changes wait
 async function wsContext(req) {
   if (!isSuper(req.u)) return null;
-  const list = (await q('SELECT w.id,w.name,w.disabled,w.lock_set, (SELECT count(*)::int FROM pending_settings p WHERE p.ws=w.id) AS pend, (SELECT count(*)::int FROM users u WHERE u.ws=w.id AND NOT u.disabled) AS users FROM workspaces w ORDER BY (w.id=\'main\') DESC, w.created_at')).rows;
+  const list = (await q("SELECT w.id,w.name,w.disabled,w.lock_set, (SELECT count(*)::int FROM pending_settings p WHERE p.ws=w.id) AS pend, (SELECT count(*)::int FROM users u WHERE u.ws=w.id AND NOT u.disabled) AS users, (SELECT count(*)::int FROM records r WHERE r.ws=w.id AND r.coll='trucks') AS trucks, (SELECT count(*)::int FROM records r WHERE r.ws=w.id AND r.coll='drivers') AS drivers, (SELECT max(r.updated_at) FROM records r WHERE r.ws=w.id) AS active, (SELECT coalesce(jsonb_array_length(k.value),0) FROM kv k WHERE k.ws=w.id AND k.key='telem' AND jsonb_typeof(k.value)='array') AS samsara FROM workspaces w ORDER BY (w.id='main') DESC, w.created_at")).rows;
   return { super: true, here: req.ws, home: req.u.ws || 'main', list, pending: list.reduce((n, w) => n + (w.id === 'main' ? 0 : w.pend), 0) };
+}
+// white-label: each workspace shows its own name and logo instead of TOPGFLEET (main shows the default)
+async function wsBrand(req) {
+  const b = await kvObj(req.ws, 'brand');
+  let name = b && typeof b.name === 'string' ? b.name.trim().slice(0, 40) : '';
+  if (!name && req.ws !== 'main') { const r = (await q('SELECT name FROM workspaces WHERE id=$1', [req.ws])).rows[0]; name = (r && r.name) || ''; }
+  const logo = b && typeof b.logo === 'string' && /^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(b.logo) && b.logo.length <= 60000 ? b.logo : '';
+  return { name, logo };
 }
 
 app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, res) => {
