@@ -550,10 +550,14 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
   } catch (e) { await cl.query('ROLLBACK').catch(() => {}); throw e; } finally { cl.release(); }
   if (upserts.length || deletes.length || kvKeys.length)
     wsAudit(req, 'sync', null, { up: upserts.slice(0, 50).map(x => x.c + '/' + x.id), upN: upserts.length, del: deletes.slice(0, 50).map(x => x.c + '/' + x.id), delN: deletes.length, kv: applyKv, pend: setKv });
-  if (req.ws === 'main') {   // the Telegram bot serves the main workspace
-    const fresh = issueUps.filter(x => !had.has(x.id)).map(x => x.d); if (fresh.length) TG.notifyNewIssues(fresh);
-    const freshInv = invUps.filter(x => !hadInv.has(x.id)).map(x => x.d); if (freshInv.length) TG.notifyNewInvoices(freshInv, 'https://' + req.get('host'));
-    for (const x of invUps) { const o = oldInv.get(x.id); if (o && x.d.tgm && TG.updateInvoice) TG.updateInvoice(x.d, 'https://' + req.get('host'), o).catch(() => {}); }   // edited after it was posted: fix the group message
+  {   // the Telegram bot of this workspace posts new issues / invoices to its groups
+    const fresh = issueUps.filter(x => !had.has(x.id)).map(x => x.d), freshInv = invUps.filter(x => !hadInv.has(x.id)).map(x => x.d);
+    const edited = invUps.filter(x => { const o = oldInv.get(x.id); return o && x.d.tgm; });
+    if (fresh.length || freshInv.length || edited.length) TG.botFor(req.ws).then(X => {
+      if (fresh.length) TG.notifyNewIssues(fresh, X);
+      if (freshInv.length) TG.notifyNewInvoices(freshInv, 'https://' + req.get('host'), X);
+      for (const x of edited) { const o = oldInv.get(x.id); TG.updateInvoice(x.d, 'https://' + req.get('host'), o, X).catch(() => {}); }
+    }).catch(() => {});
   }
   res.json({ ok: true, pendingSettings: setKv.length ? setKv : undefined });
 }));
@@ -650,6 +654,13 @@ app.get('/api/files/:id', auth(), wrap(async (req, res) => {
 
 // ---------- Telegram ----------
 app.post('/tg/hook', express.json({ limit: '1mb' }), (req, res) => { if (!TG.verify(req)) return res.sendStatus(403); res.sendStatus(200); TG.handleUpdate(req.body); });
+// each workspace's own bot posts to /tg/hook/<ws>
+app.post('/tg/hook/:ws', express.json({ limit: '1mb' }), async (req, res) => {
+  if (!/^[a-z0-9][a-z0-9_-]{0,40}$/.test(req.params.ws) || req.params.ws === 'main') return res.sendStatus(404);
+  let X; try { X = await TG.botFor(req.params.ws); } catch { return res.sendStatus(404); }
+  if (!X || !TG.verify(X, req)) return res.sendStatus(403);
+  res.sendStatus(200); TG.handleUpdate(X, req.body);
+});
 const KML_CACHE = new Map();
 const unxml = x => String(x || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
 function parseKml(x) {
@@ -915,60 +926,74 @@ app.get('/api/placeinfo', limit('pinfo', 60, 60e3), auth(), staff, wrap(async (r
   const a = [[t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '), t['addr:city'], t['addr:state'], t['addr:postcode']].filter(Boolean).join(', ');
   res.json({ found: true, cat: cat.charAt(0).toUpperCase() + cat.slice(1), phone: String(t.phone || t['contact:phone'] || '').slice(0, 40), web: String(t.website || t['contact:website'] || '').slice(0, 160), hours: String(t.opening_hours || '').slice(0, 200), addr: a.slice(0, 160) });
 }));
-app.get('/api/tg/info', auth(), staff, mainOnly, wrap(async (req, res) => {
-  const i = await TG.info(), mine = (await q('SELECT chat_id,digest FROM tg_chats WHERE user_id=$1', [req.u.id])).rows;
-  res.json({ enabled: i.enabled, bot: i.bot || null, webhook: (await canInt(req.u)) ? i.webhook : undefined, linked: mine.length > 0, digest: mine.length ? mine[0].digest : null, ai: req.u.is_owner ? !!process.env.ANTHROPIC_API_KEY : undefined });
+app.get('/api/tg/info', auth(), staff, wrap(async (req, res) => {
+  const X = await TG.botFor(req.ws), i = await TG.info(X), mine = (await q('SELECT chat_id,digest FROM tg_chats WHERE user_id=$1', [req.u.id])).rows;
+  res.json({ enabled: i.enabled, bot: i.bot || null, webhook: (await canInt(req.u)) ? i.webhook : undefined, linked: mine.length > 0, digest: mine.length ? mine[0].digest : null, ai: req.u.is_owner ? !!process.env.ANTHROPIC_API_KEY : undefined, canToken: req.ws !== 'main' });
 }));
-app.post('/api/tg/code', limit('tgcode', 20, 10 * 60e3), auth(), staff, mainOnly, wrap(async (req, res) => {
-  if (!TG.enabled()) return res.status(503).json({ error: 'off' }); const b = await TG.me(); if (!b) return res.status(503).json({ error: 'off' });
+// a workspace (other than main) sets its own bot token; the token is sealed and never leaves the server
+app.post('/api/tg/bot', limit('tgbot', 20, 10 * 60e3), auth(), ownerOnly, intOk, wrap(async (req, res) => {
+  if (req.ws === 'main') return res.status(400).json({ error: 'main' });   // the main bot uses the deployment's env token
+  const token = String((req.body || {}).token || '').trim();
+  if (!token) { await q("DELETE FROM kv WHERE ws=$1 AND key='tgbot'", [req.ws]); await TG.reloadBot(req.ws, 'https://' + req.get('host')); wsAudit(req, 'tg.bot.clear', null, {}); return res.json({ ok: true, cleared: true }); }
+  if (!/^\d{6,}:[A-Za-z0-9_-]{30,}$/.test(token)) return res.status(400).json({ error: 'bad' });
+  const secret = C.token();
+  await saveKv(req.ws, 'tgbot', { token: C.seal(token), secret, by: req.u.id, at: new Date().toISOString() }, req.u.id);
+  const X = await TG.reloadBot(req.ws, 'https://' + req.get('host')); const b = await TG.me(X);
+  if (!b) { await q("DELETE FROM kv WHERE ws=$1 AND key='tgbot'", [req.ws]); await TG.reloadBot(req.ws, 'https://' + req.get('host')); return res.status(400).json({ error: 'token' }); }
+  wsAudit(req, 'tg.bot.set', null, { bot: b.username }); res.json({ ok: true, bot: b.username });
+}));
+app.post('/api/tg/code', limit('tgcode', 20, 10 * 60e3), auth(), staff, wrap(async (req, res) => {
+  const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.status(503).json({ error: 'off' }); const b = await TG.me(X); if (!b) return res.status(503).json({ error: 'off' });
   const code = await TG.linkCode(req.u.id); res.json({ code, bot: b.username, link: `https://t.me/${b.username}?start=${code}`, minutes: 10 });
 }));
-app.post('/api/tg/unlink', auth(), staff, mainOnly, wrap(async (req, res) => { await q('DELETE FROM tg_chats WHERE user_id=$1', [req.u.id]); res.json({ ok: true }); }));
-app.post('/api/tg/digest', auth(), staff, mainOnly, wrap(async (req, res) => { await q('UPDATE tg_chats SET digest=$2 WHERE user_id=$1', [req.u.id, !!(req.body || {}).on]); res.json({ ok: true }); }));
-app.post('/api/tg/reconnect', limit('tgre', 10, 10 * 60e3), auth(), staff, mainOnly, intOk, wrap(async (req, res) => {
-  const r = await TG.setWebhook('https://' + req.get('host')); audit(req.u.id, 'telegram.webhook', req.get('host'), { ok: !!r.ok }, req.ip); res.json({ ok: !!r.ok, error: r.ok ? null : r.description });
+app.post('/api/tg/unlink', auth(), staff, wrap(async (req, res) => { await q('DELETE FROM tg_chats WHERE user_id=$1', [req.u.id]); res.json({ ok: true }); }));
+app.post('/api/tg/digest', auth(), staff, wrap(async (req, res) => { await q('UPDATE tg_chats SET digest=$2 WHERE user_id=$1', [req.u.id, !!(req.body || {}).on]); res.json({ ok: true }); }));
+app.post('/api/tg/reconnect', limit('tgre', 10, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
+  const X = await TG.botFor(req.ws), r = await TG.setWebhook(X, 'https://' + req.get('host')); audit(req.u.id, 'telegram.webhook', req.get('host'), { ok: !!r.ok }, req.ip); res.json({ ok: !!r.ok, error: r.ok ? null : r.description });
 }));
-app.post('/api/tg/test', limit('tgtest', 20, 10 * 60e3), auth(), staff, mainOnly, intOk, wrap(async (req, res) => {
-  if (!TG.enabled()) return res.status(503).json({ error: 'off' });
-  const { S } = await loadAll(), g = S.tg || {}, out = [];
+app.post('/api/tg/test', limit('tgtest', 20, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
+  const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.status(503).json({ error: 'off' });
+  const { S } = await loadAll(req.ws), g = S.tg || {}, out = [];
   const tgts = [['workers', g.work]]; (S.comps || []).forEach(c => { if (c.inv) tgts.push([c.n + ' invoices', c.inv]); if (c.mgr) tgts.push([c.n + ' managers', c.mgr]); });
-  for (const [k, id] of tgts) if (id) { const r = await TG.send(id, '✅ TOPGFLEET test message'); out.push({ group: k, ok: !!r.ok, error: r.ok ? null : r.description }); }
-  const mine = (await q('SELECT chat_id FROM tg_chats WHERE user_id=$1', [req.u.id])).rows; for (const m of mine) { const r = await TG.send(m.chat_id, '✅ TOPGFLEET test message'); out.push({ group: 'you', ok: !!r.ok, error: r.ok ? null : r.description }); }
+  for (const [k, id] of tgts) if (id) { const r = await TG.sendTo(X, id, '✅ TOPGFLEET test message'); out.push({ group: k, ok: !!r.ok, error: r.ok ? null : r.description }); }
+  const mine = (await q('SELECT chat_id FROM tg_chats WHERE user_id=$1', [req.u.id])).rows; for (const m of mine) { const r = await TG.sendTo(X, m.chat_id, '✅ TOPGFLEET test message'); out.push({ group: 'you', ok: !!r.ok, error: r.ok ? null : r.description }); }
   res.json({ results: out });
 }));
-app.post('/api/tg/send-now', limit('tgnow', 20, 10 * 60e3), auth(), staff, mainOnly, intOk, wrap(async (req, res) => {
-  if (!TG.enabled()) return res.status(503).json({ error: 'off' }); const { DB, S } = await loadAll(); const r = await TG.sendWorkersList(S, DB, true); res.json({ ok: !!r.ok, error: r.ok ? null : r.description });
+app.post('/api/tg/send-now', limit('tgnow', 20, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
+  const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.status(503).json({ error: 'off' }); const { DB, S } = await loadAll(req.ws); const r = await TG.sendWorkersList(S, DB, true, X); res.json({ ok: !!r.ok, error: r.ok ? null : r.description });
 }));
 
 // ---------- PTI: weekly pre-trip videos through the drivers' Telegram groups (lib/pti.js) ----------
 const TGD = { q, loadAll, scopeState, allowedOf, audit, dataDir: DATA_DIR };
-const ptiGuard = ro => wrap(async (req, res, next) => { const lim = [...await denyOf(req.u), ...(ro ? await roOf(req.u) : [])]; if (lim.includes('pti')) return res.status(403).json({ error: 'section' }); if (!TGD.pti) return res.status(503).json({ error: 'off' }); next(); });
-const ptiTrucks = async u => { const A = allowedOf(u), { DB } = await loadAll(); return new Set((DB.trucks || []).filter(t => !A || A.has(t.company)).map(t => t.id)); };
+// resolve this request's bot (its workspace) and expose its PTI pipeline as req.pti
+const tgX = wrap(async (req, res, next) => { req.X = await TG.botFor(req.ws); req.pti = req.X.pti; next(); });
+const ptiGuard = ro => wrap(async (req, res, next) => { const lim = [...await denyOf(req.u), ...(ro ? await roOf(req.u) : [])]; if (lim.includes('pti')) return res.status(403).json({ error: 'section' }); req.X = await TG.botFor(req.ws); req.pti = req.X.pti; if (!req.pti) return res.status(503).json({ error: 'off' }); next(); });
+const ptiTrucks = async (u, ws) => { const A = allowedOf(u), { DB } = await loadAll(ws || 'main'); return new Set((DB.trucks || []).filter(t => !A || A.has(t.company)).map(t => t.id)); };
 const okWeek = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v);
-app.get('/api/pti', auth(), staff, mainOnly, ptiGuard(false), wrap(async (req, res) => { const A = allowedOf(req.u); res.json(await TGD.pti.view(A ? await ptiTrucks(req.u) : null, await canInt(req.u))); }));
-app.post('/api/pti/mark', auth(), staff, mainOnly, ptiGuard(true), wrap(async (req, res) => {
-  const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || !(await ptiTrucks(req.u)).has(b.truck)) return res.status(400).json({ error: 'bad' });
-  const r = await TGD.pti.mark(b.week, b.truck, !!b.done, req.u.name); audit(req.u.id, 'pti.mark', b.truck, { week: b.week, done: !!b.done }, req.ip); res.json({ ok: true, r });
+app.get('/api/pti', auth(), staff, ptiGuard(false), wrap(async (req, res) => { const A = allowedOf(req.u); res.json(await req.pti.view(A ? await ptiTrucks(req.u, req.ws) : null, await canInt(req.u))); }));
+app.post('/api/pti/mark', auth(), staff, ptiGuard(true), wrap(async (req, res) => {
+  const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || !(await ptiTrucks(req.u, req.ws)).has(b.truck)) return res.status(400).json({ error: 'bad' });
+  const r = await req.pti.mark(b.week, b.truck, !!b.done, req.u.name); audit(req.u.id, 'pti.mark', b.truck, { week: b.week, done: !!b.done }, req.ip); res.json({ ok: true, r });
 }));
-app.post('/api/pti/note', auth(), staff, mainOnly, ptiGuard(true), wrap(async (req, res) => {
-  const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || typeof (b.note ?? '') !== 'string' || String(b.note || '').length > 200 || !(await ptiTrucks(req.u)).has(b.truck)) return res.status(400).json({ error: 'bad' });
-  res.json({ ok: true, r: await TGD.pti.note(b.week, b.truck, String(b.note || '').trim()) });
+app.post('/api/pti/note', auth(), staff, ptiGuard(true), wrap(async (req, res) => {
+  const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || typeof (b.note ?? '') !== 'string' || String(b.note || '').length > 200 || !(await ptiTrucks(req.u, req.ws)).has(b.truck)) return res.status(400).json({ error: 'bad' });
+  res.json({ ok: true, r: await req.pti.note(b.week, b.truck, String(b.note || '').trim()) });
 }));
-app.post('/api/pti/link', auth(), staff, mainOnly, intOk, wrap(async (req, res) => {
+app.post('/api/pti/link', auth(), staff, intOk, tgX, wrap(async (req, res) => {
   const b = req.body || {}; if (!(typeof b.chat === 'string' && /^-?\d{5,20}$/.test(b.chat)) || !(b.truck === '' || okId(b.truck))) return res.status(400).json({ error: 'bad' });
-  if (!TGD.pti) return res.status(503).json({ error: 'off' });
-  const r = await TGD.pti.link(b.chat, b.truck, req.u.id); audit(req.u.id, 'pti.link', b.chat, { truck: b.truck }, req.ip); res.json({ ok: true, num: r && r.num });
+  if (!req.pti) return res.status(503).json({ error: 'off' });
+  const r = await req.pti.link(b.chat, b.truck, req.u.id); audit(req.u.id, 'pti.link', b.chat, { truck: b.truck }, req.ip); res.json({ ok: true, num: r && r.num });
 }));
-app.post('/api/pti/group', auth(), staff, mainOnly, intOk, wrap(async (req, res) => {   // a group's own name on the site (and its truck), or a group added by its id
+app.post('/api/pti/group', auth(), staff, intOk, tgX, wrap(async (req, res) => {   // a group's own name on the site (and its truck), or a group added by its id
   const b = req.body || {}; if (!(typeof b.chat === 'string' && /^-?\d{5,20}$/.test(b.chat)) || typeof (b.name ?? '') !== 'string' || String(b.name || '').length > 120 || !(b.truck === undefined || b.truck === '' || okId(b.truck))) return res.status(400).json({ error: 'bad' });
-  if (!TGD.pti) return res.status(503).json({ error: 'off' });
-  if (b.leave) { const r = await TGD.pti.leaveGroup(b.chat); audit(req.u.id, 'pti.group.leave', b.chat, {}, req.ip); return res.json({ ok: true, left: !!(r && r.ok), error: r && !r.ok ? r.description : undefined }); }
-  if (b.drop) { await TGD.pti.dropGroup(b.chat); audit(req.u.id, 'pti.group.drop', b.chat, {}, req.ip); return res.json({ ok: true }); }
+  if (!req.pti) return res.status(503).json({ error: 'off' });
+  if (b.leave) { const r = await req.pti.leaveGroup(b.chat); audit(req.u.id, 'pti.group.leave', b.chat, {}, req.ip); return res.json({ ok: true, left: !!(r && r.ok), error: r && !r.ok ? r.description : undefined }); }
+  if (b.drop) { await req.pti.dropGroup(b.chat); audit(req.u.id, 'pti.group.drop', b.chat, {}, req.ip); return res.json({ ok: true }); }
   if (b.drv !== undefined && !(typeof b.drv === 'string' && b.drv.length <= 200)) return res.status(400).json({ error: 'bad' });
-  const r = await TGD.pti.nameGroup(b.chat, b.name === undefined ? undefined : String(b.name || '').trim(), b.truck || '', req.u.id, b.drv); audit(req.u.id, 'pti.group', b.chat, { name: b.name, truck: r.truck, drv: b.drv }, req.ip); res.json({ ok: true, ...r });
+  const r = await req.pti.nameGroup(b.chat, b.name === undefined ? undefined : String(b.name || '').trim(), b.truck || '', req.u.id, b.drv); audit(req.u.id, 'pti.group', b.chat, { name: b.name, truck: r.truck, drv: b.drv }, req.ip); res.json({ ok: true, ...r });
 }));
 const VMAGIC = { 'video/mp4': b => b.slice(4, 8).toString() === 'ftyp', 'video/quicktime': b => b.slice(4, 8).toString() === 'ftyp' || b.slice(4, 8).toString() === 'moov' || b.slice(4, 8).toString() === 'wide' || b.slice(4, 8).toString() === 'mdat', 'image/jpeg': MAGIC['image/jpeg'], 'image/png': MAGIC['image/png'] };
-app.post('/api/pti/media', auth(), staff, mainOnly, intOk, express.raw({ type: Object.keys(VMAGIC), limit: '50mb' }), wrap(async (req, res) => {
+app.post('/api/pti/media', auth(), staff, intOk, express.raw({ type: Object.keys(VMAGIC), limit: '50mb' }), wrap(async (req, res) => {
   const mime = (req.headers['content-type'] || '').split(';')[0];
   if (!VMAGIC[mime] || !Buffer.isBuffer(req.body) || !req.body.length || !VMAGIC[mime](req.body)) return res.status(400).json({ error: 'type' });
   const id = C.uid(); fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(path.join(DATA_DIR, id), req.body, { mode: 0o600 });
@@ -976,31 +1001,31 @@ app.post('/api/pti/media', auth(), staff, mainOnly, intOk, express.raw({ type: O
   await q('INSERT INTO files(id,name,mime,size,path,uploaded_by,ws) VALUES($1,$2,$3,$4,$5,$6,$7)', [id, name, mime, req.body.length, id, req.u.id, req.ws]);
   audit(req.u.id, 'pti.media', id, { name, size: req.body.length }, req.ip); res.json({ id, name, mime });
 }));
-app.get('/api/pti/preview', auth(), staff, mainOnly, intOk, wrap(async (req, res) => {
+app.get('/api/pti/preview', auth(), staff, intOk, tgX, wrap(async (req, res) => {
   const chat = String(req.query.chat || ''), day = +req.query.day || 0; if (!/^-?\d{5,20}$/.test(chat) || day < 0 || day > 7) return res.status(400).json({ error: 'bad' });
-  if (!TGD.pti) return res.status(503).json({ error: 'off' }); res.json({ ok: true, p: await TGD.pti.preview(chat, day || undefined) });
+  if (!req.pti) return res.status(503).json({ error: 'off' }); res.json({ ok: true, p: await req.pti.preview(chat, day || undefined) });
 }));
-app.post('/api/pti/repost', auth(), staff, mainOnly, ptiGuard(true), wrap(async (req, res) => {
-  const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || !(await ptiTrucks(req.u)).has(b.truck)) return res.status(400).json({ error: 'bad' });
-  const r = await TGD.pti.repost(b.week, b.truck); res.json({ ok: !!r.ok, error: r.ok ? undefined : r.description });
+app.post('/api/pti/repost', auth(), staff, ptiGuard(true), wrap(async (req, res) => {
+  const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || !(await ptiTrucks(req.u, req.ws)).has(b.truck)) return res.status(400).json({ error: 'bad' });
+  const r = await req.pti.repost(b.week, b.truck); res.json({ ok: !!r.ok, error: r.ok ? undefined : r.description });
 }));
-app.post('/api/pti/broadcast', limit('ptibc', 30, 10 * 60e3), auth(), staff, mainOnly, intOk, wrap(async (req, res) => {   // a one-off send: a sticker and/or a text to the groups chosen
+app.post('/api/pti/broadcast', limit('ptibc', 30, 10 * 60e3), auth(), staff, intOk, tgX, wrap(async (req, res) => {   // a one-off send: a sticker and/or a text to the groups chosen
   const b = req.body || {}; if (!['pti', 'pm'].includes(b.kind) || !(b.stk === undefined || b.stk === '' || okId(b.stk)) || String(b.text || '').length > 3500 || !['all', 'not', 'done', 'manual', 'due'].includes(b.aud) || !(b.co === undefined || b.co === '' || (okId(b.co) && (!allowedOf(req.u) || allowedOf(req.u).has(b.co))))) return res.status(400).json({ error: 'bad' });
   if (!b.stk && !String(b.text || '').trim()) return res.status(400).json({ error: 'empty' });
   if ([...await denyOf(req.u), ...await roOf(req.u)].includes(b.kind)) return res.status(403).json({ error: 'section' });   // PTI / PM section blocked for this person
-  if (!TG.enabled() || !TGD.pti) return res.status(503).json({ error: 'off' });
-  const job = TGD.pti.broadcast(b.kind, { stk: b.stk || '', text: b.text || '', aud: b.aud }, b.co || '').catch(e => ({ ok: false, description: e.message }));
+  if (!TG.enabled(req.X) || !req.pti) return res.status(503).json({ error: 'off' });
+  const job = req.pti.broadcast(b.kind, { stk: b.stk || '', text: b.text || '', aud: b.aud }, b.co || '').catch(e => ({ ok: false, description: e.message }));
   const r = await Promise.race([job, new Promise(z => setTimeout(() => z({ pending: true }), 25000))]); audit(req.u.id, 'pti.broadcast', b.kind, { aud: b.aud, stk: b.stk, co: b.co }, req.ip); res.json(r);
 }));
-app.post('/api/pti/topic', auth(), staff, mainOnly, intOk, wrap(async (req, res) => {   // which topic of the PTI Outsource group a company's PTIs go to ('' = found by the company name)
+app.post('/api/pti/topic', auth(), staff, intOk, tgX, wrap(async (req, res) => {   // which topic of the PTI Outsource group a company's PTIs go to ('' = found by the company name)
   const b = req.body || {}; let th = String(b.thread || '').trim(); const m = th.match(/t\.me\/c\/\d+\/(\d+)/) || th.match(/^(\d{1,12})$/);
-  if (!okId(b.co) || (th && !m) || String(b.name || '').length > 128) return res.status(400).json({ error: 'bad' }); if (!TGD.pti) return res.status(503).json({ error: 'off' });
-  res.json({ ok: true, coTopic: await TGD.pti.setTopic(b.co, th ? m[1] : '', b.name || '') });
+  if (!okId(b.co) || (th && !m) || String(b.name || '').length > 128) return res.status(400).json({ error: 'bad' }); if (!req.pti) return res.status(503).json({ error: 'off' });
+  res.json({ ok: true, coTopic: await req.pti.setTopic(b.co, th ? m[1] : '', b.name || '') });
 }));
-app.post('/api/pti/remind-now', limit('ptinow', 30, 10 * 60e3), auth(), staff, mainOnly, intOk, wrap(async (req, res) => {
-  if (!TG.enabled() || !TGD.pti) return res.status(503).json({ error: 'off' });
+app.post('/api/pti/remind-now', limit('ptinow', 30, 10 * 60e3), auth(), staff, intOk, tgX, wrap(async (req, res) => {
+  if (!TG.enabled(req.X) || !req.pti) return res.status(503).json({ error: 'off' });
   const { DB, S } = await loadAll(), n = TG.nowIn((S.tg && S.tg.tz) || 'America/Chicago'), co = (req.body || {}).co; if (co !== undefined && co !== '' && !(okId(co) && (!allowedOf(req.u) || allowedOf(req.u).has(co)))) return res.status(400).json({ error: 'bad' }); // many groups (and a first-time video upload) can take long: after 25 s the answer comes back and the sending goes on
-  const job = TGD.pti.tick(n, S, DB, true, co || '').catch(e => { console.error('pti now', e.message); return { error: e.message }; });
+  const job = req.pti.tick(n, S, DB, true, co || '').catch(e => { console.error('pti now', e.message); return { error: e.message }; });
   const r = await Promise.race([job, new Promise(z => setTimeout(() => z({ pending: true }), 25000))]);
   if (r && r.error) return res.status(500).json({ error: r.error }); res.json({ ok: true, ...(typeof r === 'object' ? r : { sent: r }) });
 }));
@@ -1011,31 +1036,31 @@ const parkScope = v => { v = String(v || 'all'); return v === 'all' || /^(t:)?[A
 // sending the parking lists to Telegram (now or on a schedule): the owner, plus people the owner approved (kv pkSend)
 const pkSendOk = wrap(async (req, res, next) => { if (req.u.is_owner) return next(); const r = (await q("SELECT value FROM kv WHERE ws=$1 AND key='pkSend'", [req.ws])).rows[0]; if (!(r && Array.isArray(r.value) && r.value.includes(req.u.id))) return res.status(403).json({ error: 'role' }); next(); });
 const parkSchedGet = async ws => { const r = (await q("SELECT value FROM kv WHERE ws=$1 AND key='parkSched'", [ws])).rows[0]; return Array.isArray(r && r.value) ? r.value : []; };
-app.post('/api/park/send', limit('parksend', 20, 10 * 60e3), auth(), staff, mainOnly, parkGuard, pkSendOk, wrap(async (req, res) => {
-  if (!TG.enabled()) return res.status(503).json({ error: 'off' });
-  const b = req.body || {}, kind = b.kind === 'full' ? 'full' : 'due', r = await TG.sendParkList(kind, parkScope(b.scope), allowedOf(req.u));
+app.post('/api/park/send', limit('parksend', 20, 10 * 60e3), auth(), staff, parkGuard, pkSendOk, wrap(async (req, res) => {
+  const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.status(503).json({ error: 'off' });
+  const b = req.body || {}, kind = b.kind === 'full' ? 'full' : 'due', r = await TG.sendParkList(kind, parkScope(b.scope), allowedOf(req.u), X);
   res.json({ ok: !!r.ok, error: r.ok ? null : r.description });
 }));
-app.get('/api/park/sched', auth(), staff, mainOnly, parkGuard, wrap(async (req, res) => res.json({ items: await parkSchedGet(req.ws) })));
-app.post('/api/park/sched', limit('parksch', 30, 10 * 60e3), auth(), staff, mainOnly, parkGuard, pkSendOk, wrap(async (req, res) => {
+app.get('/api/park/sched', auth(), staff, parkGuard, wrap(async (req, res) => res.json({ items: await parkSchedGet(req.ws) })));
+app.post('/api/park/sched', limit('parksch', 30, 10 * 60e3), auth(), staff, parkGuard, pkSendOk, wrap(async (req, res) => {
   const b = req.body || {}, kind = b.kind === 'full' ? 'full' : 'due', time = String(b.time || ''), daily = !!b.daily, date = String(b.date || '');
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || (!daily && !/^\d{4}-\d{2}-\d{2}$/.test(date))) return res.status(400).json({ error: 'bad' });
   const list = await parkSchedGet(req.ws); if (list.length >= 30) return res.status(400).json({ error: 'many' });
   list.push({ id: require('crypto').randomBytes(6).toString('hex'), kind, scope: parkScope(b.scope), date: daily ? '' : date, time, daily, by: req.u.name });
   await saveKv(req.ws, 'parkSched', list, req.u.id); audit(req.u.id, 'park.sched', kind, null, req.ip); res.json({ items: list });
 }));
-app.delete('/api/park/sched/:id', auth(), staff, mainOnly, parkGuard, pkSendOk, wrap(async (req, res) => {
+app.delete('/api/park/sched/:id', auth(), staff, parkGuard, pkSendOk, wrap(async (req, res) => {
   const list = (await parkSchedGet(req.ws)).filter(x => x.id !== req.params.id); await saveKv(req.ws, 'parkSched', list, req.u.id); res.json({ items: list });
 }));
 
 app.post('/api/invoices/:id/telegram', limit('tginv', 30, 10 * 60e3), auth(), staff, wrap(async (req, res) => {
   if ([...await denyOf(req.u), ...await roOf(req.u)].includes('invoices')) return res.status(403).json({ error: 'section' });
-  if (!TG.enabled()) return res.json({ ok: false, error: 'off' });
-  let { DB, S } = await loadAll(); const A = allowedOf(req.u); if (A) DB = scopeState(DB, A);
+  const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.json({ ok: false, error: 'off' });
+  let { DB, S } = await loadAll(req.ws); const A = allowedOf(req.u); if (A) DB = scopeState(DB, A);
   const inv = (DB.inv || []).find(x => x.id === req.params.id); if (!inv) return res.status(404).json({ error: 'none' });
   const tU = (DB.trucks || []).find(x => x.id === inv.truck), lU = (DB.trailers || []).find(x => x.id === inv.trailer), cU = (S.comps || []).find(c => c.id === ((tU && tU.company) || (lU && lU.company) || inv.co));
   if (!(cU && cU.inv)) return res.json({ ok: false, error: 'nogroup' });
-  const sent = await TG.notifyNewInvoices([inv], 'https://' + req.get('host')); audit(req.u.id, 'invoice.telegram', inv.id, null, req.ip);
+  const sent = await TG.notifyNewInvoices([inv], 'https://' + req.get('host'), X); audit(req.u.id, 'invoice.telegram', inv.id, null, req.ip);
   if (!sent.length) return res.json({ ok: false, error: 'fail' });
   res.json({ ok: true, tg: sent[0].at, tgm: sent[0] });
 }));
@@ -1065,9 +1090,9 @@ app.post('/api/access/section', limit('access', 120, 60e3), auth(), ownerOnly, w
   await saveKv(req.ws, 'pageDeny', all, req.u.id); await saveKv(req.ws, 'pageRead', rd, req.u.id);
   wsAudit(req, 'access.section', section, { allow: [...ok], read: [...ro] }); res.json({ ok: true, deny: all, read: rd });
 }));
-app.get('/api/ai/admin', auth(), ownerOnly, mainOnly, wrap(async (req, res) => res.json(await TG.ai().adminData())));
-app.post('/api/ai/config', limit('aicfg', 60, 60e3), auth(), ownerOnly, mainOnly, wrap(async (req, res) => {
-  let c; try { c = await TG.ai().saveCfg(req.body || {}, req.u.id); } catch (e) { return res.status(400).json({ error: 'bad' }); }
+app.get('/api/ai/admin', auth(), ownerOnly, wrap(async (req, res) => res.json(await (await TG.aiFor(req.ws)).adminData())));
+app.post('/api/ai/config', limit('aicfg', 60, 60e3), auth(), ownerOnly, wrap(async (req, res) => {
+  let c; try { c = await (await TG.aiFor(req.ws)).saveCfg(req.body || {}, req.u.id); } catch (e) { return res.status(400).json({ error: 'bad' }); }
   audit(req.u.id, 'ai.config', null, { keys: Object.keys(req.body || {}) }, req.ip); res.json({ ok: true, cfg: c });
 }));
 app.get('/api/ai/costs', auth(), staff, mainOnly, wrap(async (req, res) => { const ai = TG.ai(); if (!(await ai.costOk(req.u))) return res.status(403).json({ error: 'role' }); res.json(await ai.costData(!!req.u.is_owner)); }));
@@ -1077,13 +1102,13 @@ app.get('/api/ai/log', limit('ailog', 30, 60e3), auth(), ownerOnly, mainOnly, wr
 }));
 app.get('/healthz', (req, res) => res.type('text').send('ok'));
 // ---------- one truck -> its Telegram group in one click (bot deep link ?startgroup=CODE) ----------
-app.post('/api/tg/truck-link', limit('tgtruck', 30, 10 * 60e3), auth(), staff, mainOnly, wrap(async (req, res) => {
+app.post('/api/tg/truck-link', limit('tgtruck', 30, 10 * 60e3), auth(), staff, wrap(async (req, res) => {
   const id = (req.body || {}).truck; if (!okId(id)) return res.status(400).json({ error: 'bad' });
   if ([...await denyOf(req.u), ...await roOf(req.u)].includes('trucks')) return res.status(403).json({ error: 'section' });
   const tr = (await q("SELECT data FROM records WHERE ws=$2 AND coll='trucks' AND id=$1", [id, req.ws])).rows[0]; if (!tr) return res.status(404).json({ error: 'none' });
   const A = allowedOf(req.u); if (A && !A.has(tr.data.company)) return res.status(403).json({ error: 'scope' });
-  if (!TG.enabled()) return res.status(503).json({ error: 'off' }); const b = await TG.me(); if (!b) return res.status(503).json({ error: 'off' });
-  const code = await TG.truckCode(id, req.u.id); audit(req.u.id, 'telegram.truck.link', id, null, req.ip);
+  const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.status(503).json({ error: 'off' }); const b = await TG.me(X); if (!b) return res.status(503).json({ error: 'off' });
+  const code = await TG.truckCode(id, req.u.id, X); audit(req.u.id, 'telegram.truck.link', id, null, req.ip);
   res.json({ code, bot: b.username, link: `https://t.me/${b.username}?startgroup=${code}`, minutes: 30 });
 }));
 // ---------- Roadside QR: a public, read-only page for ONE truck, opened by a secret link printed as a QR in the cab ----------
