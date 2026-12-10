@@ -37,8 +37,13 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpgw-')); try { fs.chmodSync
   r = await call('GET', '/api/state'); ok(r.j.DB.trucks.length === 2 && r.j.DB.trucks.find(t => t.id === 'mainT').num === 'B-1', 'workspace sees only its own two trucks');
   who = 'super'; r = await call('GET', '/api/state'); ok(r.j.DB.trucks.length === 1 && r.j.DB.trucks[0].num === 'M-100', 'main still sees only its own truck (same id was not overwritten)');
 
-  // an integration route is blocked outside main
-  who = 'ann'; r = await call('GET', '/api/pti'); ok(r.s === 403, 'PTI (bot integration) is blocked in a workspace'); r = await call('GET', '/api/ws'); ok(r.s === 403, 'a workspace owner cannot use the super-owner API');
+  // per-workspace integrations: PTI works in a workspace now (its own bot), but the super-owner API stays closed
+  who = 'ann'; r = await call('GET', '/api/pti'); ok(r.s === 200, 'PTI (per-workspace bot) works in a workspace'); r = await call('GET', '/api/ws'); ok(r.s === 403, 'a workspace owner cannot use the super-owner API');
+  // per-workspace Telegram bot: a copy may set its own token; main uses the env token
+  r = await call('GET', '/api/tg/info'); ok(r.s === 200 && r.j.canToken === true, 'a workspace can set its own Telegram bot token');
+  r = await call('POST', '/api/tg/bot', { token: 'not-a-valid-token' }); ok(r.s === 400, 'a malformed bot token is refused');
+  who = 'super'; r = await call('GET', '/api/tg/info'); ok(r.s === 200 && !r.j.canToken, 'the main fleet uses the deployment bot token, not a per-workspace one');
+  who = 'ann';
 
   // Samsara is per-workspace: open in a workspace (not blocked), starts empty, isolated from main
   r = await call('GET', '/api/telem'); ok(r.s === 200 && Array.isArray(r.j.accounts) && r.j.accounts.length === 0, 'Samsara is open in a workspace and starts empty');
