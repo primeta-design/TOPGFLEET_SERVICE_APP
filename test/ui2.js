@@ -47,7 +47,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await sleep(300);
   A.ev('go("invoices")'); await sleep(300);
   const txt = () => A.d.querySelector('#c').textContent;
-  ok(A.d.querySelectorAll('.ivk').length === 6, 'six KPI cards (total + company, owner operator, vendor, driver, broker)');
+  ok(A.d.querySelectorAll('.ivk').length >= 2 && A.d.querySelectorAll('.ivk').length === 1 + ['co','ow','vn','dr','br'].filter(k => A.ev('ivTotals(invFiltered(),null).' + k) > 0).length, 'KPI cards: the total + every payer that has an amount ($0 payers are hidden)');
   ok(/Most expensive units/i.test(txt()) && /Breakdown/i.test(txt()), 'right panel: most expensive units and breakdown');
   ok(A.d.querySelectorAll('.ivt tr.rw').length === 10, 'table shows 10 rows per page');
   ok(/Showing 1.10 of 20/.test(txt()), 'paging text: ' + (/Showing[^P]*/.exec(txt()) || [''])[0]);
@@ -239,7 +239,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok(!!Mp.d.querySelector('#pf_comp [data-a=gtAdd][disabled]') && !Mp.d.querySelector('#pf_comp [data-a=coEd]') && /Not allowed/.test(Mp.d.querySelector('#pf_comp').textContent), 'member: companies and teams look the same but are locked');
   ok(A.ev('(()=>{const tr=DB.trucks[0];if(!tr)return -1;DB.issues.push({id:"zz1",title:tr.num,status:"open"},{id:"zz2",title:tr.num,status:"closed"});const n=issN(tr.company);DB.issues=DB.issues.filter(x=>x.id!="zz1"&&x.id!="zz2");return n})()') >= 1, 'open issues are counted per company (closed ones are not)');
   A.ev('go("companies")'); await sleep(500);
-  ok(/Open issues/.test(A.d.querySelector('#c').textContent), 'company cards show "Open issues"');
+  ok(/open issues/i.test(A.d.querySelector('#pf_comp').textContent) && A.d.querySelector('#pf_comp').style.display !== 'none', 'Settings → Companies shows each company\'s trucks, trailers and open issues');
   // ---- invoice form: manager list + split auto-balance ----
   A.ev('invForm()'); await sleep(120);
   ok(!A.d.querySelector('#f_mgr'), 'no responsible manager field');
