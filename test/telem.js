@@ -5,8 +5,8 @@ const EP = require('embedded-postgres').default; const { JSDOM, VirtualConsole }
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpgT-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const GOOD = 'samsara_api_GOODTOKEN1234567890abcd', SCOPELESS = 'samsara_api_NOSCOPE1234567890abcdef';
-const CALLS = []; let ODO = 160934400;   // 100,000 mi in meters
-let DUP = false; const realFetch = global.fetch;
+const CALLS = []; let ODO = 160934400, T_V7 = '';   // 100,000 mi in meters
+let DUP = false, SEV = 0; const realFetch = global.fetch;
 global.fetch = async (u, o = {}) => {
   const url = String(u);
   if (url.startsWith('https://api.samsara.com/') || url.startsWith('https://api.eu.samsara.com/')) {
@@ -20,6 +20,9 @@ global.fetch = async (u, o = {}) => {
     }
     if (p.pathname === '/fleet/vehicles/stats') { if (auth === 'Bearer ' + SCOPELESS) return J(403, { message: 'forbidden' });
       return J(200, { data: [...(DUP ? [{ id: '281479', name: '1965', obdOdometerMeters: { time: '2026-08-14T20:39:00Z', value: 1609.344 * 100 }, gps: { latitude: 31.2, longitude: -89.1, time: '2026-08-14T20:39:00Z' } }] : []), { id: '281474', name: '1965', obdOdometerMeters: { time: new Date(Date.now() - 3 * 36e5).toISOString(), value: ODO }, gps: { latitude: 41.52, longitude: -88.08, time: new Date(Date.now() - 3 * 36e5).toISOString(), reverseGeo: { formattedLocation: 'Joliet, IL' } } }, { id: '281476', name: '4382', gpsOdometerMeters: { time: new Date(Date.now() - 3 * 36e5).toISOString(), value: 321868800 } }], pagination: { endCursor: '', hasNextPage: false } }); }
+    if (p.pathname === '/fleet/safety-events' && Date.parse(p.searchParams.get('startTime') || '') > Date.now() - 10 * 864e5) { SEV++;   // the last days: two recent events
+      return J(200, { data: [{ id: 'ev2', time: new Date(Date.now() - 864e5).toISOString(), vehicle: { id: '281474', name: '1965' }, driver: { id: 'd1', name: 'Ali Karimov' }, behaviorLabels: [{ name: 'Mobile Usage' }] },
+        { id: 'ev3', time: new Date(Date.now() - 2 * 864e5).toISOString(), vehicle: { id: '281474', name: '1965' }, driver: { id: 'd2', name: 'Bo Lee' }, behaviorLabels: [{ name: 'Following Distance' }] }], pagination: { endCursor: '', hasNextPage: false } }); }
     if (p.pathname === '/fleet/safety-events') return J(200, { data: [{ id: 'ev1', time: '2026-11-24T14:03:00.000Z', vehicle: { id: '281474', name: '1965' }, driver: { id: 'd1', name: 'Ali Karimov' }, behaviorLabels: [{ label: 'harshBrake', name: 'Harsh Brake', source: 'automated' }], location: { latitude: 41.5, longitude: -88.1 }, maxAccelerationGForce: 0.52, downloadForwardVideoUrl: 'https://cdn.samsara.com/v.mp4' }], pagination: { endCursor: '', hasNextPage: false } });
     return J(404, {});
   }
@@ -84,6 +87,24 @@ global.fetch = async (u, o = {}) => {
     r = await J(A, 'GET', '/api/telem/violations?from=2026-11-24T00:00:00Z&to=2026-11-25T00:00:00Z&co=' + co1965); ok(r.s === 200 && r.j.events.length === 1, 'violations for the company of that truck: shown');
     r = await J(A, 'GET', '/api/telem/violations?from=2026-11-24T00:00:00Z&to=2026-11-25T00:00:00Z&co=' + other); ok(r.s === 200 && r.j.events.length === 0, 'another company picked at the top: not shown'); }
 
+  // ---- the last 8 days come from the hourly store: one Samsara pull shared by everyone, the report opens at once ----
+  { const from = new Date(Date.now() - 7 * 864e5).toISOString(), to = new Date().toISOString(), V7 = `/api/telem/violations?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+    let n0 = SEV; r = await J(A, 'GET', V7 + '&fresh=1');   // fresh: the hourly tick may already have filled the store
+    ok(r.s === 200 && r.j.events.length === 2 && r.j.events[0].id === 'ev2' && r.j.events[0].num === '1965' && !!r.j.cached && !('aid' in r.j.events[0]) && !('ec' in r.j.events[0]), 'last 7 days: answered from the store (newest first, with the truck)');
+    ok(SEV === n0 + 1, 'the store asked Samsara once');
+    n0 = SEV; r = await J(A, 'GET', V7); ok(r.s === 200 && r.j.events.length === 2 && SEV === n0, 'opening the report again: from the store, Samsara not asked');
+    const at1 = r.j.cached; n0 = SEV; r = await J(A, 'GET', V7.replace(/from=[^&]*/, 'from=' + encodeURIComponent(new Date(Date.now() - 3 * 864e5).toISOString())));
+    ok(r.s === 200 && r.j.events.length === 2 && r.j.cached === at1 && SEV === n0, 'another period inside the 8 days: same store, Samsara not asked again');
+    r = await J(A, 'GET', V7.replace(/from=[^&]*/, 'from=' + encodeURIComponent(new Date(Date.now() - 1.5 * 864e5).toISOString())));
+    ok(r.s === 200 && r.j.events.length === 1 && r.j.events[0].id === 'ev2', 'the period is cut from the store');
+    r = await J(A, 'GET', V7 + '&co=' + c1); ok(r.s === 200 && r.j.events.length === 0, 'store: another company picked at the top — nothing');
+    await sleep(5); n0 = SEV; r = await J(A, 'GET', V7 + '&fresh=1'); ok(r.s === 200 && SEV === n0 + 1 && r.j.cached > at1, 'Refresh pulls Samsara again');
+    r = await J(A, 'GET', '/api/telem/violations-top'); ok(r.s === 200 && r.j.total === 2 && r.j.trucks[0].num === '1965' && r.j.trucks[0].n === 2 && r.j.trucks[0].id === 't1' && r.j.drivers.length === 2, 'Today: top trucks and drivers of the last 7 days');
+    r = await J(A, 'GET', '/api/telem/violations-top?co=' + c1); ok(r.s === 200 && !r.j.total && !(r.j.trucks || []).length, 'Today top: another company — nothing');
+    A.ev('TDV.at=0;TDV.d=null;go("today")'); await sleep(700);
+    ok(/Most safety events/.test(A.d.querySelector('#c').textContent) && !!A.d.querySelector('#c .tdc [data-a=tvOpen][data-id=t1]') && /Ali Karimov/.test(A.d.querySelector('#c').textContent), 'Today shows the trucks and drivers with the most safety events');
+    T_V7 = V7; }
+
   // ---- who may do what ----
   await J(A, 'POST', '/api/users', { name: 'Cora', username: 'cora', email: 'cora@example.com', role: 'member', password: 'Purple-Anchor-42', companies: [c1] });
   await J(A, 'POST', '/api/users', { name: 'Mia', username: 'mia', email: 'mia@example.com', role: 'member', password: 'Silver-Pencil-3380', companies: [c0] });
@@ -94,6 +115,9 @@ global.fetch = async (u, o = {}) => {
   const N = await openPage(); setv(N, '#lem', 'mia@example.com'); setv(N, '#lpw', 'Silver-Pencil-3380'); N.click('[data-a=login]'); await sleep(1100);
   r = await J(N, 'GET', '/api/telem/vehicles'); ok(r.s === 200 && r.j.vehicles.length === 3, 'a member of that company can use it');
   r = await J(N, 'POST', `/api/telem/${accId}/test`, {}); ok(r.s === 403, 'but cannot test or change it');
+  r = await J(M, 'GET', T_V7); ok(r.s === 200 && r.j.accounts === 0 && !(r.j.events || []).length, 'store: a member of another company sees no events');
+  r = await J(M, 'GET', '/api/telem/violations-top'); ok(r.s === 200 && !r.j.total, '… and no Today top list');
+  r = await J(N, 'GET', T_V7); ok(r.s === 200 && r.j.events.length === 2, 'store: a member of that company sees them');
 
   // ---- the site ----
   A.ev('PG.users=null;go("profile")'); await sleep(900);
