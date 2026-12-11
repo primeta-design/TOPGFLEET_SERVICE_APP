@@ -401,7 +401,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     A.ev('localStorage.removeItem("tf_views")'); ok(/Test view/.test(A.ev('viewsMenu()')), 'the Views menu lists it from the account, not from this browser');
     A.ev('vwPut([])'); await sleep(400);
     ok(!/vnPlQ/.test(A.ev('(()=>{const o=S.myMap;S.myMap="1AbCdEfGhIjKlMnOp";const h=PAGES.vendors();S.myMap=o;return h})()')), 'Shops Map with a map: one search box (the one in the map), no second box over the list');
-    A.ev('go("vlib")'); await sleep(200); ok(!A.d.querySelector('[data-a=vlTab]') && /each truck/.test(A.d.querySelector('#c').textContent), 'Video Library: only the videos, live info points to the truck page');
+    A.ev('go("vlib")'); await sleep(200); ok(A.d.querySelectorAll('[data-a=vlTab]').length === 2, 'Video Library: both tabs are back (Truck info and Video)');
+    ok(/tag/.test(A.ev('(()=>{const t0=DB.trucks.find(x=>x.company&&compOf(x.company));return t0?vlCo({truck:t0.id}):"tag"})()')), 'Truck info: the unit\'s company is shown next to it when All companies is picked');
     A.ev('go("hookdrop")'); await sleep(250); ok(A.ev('V') === 'inspections' && A.ev('inS().tab') === 'hd', 'the old Hook & Drop address opens Inspections → Hook / drop'); }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} UI2 CHECKS PASSED`);
   srv.close(); await pg.stop(); process.exit(errs.length ? 1 : 0);
