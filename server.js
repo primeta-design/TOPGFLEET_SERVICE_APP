@@ -16,7 +16,7 @@ const LOGIN_MAX = +process.env.RATE_LOGIN_MAX || 12;
 const SESSION_HOURS = 12, PW_STAGE_MIN = 10, LOCK_AFTER = 5, LOCK_MIN = 15;
 const COLLS = new Set(['trucks', 'trailers', 'drivers', 'issues', 'plans', 'svc', 'docs', 'inv', 'vend', 'links', 'hist', 'insp', 'park']);
 const KV_FLEET = new Set(['pti', 'ck', 'ph']);          // fleet-wide documents (members may write)
-const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg', 'pmTrig', 'pmCfg'];   // admin-only
+const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg', 'pmTrig', 'pmCfg', 'pmWarn', 'mods', 'apprv'];   // admin-only
 const ROLES = new Set(['admin', 'member', 'driver']);
 
 const app = express();
@@ -483,6 +483,9 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
       }
       if (k === 'hideF') { const h = kv[k], okL = L => L === undefined || (Array.isArray(L) && L.length <= 20 && L.every(x => typeof x === 'string' && /^[a-z]{1,12}$/.test(x))); if (!(h && typeof h === 'object' && !Array.isArray(h) && okL(h.tr) && okL(h.tl))) return res.status(400).json({ error: 'bad' }); okk = !!req.u.is_owner; }   // hidden truck / trailer fields: the owner only
       if (k === 'comps' && !(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(c => c && okId(c.id) && typeof c.n === 'string' && c.n.length <= 120 && ['inv', 'mgr'].every(f => c[f] === undefined || c[f] === '' || (typeof c[f] === 'string' && /^-?\d{5,20}$/.test(c[f])))))) return res.status(400).json({ error: 'bad' });
+      if (k === 'pmWarn') { const w = kv[k]; if (!(w && typeof w === 'object' && !Array.isArray(w) && Number.isInteger(w.mi) && w.mi >= 100 && w.mi <= 100000 && Number.isInteger(w.days) && w.days >= 1 && w.days <= 365)) return res.status(400).json({ error: 'bad' }); }   // when PM shows "due soon"
+      if (k === 'apprv') { okk = !!req.u.is_owner; const a = kv[k]; if (!(a && typeof a === 'object' && !Array.isArray(a) && (a.over === undefined || (Number.isInteger(a.over) && a.over > 0 && a.over <= 10000000)))) return res.status(400).json({ error: 'bad' }); }   // invoices over this wait for the owner
+      if (k === 'mods') { const m = kv[k], MODS = ['park', 'inv', 'shops', 'pm', 'docs', 'insp', 'pti', 'sam']; if (!(m && typeof m === 'object' && !Array.isArray(m) && Object.keys(m).every(x => MODS.includes(x) && m[x] === false))) return res.status(400).json({ error: 'bad' }); }   // modules switched off
       if (k === 'myMap') { okk = !!req.u.is_owner; if (!(kv[k] === '' || (typeof kv[k] === 'string' && /^[A-Za-z0-9_-]{10,80}$/.test(kv[k])))) return res.status(400).json({ error: 'bad' }); }
       if (k === 'vnLay') { okk = !!req.u.is_owner; const L = kv[k], num = v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 5000; if (!(L && typeof L === 'object' && !Array.isArray(L) && Object.keys(L).every(w => ['list', 'bar', 'exit', 'back'].includes(w) && L[w] && typeof L[w] === 'object' && Object.values(L[w]).every(num)))) return res.status(400).json({ error: 'bad' }); }
       if (k === 'teams' && !(Array.isArray(kv[k]) && kv[k].length <= 100 && kv[k].every(x => x && okId(x.id) && typeof x.n === 'string' && x.n.length <= 80 && (!x.resp || okId(x.resp)) && (x.resps === undefined || (Array.isArray(x.resps) && x.resps.length <= 20 && x.resps.every(okId))) && Array.isArray(x.cos) && x.cos.every(okId)))) return res.status(400).json({ error: 'bad' });
@@ -512,6 +515,10 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
   // an edited invoice keeps its Telegram message ids (the page may not have them yet), so the group message can be fixed after the save
   const oldInv = new Map(); { const ids = invUps.filter(x => hadInv.has(x.id)).map(x => x.id); if (ids.length) (await q("SELECT id,data FROM records WHERE ws=$2 AND coll='inv' AND id=ANY($1)", [ids, req.ws])).rows.forEach(r => oldInv.set(r.id, r.data)); }
   for (const x of invUps) { const o = oldInv.get(x.id); if (!o) continue; if (o.tgm) x.d.tgm = o.tgm; else delete x.d.tgm; if (o.tg) x.d.tg = o.tg; else delete x.d.tg; }   // the server's copy is the truth
+  {   // invoices over the approval amount (kv apprv) wait for the owner; only the owner approves
+    const ap = await kvGet(req.ws, 'apprv'), over = ap && +ap.over > 0 ? +ap.over : 0;
+    if (!req.u.is_owner) for (const x of invUps) { const o = oldInv.get(x.id); if (o && o.pend && !x.d.pend) { x.d.pend = true; delete x.d.apprBy; delete x.d.apprAt; } if (!o && over && (+x.d.amt || 0) > over) x.d.pend = true; }
+  }
   // moving a map pin (lat / lng on an issue or a parking booking): the owner, plus people the owner approved (kv pinMove)
   const pinUps = upserts.filter(x => (x.c === 'issues' || x.c === 'park') && x.d);
   if (pinUps.length && !req.u.is_owner) {
@@ -551,7 +558,7 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
   if (upserts.length || deletes.length || kvKeys.length)
     wsAudit(req, 'sync', null, { up: upserts.slice(0, 50).map(x => x.c + '/' + x.id), upN: upserts.length, del: deletes.slice(0, 50).map(x => x.c + '/' + x.id), delN: deletes.length, kv: applyKv, pend: setKv });
   {   // the Telegram bot of this workspace posts new issues / invoices to its groups
-    const fresh = issueUps.filter(x => !had.has(x.id)).map(x => x.d), freshInv = invUps.filter(x => !hadInv.has(x.id)).map(x => x.d);
+    const fresh = issueUps.filter(x => !had.has(x.id)).map(x => x.d), freshInv = [...invUps.filter(x => !hadInv.has(x.id) && !x.d.pend), ...invUps.filter(x => hadInv.has(x.id) && (oldInv.get(x.id) || {}).pend && !x.d.pend)].map(x => x.d);   // a waiting invoice goes to Telegram once approved
     const edited = invUps.filter(x => { const o = oldInv.get(x.id); return o && x.d.tgm; });
     if (fresh.length || freshInv.length || edited.length) TG.botFor(req.ws).then(X => {
       if (fresh.length) TG.notifyNewIssues(fresh, X);
@@ -627,7 +634,7 @@ app.post('/api/ws/pending/:act', limit('wspend', 120, 60e3), auth(), superOnly, 
 }));
 
 app.get('/api/audit', auth(), ownerOnly, wrap(async (req, res) => {
-  const r = await q('SELECT a.id,a.at,a.action,a.target,a.detail,a.ip,u.email AS who, u.name AS wname FROM audit a LEFT JOIN users u ON u.id=a.user_id WHERE a.ws=$1 ORDER BY a.id DESC', [req.ws]); res.json({ rows: r.rows });
+  const r = await q('SELECT a.id,a.at,a.action,a.target,a.detail,a.ip,u.email AS who, u.name AS wname FROM audit a LEFT JOIN users u ON u.id=a.user_id WHERE a.ws=$1 ORDER BY a.id DESC LIMIT 3000', [req.ws]); res.json({ rows: r.rows });
 }));
 
 // ---------- files (stored on the Railway volume) ----------
