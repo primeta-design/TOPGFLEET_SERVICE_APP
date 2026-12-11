@@ -47,7 +47,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await sleep(300);
   A.ev('go("invoices")'); await sleep(300);
   const txt = () => A.d.querySelector('#c').textContent;
-  ok(A.d.querySelectorAll('.ivk').length === 5, 'five KPI cards (total + company, owner, driver, broker)');
+  ok(A.d.querySelectorAll('.ivk').length === 6, 'six KPI cards (total + company, owner operator, vendor, driver, broker)');
   ok(/Most expensive units/i.test(txt()) && /Breakdown/i.test(txt()), 'right panel: most expensive units and breakdown');
   ok(A.d.querySelectorAll('.ivt tr.rw').length === 10, 'table shows 10 rows per page');
   ok(/Showing 1.10 of 20/.test(txt()), 'paging text: ' + (/Showing[^P]*/.exec(txt()) || [''])[0]);
@@ -60,7 +60,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok(A.ev('invParts(byId(DB.inv,"i6")).map(p=>p.a).join(",")') === '500,500', 'half and half by default');
   // unit filter: Truck #07
   A.ev('ivS().unit="07";ivS().edit=false;page()'); await sleep(150);
-  ok(/Truck maintenance record/i.test(txt()) && /#07/.test(txt()), 'maintenance record panel for the unit');
+  ok(/Truck maintenance record/i.test(txt()) && /\b07\b/.test(txt()), 'maintenance record panel for the unit');
   ok(/9,900\.00/.test(txt()), 'unit total counts only its part: ' + (/Spent to date[^A]*/.exec(txt()) || [''])[0]);
   A.ev('ivS().unit="";page()');
   // payer card filter
@@ -78,7 +78,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const p1 = pdfOf(true), p0 = pdfOf(false), p07 = pdfOf(true, 'exp', '07');
   ok(p1.startsWith('%PDF') && /Invoice report/.test(p1) && /Spending by unit/.test(p1) && /Invoices by unit/.test(p1), 'PDF with each unit invoices');
   ok(p0.startsWith('%PDF') && !/Invoices by unit/.test(p0) && /Spending by unit/.test(p0), 'PDF diagram and totals only');
-  ok(/Only this truck's part of each invoice is counted/.test(p07) && /Truck #07/.test(p07), 'single-unit PDF');
+  ok(/Only this truck's part of each invoice is counted/.test(p07) && /Truck 07/.test(p07), 'single-unit PDF');
   ok(/Page 1 of \d+/.test(p1) && /\$11,100\.00|\$13,|\$/.test(p1), 'PDF footer has page x of n');
   ok(/part of \$191\.73, shared with Trailer #S285186/.test(p07) || /part of \$191\.73/.test(p07), 'shared invoice note in PDF');
   // many invoices -> several pages without throwing
@@ -242,8 +242,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok(/Open issues/.test(A.d.querySelector('#c').textContent), 'company cards show "Open issues"');
   // ---- invoice form: manager list + split auto-balance ----
   A.ev('invForm()'); await sleep(120);
-  const mg = A.d.querySelector('#f_mgr'); ok(mg && mg.tagName === 'SELECT' && mg.options.length >= 2, 'manager is a select of team members');
-  ok([...mg.options].some(o => o.value === A.ev('S.team[0].n')), 'manager options include team member');
+  ok(!A.d.querySelector('#f_mgr'), 'no responsible manager field');
+  { const tk = A.ev('DB.trucks.find(t=>driverOf(t.id))||null') ? A.ev('JSON.stringify({n:DB.trucks.find(t=>driverOf(t.id)).num,d:driverOf(DB.trucks.find(t=>driverOf(t.id)).id).name})') : null;
+    if (tk) { const o = JSON.parse(tk); setv(A, '#f_tn', o.n); A.ev('document.querySelector("#f_tn").dispatchEvent(new Event("input"))'); await sleep(40); ok(A.d.querySelector('#f_drv').value === o.d, 'driver name fills in from the truck'); setv(A, '#f_tn', ''); A.ev('document.querySelector("#f_drv").value=""'); } }
   setv(A, '#f_amt', '1000'); A.ev('document.querySelector("#f_who").value="sp";document.querySelector("#f_who").dispatchEvent(new Event("change"))'); await sleep(80);
   setv(A, 'input[data-i=spV][data-n="0"]', '29');
   ok(A.d.querySelector('input[data-i=spV][data-n="1"]').value === '71', '2 owners: 29 -> 71 auto');
@@ -259,12 +260,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   A.ev('invForm()'); await sleep(120);
   ok(A.d.querySelector('#f_date').getAttribute('max') === A.ev('today()'), 'invoice date picker blocks days after today');
   ok(!A.d.querySelector('#f_tp') && !A.d.querySelector('#f_desc'), 'no "truck part" and no description fields');
-  ok(A.d.querySelector('#f_num').closest('.fd').querySelector('.op') == null && A.d.querySelector('#f_vendor').closest('.fd').querySelector('.op') == null && A.d.querySelector('#f_mgr').closest('.fd').querySelector('.op') == null && A.d.querySelector('#f_notes').closest('.fd').querySelector('.op'), 'number, shop, manager required; notes optional');
+  ok(A.d.querySelector('#f_num').closest('.fd').querySelector('.op') == null && A.d.querySelector('#f_vendor').closest('.fd').querySelector('.op') == null && !A.d.querySelector('#f_notes'), 'number, shop, manager required; no notes field');
   ok(A.d.querySelector('#f_sloc').closest('.fd').style.display === 'none', 'location hidden until an unsaved shop name is typed');
   setv(A, '#f_vendor', 'Brand New Shop LLC'); A.ev('document.querySelector("#f_vendor").dispatchEvent(new Event("input"))'); await sleep(40);
   ok(A.d.querySelector('#f_sloc').closest('.fd').style.display === '', 'location asked for an unsaved shop');
   const nvend = A.ev('DB.vend.length'), ninv = A.ev('DB.inv.length'), tid = A.ev('DB.trucks[0].id');
-  setv(A, '#f_amt', '100'); A.ev('document.querySelector("#f_tn").value="' + tid + '"'); setv(A, '#f_num', 'X-1'); setv(A, '#f_sloc', '12517 N Saginaw Blvd, Fort Worth, TX 76179'); setv(A, '#f_mgr', A.ev('S.team[0].n'));
+  setv(A, '#f_amt', '100'); A.ev('document.querySelector("#f_tn").value=byId(DB.trucks,"' + tid + '").num'); setv(A, '#f_reason', 'Truck Issue'); setv(A, '#f_drv', 'John Driver'); A.ev('(()=>{const e=document.querySelector("#f_tl");if(e&&!e.value)e.value="N/A";const f=document.querySelector("#f_tn");if(f&&!f.value)f.value="N/A"})()'); setv(A, '#f_num', 'X-1'); setv(A, '#f_sloc', '12517 N Saginaw Blvd, Fort Worth, TX 76179');
   setv(A, '#f_date', '2999-01-01'); A.click('[data-a=drSave]'); await sleep(150);
   ok(A.ev('DB.inv.length') === ninv, 'future date refused');
   setv(A, '#f_date', A.ev('today()')); A.click('[data-a=drSave]'); await sleep(150);
@@ -280,43 +281,38 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok(A.d.querySelectorAll('#flist .row').length === 2 && JSON.parse(A.d.querySelector('#fval').value).length === 2, 'edit lists all uploaded files');
   A.click('[data-a=fDel][data-n="0"]'); ok(JSON.parse(A.d.querySelector('#fval').value).length === 1 && A.d.querySelectorAll('#flist .row').length === 1, 'a file can be removed while editing');
   A.ev('DB.vend.push({id:"zzv",name:"V1",addr:"x",lat:1,lng:1})'); A.ev('closeDr();invForm("zzf")'); await sleep(150);
-  A.ev('document.querySelector("#f_mgr").value=S.team[0].n'); A.click('[data-a=drSave]'); await sleep(300);
-  ok(!A.ev('!!document.querySelector("#dr .dp")') && A.ev('byId(DB.inv,"zzf").mgr') === A.ev('S.team[0].n'), 'editing an invoice with a saved shop saves (hidden location is not required)');
+  setv(A, '#f_drv', 'John Driver'); A.ev('(()=>{const e=document.querySelector("#f_tl");if(e&&!e.value)e.value="N/A";const f=document.querySelector("#f_tn");if(f&&!f.value)f.value="N/A"})()'); A.click('[data-a=drSave]'); await sleep(300);
+  ok(!A.ev('!!document.querySelector("#dr .dp")') && A.ev('!!byId(DB.inv,"zzf")'), 'editing an invoice with a saved shop saves (hidden location is not required)');
   A.ev('DB.vend=DB.vend.filter(x=>x.id!="zzv")');
   A.ev('closeDr();DB.inv=DB.inv.filter(x=>x.id!="zzf")');
   // ---- Broker + Lumper fee ----
   A.ev('invForm()'); await sleep(120);
-  ok([...A.d.querySelector('#f_who').options].some(o => o.value === 'br') && ![...A.d.querySelector('#f_mgr').options].some(o => o.value === 'Broker') && [...A.d.querySelector('#f_reason').options].some(o => o.value === 'lumper'), 'Broker charge, Broker manager, Lumper fee reason exist');
+  ok([...A.d.querySelector('#f_who').options].some(o => o.value === 'br') && ['co','ow','vn','dr','br','sp'].every(k => [...A.d.querySelector('#f_who').options].some(o => o.value === k)) && !A.d.querySelector('#f_mgr') && A.d.querySelector('#f_reason').tagName === 'TEXTAREA' && /Lumper fee/.test(A.d.querySelector('#f_reason').parentNode.textContent) && [...A.d.querySelector('#f_method').options].some(o => o.value === 'ccheck'), 'Broker charge, Broker manager, Lumper fee reason exist');
   A.ev('document.querySelector("#f_reason").value="lumper";document.querySelector("#f_reason").dispatchEvent(new Event("change"))'); await sleep(40);
   ok(A.d.querySelector('#f_vendor').closest('.fd').style.display === 'none' && A.d.querySelector('#f_sloc').closest('.fd').style.display === 'none', 'lumper fee: no shop fields');
   { const n0 = A.ev('DB.inv.length'), v0 = A.ev('DB.vend.length');
-    setv(A, '#f_amt', '75'); A.ev('document.querySelector("#f_tn").value="' + A.ev('DB.trucks[0].id') + '"'); A.ev('document.querySelector("#f_who").value="br"'); setv(A, '#f_num', 'L-1'); setv(A, '#f_mgr', A.ev('S.team[0].n'));
+    setv(A, '#f_amt', '75'); A.ev('document.querySelector("#f_tn").value=DB.trucks[0].num'); A.ev('document.querySelector("#f_who").value="br"'); setv(A, '#f_drv', 'John Driver'); A.ev('(()=>{const e=document.querySelector("#f_tl");if(e&&!e.value)e.value="N/A";const f=document.querySelector("#f_tn");if(f&&!f.value)f.value="N/A"})()'); setv(A, '#f_num', 'L-1');
     A.ev('FS.items=[{id:"abc999",name:"a.png",type:"image/png",size:5,done:1}];fsDraw()'); A.click('[data-a=drSave]'); await sleep(300);
     ok(A.ev('DB.inv.length') === n0 + 1 && A.ev('DB.vend.length') === v0 && A.ev('invAlloc(DB.inv[DB.inv.length-1]).br') === 75 && A.ev('DB.inv[DB.inv.length-1].vendor') === '', 'lumper fee paid by the broker saves without a shop'); }
   A.ev('DB.inv.pop()');
-  // ---- Parking reason + "free" amount ----
+  // ---- Parking: a new invoice for parking opens Book parking (the booking and its payment in one form); "free" amount ----
   A.ev('invForm()'); await sleep(120);
-  ok([...A.d.querySelector('#f_reason').options].some(o => o.value === 'parking'), 'Parking is a reason');
-  A.ev('document.querySelector("#f_reason").value="parking";document.querySelector("#f_reason").dispatchEvent(new Event("change"))'); await sleep(40);
-  ok(A.d.querySelector('#f_vendor').closest('.fd').style.display === 'none' && A.d.querySelector('#f_num').closest('.fd').style.display === 'none' && A.d.querySelector('#f_sloc').closest('.fd').style.display === '', 'parking: no shop name, no invoice number, location asked');
+  A.click('#f_reason + .row button:nth-child(2)'); await sleep(250);
+  ok(/Book parking/.test(A.d.querySelector('#dr').textContent) && !!A.d.querySelector('#f_bnum') && A.d.querySelector('#f_paid').checked, 'the Parking chip opens Book parking with the payment ticked');
   { const n0 = A.ev('DB.inv.length'), v0 = A.ev('DB.vend.length'), tid = A.ev('DB.trucks[0].id');
-    A.ev('document.querySelector("#f_tn").value="' + tid + '"'); setv(A, '#f_mgr', A.ev('S.team[0].n')); A.ev('FS.items=[{id:"abc888",name:"a.png",type:"image/png",size:5,done:1}];fsDraw()');
-    setv(A, '#f_amt', 'abc'); setv(A, '#f_sloc', '123 Truck Stop Rd, Dallas, TX'); A.click('[data-a=drSave]'); await sleep(150); ok(A.ev('DB.inv.length') === n0, 'an amount that is neither a number nor free is refused');
-    setv(A, '#f_amt', 'Free'); A.click('[data-a=drSave]'); await sleep(500);
+    setv(A, '#f_tn', A.ev('byId(DB.trucks,"' + tid + '").num')); A.ev('FS.items=[{id:"abc888",name:"a.png",type:"image/png",size:5,done:1}];fsDraw()');
+    setv(A, '#f_driver', 'John Driver'); setv(A, '#f_amt', 'abc'); setv(A, '#f_loc', '123 Truck Stop Rd, Dallas, TX'); setv(A, '#f_to', A.ev('today()')); A.click('[data-a=drSave]'); await sleep(150); ok(A.ev('DB.inv.length') === n0, 'an amount that is neither a number nor free is refused');
+    setv(A, '#f_amt', 'Free'); A.click('[data-a=drSave]'); await sleep(300); ok(A.ev('DB.inv.length') === n0, 'parking without the booking number is refused'); setv(A, '#f_bnum', 'PPIVX39H'); A.click('[data-a=drSave]'); await sleep(500);
     const iv = JSON.parse(A.ev('JSON.stringify(DB.inv[DB.inv.length-1])'));
-    ok(A.ev('DB.inv.length') === n0 + 1 && iv.amt === 0 && iv.free === true && iv.vendor === 'Truck Parking Club' && iv.reason === 'parking', 'free parking invoice saved with shop name Truck Parking Club');
+    ok(A.ev('DB.inv.length') === n0 + 1 && iv.amt === 0 && iv.free === true && iv.vendor === 'Parking' && iv.reason === 'parking' && iv.num === 'PPIVX39H' && /Dallas/.test(iv.ploc), 'free parking invoice saved with its place');
+    ok(A.ev('DB.park.some(p=>p.inv=="'+iv.id+'"&&/Dallas/.test(p.loc)&&p.status!="closed")'), 'the unit is booked on the Parking page from the same form');
+    ok(A.ev('(()=>{const v=DB.vend.find(v=>v.name=="Parking"&&/Dallas/.test(v.addr));return vnStat(v).n})()') === 1, 'the saved parking counts its invoices');
+    A.ev('DB.park=DB.park.filter(p=>!p.inv)');
     ok(A.ev('DB.vend.length') === v0 + 1 && A.ev('DB.vend.some(v=>v.name=="Parking"&&/Dallas/.test(v.addr))'), 'a saved shop named Parking is added from the location');
     A.ev('invForm()'); await sleep(100); A.ev('document.querySelector("#f_reason").value="lumper";document.querySelector("#f_reason").dispatchEvent(new Event("change"))'); await sleep(40);
-    A.ev('document.querySelector("#f_tn").value="' + tid + '"'); setv(A, '#f_mgr', A.ev('S.team[0].n')); setv(A, '#f_num', 'LP-1'); setv(A, '#f_amt', '40'); A.ev('FS.items=[{id:"abc777",name:"a.png",type:"image/png",size:5,done:1}];fsDraw()'); A.click('[data-a=drSave]'); await sleep(300);
+    A.ev('document.querySelector("#f_tn").value=byId(DB.trucks,"' + tid + '").num'); setv(A, '#f_drv', 'John Driver'); A.ev('(()=>{const e=document.querySelector("#f_tl");if(e&&!e.value)e.value="N/A";const f=document.querySelector("#f_tn");if(f&&!f.value)f.value="N/A"})()'); setv(A, '#f_num', 'LP-1'); setv(A, '#f_amt', '40'); A.ev('FS.items=[{id:"abc777",name:"a.png",type:"image/png",size:5,done:1}];fsDraw()'); A.click('[data-a=drSave]'); await sleep(300);
     ok(A.ev('DB.inv.length') === n0 + 2 && A.ev('DB.vend.length') === v0 + 1, 'lumper fee adds nothing to Saved shops');
     A.ev('DB.inv.splice(-2);DB.vend=DB.vend.filter(v=>v.name!="Parking")'); }
-  // ---- the owner is not offered to admins / members ----
-  { const ow = A.ev('S.team.find(m=>m.owner).n'), opts = () => [...A.d.querySelector('#f_mgr').options].map(o => o.value);
-    A.ev('invForm()'); await sleep(100); ok(opts().includes(ow), 'owner sees himself in the manager list'); A.ev('closeDr()');
-    A.ev('window.__u=USER;USER=Object.assign({},USER,{owner:false,role:"admin"})'); A.ev('invForm()'); await sleep(100);
-    ok(!opts().includes(ow), 'admin / member: owner is not in the manager list'); A.ev('closeDr()');
-    ok(A.ev('tmPick().every(m=>!m.owner)') === true && A.ev('tmPick().length') < A.ev('S.team.length'), 'tmPick hides the owner for non-owners');
-    A.ev('USER=window.__u'); }
   // ---- trailers: editable status chips (owner) + parking ----
   A.ev('go("trucks")'); await sleep(300);
   ok(!!A.d.querySelector('.chips [data-a=stNew]') && !!A.d.querySelector('.chips [data-a=stManage]'), 'owner sees add / edit on truck statuses');
@@ -332,17 +328,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   A.ev('go("parking")'); await sleep(300);
   ok(/Parking/.test(A.d.querySelector('#c').textContent) && !!A.d.querySelector('[data-a=pkAdd]') && !!A.d.querySelector('[data-a=pkSend][data-k=due]') && !!A.d.querySelector('[data-a=pkSend][data-k=full]'), 'parking page with add, send due list and full list');
   { const tn = A.ev('DB.trucks[0].num'), np = A.ev('DB.park.length'), plus = d => A.ev('(()=>{const x=new Date(Date.now()+(' + d + ')*864e5);return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")})()');
-    A.ev('A.pkAdd()'); await sleep(100); setv(A, '#f_unit', 'NOPE-1'); setv(A, '#f_loc', 'Yard'); setv(A, '#f_to', plus(1)); A.click('[data-a=drSave]'); await sleep(100);
-    ok(A.ev('DB.park.length') === np, 'unknown unit refused');
-    setv(A, '#f_unit', tn); setv(A, '#f_to', plus(-5)); setv(A, '#f_from', plus(0)); A.click('[data-a=drSave]'); await sleep(100); ok(A.ev('DB.park.length') === np, '"until" before "from" refused');
-    setv(A, '#f_from', plus(-2)); setv(A, '#f_to', plus(1)); setv(A, '#f_driver', 'Ali Karimov'); setv(A, '#f_phone', '+1 555 123 4567'); A.click('[data-a=drSave]'); await sleep(200);
+    A.ev('A.pkAdd()'); await sleep(100); setv(A, '#f_tn', 'N/A'); setv(A, '#f_tl', 'N/A'); setv(A, '#f_loc', 'Yard'); setv(A, '#f_bnum', 'BK-1'); setv(A, '#f_to', plus(1)); A.click('[data-a=drSave]'); await sleep(100);
+    ok(A.ev('DB.park.length') === np, 'no unit (both N/A) refused');
+    setv(A, '#f_tn', tn); setv(A, '#f_to', plus(-5)); setv(A, '#f_from', plus(0)); A.click('[data-a=drSave]'); await sleep(100); ok(A.ev('DB.park.length') === np, '"until" before "from" refused');
+    setv(A, '#f_from', plus(-2)); setv(A, '#f_to', plus(1)); setv(A, '#f_driver', 'Ali Karimov'); A.click('[data-a=drSave]'); await sleep(200);
     ok(A.ev('DB.vend.some(v=>v.name==="Parking"&&/Yard/.test(v.addr))'), 'a parking booking saves its location to Saved shops as Parking');
     A.ev('go("vendors")'); await sleep(500); ok(A.ev('typeof vnPkPins')==='function' && A.ev('vnTkRender.toString().includes("vnPkPins()")'), 'Shops Map draws pins for parked units');
     A.ev('document.body.insertAdjacentHTML("beforeend","<div id=vtk></div><div id=vpk></div>");vnTkRender()');
     ok(/P · Truck/.test(A.d.querySelector('#vpk').textContent) && !!A.d.querySelector('#vpk [data-a=vnPkGo]') && !A.d.querySelector('#vtk [data-a=vnPkGo]'), 'Shops Map: issues on the left half, parked units on the right half, same style');
     A.ev('A.vnTkTog({dataset:{id:"p:"+DB.park[DB.park.length-1].id}})'); ok(/Ali Karimov/.test(A.d.querySelector('#vpk').textContent) && /Yard/.test(A.d.querySelector('#vpk').textContent), 'a parked unit chip opens its details'); A.ev('document.querySelector("#vtk").remove();document.querySelector("#vpk").remove();VM.tkOrd=[];VM.tkOpen={}');
     A.ev('go("parking")'); await sleep(200);
-    ok(A.ev('DB.park[DB.park.length-1].driver') === 'Ali Karimov' && A.ev('DB.park[DB.park.length-1].phone') === '+1 555 123 4567', 'parking keeps the driver name and phone');
+    ok(A.ev('DB.park[DB.park.length-1].driver') === 'Ali Karimov' && !A.d.querySelector('#f_phone') && !/Driver phone/.test(A.d.querySelector('#c').textContent), 'parking keeps the driver name; no driver phone anywhere');
     ok(A.ev('DB.park.length') === np + 1 && A.ev('parkDue().length') >= 1 && A.ev('parkRows()[0].days') === 1, 'parking saved; ends tomorrow counts as due');
     { const pid = A.ev('DB.park[DB.park.length-1].id'); A.ev('go("parking")'); await sleep(200);
       A.click('[data-a=pkClose][data-id="' + pid + '"]'); await sleep(150);
