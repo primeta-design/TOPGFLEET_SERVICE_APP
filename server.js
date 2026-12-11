@@ -213,6 +213,26 @@ app.get('/api/avatar/:id', auth(), wrap(async (req, res) => {
 app.get('/api/me', auth(), (req, res) => res.json({ user: publicUser(req.u) }));
 
 
+// saved views (a page's filters under a name) belong to the person, so they follow them to any computer or phone
+app.put('/api/me/views', limit('views', 120, 10 * 60e3), auth(), wrap(async (req, res) => {
+  const L = (req.body || {}).views; if (!Array.isArray(L) || L.length > 40) return res.status(400).json({ error: 'bad' });
+  const prim = v => v === null || ['string', 'number', 'boolean'].includes(typeof v), out = [];
+  for (const x of L) {
+    if (!x || typeof x !== 'object') return res.status(400).json({ error: 'bad' });
+    const id = String(x.id || ''), n = String(x.n || '').trim(), v = String(x.v || ''), st = x.s && typeof x.s === 'object' && !Array.isArray(x.s) ? x.s : {};
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || !n || n.length > 40 || !/^[a-z]{2,20}$/.test(v)) return res.status(400).json({ error: 'bad' });
+    const s = {};
+    for (const [k, val] of Object.entries(st)) {
+      if (!/^[A-Za-z0-9_]{1,30}$/.test(k)) continue;
+      if (prim(val)) s[k] = typeof val === 'string' ? val.slice(0, 200) : val;
+      else if (Array.isArray(val) && val.length <= 50 && val.every(prim)) s[k] = val.map(z => typeof z === 'string' ? z.slice(0, 100) : z);
+    }
+    out.push({ id, n, v, s });
+  }
+  if (JSON.stringify(out).length > 40000) return res.status(400).json({ error: 'big' });
+  await q('UPDATE users SET prefs=$2 WHERE id=$1', [req.u.id, JSON.stringify({ ...(req.u.prefs || {}), views: out })]);
+  res.json({ ok: true, views: out });
+}));
 app.patch('/api/me', limit('login', LOGIN_MAX, 10 * 60e3), auth(), wrap(async (req, res) => {
   const b = req.body || {}, u = req.u, set = {}; let pendMsg = null;
   if (b.name !== undefined) { const n = String(b.name).trim(); if (!n || n.length > 100) return res.status(400).json({ error: 'bad' }); set.name = n; }
@@ -1149,7 +1169,7 @@ TM.routes(app, { auth, staff, intOk, wrap, limit, okId, denyOf, roOf, mainOnly }
 const SL = require('./lib/samlive').make(TM.h, { q, audit, loadAll, allowedOf, dataDir: DATA_DIR }); SL.routes(app, { auth, staff, wrap, limit, denyOf, roOf, mainOnly });
 app.use('/api', (req, res) => res.status(404).json({ error: 'none' }));
 app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html', maxAge: 0, setHeaders: r => r.setHeader('Cache-Control', 'no-cache') }));
-const PAGES = new Set(['dashboard', 'alerts', 'fleet', 'trailers', 'hook-drop', 'drivers', 'maintenance', 'pti', 'inspections', 'documents', 'violation-report', 'invoices', 'vendors', 'parking', 'ai', 'ai-expenses', 'profile', 'companies', 'pti-groups', 'pti-report', 'pm-service', 'pm-resources', 'video-library', 'workspaces']);
+const PAGES = new Set(['dashboard', 'alerts', 'fleet', 'trailers', 'hook-drop', 'drivers', 'maintenance', 'pti', 'inspections', 'documents', 'violation-report', 'invoices', 'vendors', 'parking', 'ai', 'ai-expenses', 'profile', 'companies', 'pti-groups', 'pti-report', 'pm-service', 'pm-resources', 'video-library', 'workspaces', 'issues']);
 app.get('/invite/:t', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'index.html')); });
 app.get('/fleet/:id', (req, res, next) => okId(req.params.id) ? (res.setHeader('Cache-Control', 'no-cache'), res.sendFile(path.join(__dirname, 'public', 'index.html'))) : next());
 app.get('/r/:tok', (req, res, next) => okTok(req.params.tok) ? (res.setHeader('Cache-Control', 'no-cache'), res.setHeader('Referrer-Policy', 'no-referrer'), res.sendFile(path.join(__dirname, 'public', 'index.html'))) : next());
