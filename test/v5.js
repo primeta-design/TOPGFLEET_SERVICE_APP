@@ -160,15 +160,15 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   }
   A.ev('closeDr();go("invoices");invForm()'); await sleep(200);
   { const lb = () => A.d.querySelector('#f_num').closest('.fd').querySelector('label').textContent; const r = A.d.querySelector('#f_reason');
-    const l0 = lb(); r.value = 'Parking'; r.dispatchEvent(new A.w.Event('input')); await sleep(50);
-    ok(/Invoice number/.test(l0) && /Booking number/.test(lb()) && A.d.querySelector('#f_num').closest('.fd').style.display != 'none', 'Parking: the field asks for the Booking number (shown, not hidden)'); }
+    const l0 = lb(); A.d.querySelector('#f_amt').value = '95'; r.value = 'Parking'; r.dispatchEvent(new A.w.Event('input')); await sleep(200);
+    ok(/Invoice number/.test(l0) && /Book parking/.test(A.d.querySelector('#dr').textContent) && A.d.querySelector('#f_paid').checked && A.d.querySelector('#f_amt').value === '95' && /Booking number/.test(A.d.querySelector('#f_bnum').closest('.fd').textContent), 'a new parking invoice opens Book parking: the booking and its payment in one form, with what was typed'); }
   A.ev('closeDr()');
   A.ev('VM.pl=[{name:"Map Only Diesel",lat:40,lng:-90,note:"1 Main St, Peoria, IL"}];DB.vend.push({id:"pkA",name:"Parking",park:1,addr:"915 Visco Dr, Nashville, TN"},{id:"shA",name:"Saved Shop A",addr:"2 Elm St"});closeDr();go("invoices");invForm()'); await sleep(250);
   { const sh = [...A.d.querySelectorAll('#ivshl option')].map(o => o.value), r = A.d.querySelector('#f_reason');
     ok(A.d.querySelector('#f_vendor').getAttribute('list') === 'ivshl' && sh.includes('Map Only Diesel') && sh.includes('Saved Shop A') && !sh.includes('Parking'), 'Shop name lists every shop (saved + Shops Map) and no parkings');
     ok(!A.d.querySelector('#f_sloc').getAttribute('list'), 'shop location (not parking) has no parking list');
-    r.value = 'Parking'; r.dispatchEvent(new A.w.Event('input')); await sleep(50);
-    ok(A.d.querySelector('#f_sloc').getAttribute('list') === 'ivpkl' && [...A.d.querySelectorAll('#ivpkl option')].some(o => /Visco/.test(o.value)), 'Parking location lists the saved parkings');
+    r.value = 'Parking'; r.dispatchEvent(new A.w.Event('input')); await sleep(200);
+    ok(A.d.querySelector('#f_loc').getAttribute('list') === 'pklocl' && [...A.d.querySelectorAll('#pklocl option')].some(o => /Visco/.test(o.value)), 'Parking location lists the saved parkings');
     ok(A.ev('ivShopKnown("map only diesel")') === true, 'a Shops Map shop counts as known (no location asked)'); }
   A.ev('closeDr();DB.vend=DB.vend.filter(v=>v.id!="pkA"&&v.id!="shA");VM.pl=undefined');
   A.ev('(()=>{const tk=DB.trucks[0],tl={id:"tlX",num:"26V777",company:tk.company,type:"dry"};DB.trailers.push(tl);DB.park.push({id:"pkL1",kind:"truck",uid:tk.id,loc:"10401 I-10, Baytown, TX",from:"2026-11-30",to:"2026-12-04",driver:"Zahir",note:"dropped"},{id:"pkL2",kind:"trailer",uid:"tlX",loc:"10401 I-10, Baytown, TX",from:"2026-11-30",to:"2026-12-04",driver:"Zahir",note:"dropped"});closeDr();go("parking");page()})()'); await sleep(200);
@@ -206,7 +206,7 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   ok(!!A.d.querySelector('#f_drv') && !!A.d.querySelector('[data-a=pgPick][data-v="@clayj"]'), 'Edit a group: driver tag (or pick from the people seen), site name, truck');
   A.click('[data-a=pgPick][data-v="@clayj"]'); ok(A.d.querySelector('#f_drv').value === '@clayj', 'tapping a person fills the tag');
   A.ev('closeDr();go("pti")'); A.ev(ptData); A.ev('PCFG().stickers=[{file:"f1",mime:"video/mp4",name:"a.mp4",cap:"How to"}];page()'); await sleep(200);
-  ok(!!A.d.querySelector('#c .prvt') && A.d.querySelector('.prcap').textContent === 'How to' && A.d.querySelectorAll('textarea[data-c=prDay]').length === 7 && A.d.querySelectorAll('select[data-c=prDayStk]').length === 7 && /Sunday/.test(A.d.querySelector('#c').textContent) && !!A.d.querySelector('[data-a=prAdd]') && !!A.d.querySelector('input[data-c=prTag][value=end]') && !!A.d.querySelector('#prv_g'), 'Resources: the PTI stickers (video + caption) on top, a message for Monday…Saturday, tag position, preview');
+  ok(!!A.d.querySelector('#c .prvt') && A.d.querySelector('.prcap').textContent === 'How to' && A.d.querySelectorAll('textarea[data-c=prDay]').length === 7 && A.d.querySelectorAll('select[data-c=prDayStk]').length === 7 && /Sunday/.test(A.d.querySelector('#c').textContent) && !!A.d.querySelector('[data-a=stkAdd]') && !!A.d.querySelector('input[data-c=prTag][value=end]') && !!A.d.querySelector('#prv_g'), 'Resources: the PTI stickers (video + caption) on top, a message for Monday…Saturday, tag position, preview');
   A.ev('(()=>{const e=document.querySelector("textarea[data-c=prDay][data-d=\'3\']");e.value="@x good day";e.dispatchEvent(new Event("change",{bubbles:true}))})()'); await sleep(50);
   ok(A.ev('PCFG().days[3].text') === '@x good day', 'a day message is saved');
   A.ev('(()=>{const e=document.querySelector("select[data-c=prDayStk][data-d=\'2\']");e.value=PCFG().stickers[0].id;e.dispatchEvent(new Event("change",{bubbles:true}))})()'); await sleep(100);
@@ -215,7 +215,7 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   ok(A.d.querySelectorAll('.prstk[data-i="0"] [data-a=prRmFile]').length === 3 && /3 files/.test(A.d.querySelector('.prstk[data-i="0"]').textContent), 'a sticker can hold several videos / photos (sent as one album), each removable');
   A.click('.prstk[data-i="0"] [data-a=prRmFile][data-f="1"]'); await sleep(100); ok(A.ev('PCFG().stickers[0].files.map(f=>f.file).join()') === 'f1,f3', 'removing one keeps the others');
   A.ev('PCFG().stickers[0].files=[PCFG().stickers[0].files[0]];page()');
-  A.click('[data-a=prAdd]'); await sleep(150);
+  A.click('[data-a=stkAdd]'); await sleep(150);
   A.ev('PCFG().stickers[1].cap="Second";page()'); await sleep(100);
   ok(!A.d.querySelector('textarea[data-c=prCap]') && A.d.querySelectorAll('.prcap').length === 2 && /Second/.test(A.d.querySelectorAll('.prcap')[1].textContent), 'captions show as text that fits the card (no small scrolling box)');
   A.click('.prstk[data-i="0"] .prvt'); await sleep(100); ok(!!A.d.querySelector('#md video[data-f="f1"]'), 'a video on a card is only a tile (nothing downloads); it plays when opened'); A.ev('closeMd()');
@@ -269,7 +269,7 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   A.ev('(()=>{const o={src:"dash",dash:"",last:"960000",date:"2026-12-01",int:"25000",note:""};ok=!DR.cfg.check(o);if(ok)DR.cfg.onSave(o)})()'); await sleep(80); ok(A.ev('pmPlan(byId(DB.trucks,"pmC")).off') === 850000, 'saved again without the dash mileage: the difference stays');
   A.ev('pmPlan(byId(DB.trucks,"pmC")).src="samsara"'); A.ev('pmForm("pmC")'); await sleep(120); ok(!A.d.querySelector('#f_cur') && /Samsara/.test(A.d.querySelector('#dr').textContent), 'PM form (auto): no current mileage field (it comes from Samsara)'); A.ev('closeDr()');
   A.ev('window.__sb=saveBlob;saveBlob=(n,b)=>{window.__pm={n,head:String.fromCharCode(...b.slice(0,8)),len:b.length}};A.pmPdf();saveBlob=window.__sb'); ok(A.ev('window.__pm.head') === '%PDF-1.4' && A.ev('window.__pm.len') > 1500, 'PM report PDF');
-  A.ev('go("pmres");page()'); await sleep(150); ok(!!A.d.querySelector('input[data-c=pmTrig]') && !!A.d.querySelector('[data-a=prAdd]') && !!A.d.querySelector('[data-a=pmNow]'), 'PM Resources: stickers, the mileage keyword, Send now');
+  A.ev('go("pmres");page()'); await sleep(150); ok(!!A.d.querySelector('input[data-c=pmTrig]') && !!A.d.querySelector('[data-a=stkAdd]') && !!A.d.querySelector('[data-a=pmNow]'), 'PM Resources: stickers, the mileage keyword, Send now');
   A.click('[data-a=pmNow]'); await sleep(80); ok(!!A.d.querySelector('#md input[name=sn_aud][value=manual]') && !!A.d.querySelector('#md input[name=sn_aud][value=due]'), 'Send now (PM): to the manual trucks / PM due / all'); A.ev('closeMd()');
   A.ev('go("pti");page()'); await sleep(100); A.click('[data-a=ptNow]'); await sleep(80);
   ok(!!A.d.querySelector('#md #sn_stk option[value="@today"]') && !!A.d.querySelector('#md input[name=sn_aud][value=not]') && !!A.d.querySelector('#md input[name=sn_aud][value=done]'), 'Send now (PTI): today’s plan or any sticker; to those who did not send / all / those who sent'); A.ev('closeMd()');
@@ -288,7 +288,7 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   A.ev('(()=>{const e=document.querySelector("#f_tn");e.value="5512";e.dispatchEvent(new Event("input"))})()'); await sleep(60);
   ok(A.d.querySelector('#f_nco').closest('.fd').style.display !== 'none', 'parking: a unit that is not on the site asks for the company');
   ok(/company/i.test(A.ev('DR.cfg.check({tn:"5512",tl:"N/A",nco:"",loc:"Yard",bnum:"B1",to:today()})') || ''), 'no company: refused, nothing added');
-  ok(/N\/A/.test(A.ev('DR.cfg.check({tn:"N/A",tl:"n/a",nco:"",loc:"Yard",bnum:"B1",to:today()})') || ''), 'both N/A: refused');
+  ok(A.ev('DR.cfg.check({tn:"N/A",tl:"n/a",nco:"",loc:"Yard",bnum:"B1",to:today()})') === A.ev('t("pk_need_unit")') && A.ev('DR.cfg.check({tn:"",tl:"",nco:"",loc:"Yard",bnum:"B1",to:today()})') === A.ev('t("pk_need_unit")'), 'no unit: refused');
   ok(A.ev('!DB.trucks.some(y=>y.num=="5512")'), 'a refused form leaves no truck behind');
   A.ev('(()=>{const o={tn:"5512",tl:"26V149",nco:DB.trucks[0].company,loc:"Yard 1",bnum:"PPIVX39H",to:today(),from:today()};if(!DR.cfg.check(o))DR.cfg.onSave(o)})()'); await sleep(150);
   ok(A.ev('(()=>{const t=DB.trucks.find(y=>y.num=="5512"),l=DB.trailers.find(y=>y.num=="26V149");const a=DB.park.find(p=>p.uid==t.id),b=l&&DB.park.find(p=>p.uid==l.id);return !!t&&t.company==DB.trucks[0].company&&!!a&&!!b&&a.grp==b.grp&&a.bnum=="PPIVX39H"&&b.bnum=="PPIVX39H"&&l.company==t.company})()'), 'parking saved for the truck and the trailer together with the booking number; new units join that company');
@@ -314,7 +314,7 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   A.ev('TRK="t1";go("truck")'); await sleep(300);
   ok(A.w.location.pathname === '/fleet/t1', 'page lives at /fleet/<id>');
   const c = () => A.d.querySelector('#c').textContent;
-  ok(/Unit #1965 \(C\)/.test(c()) && /Telegram PTI/.test(c()) && /Mileage history/.test(c()) && /Truck history/.test(c()) && /Maintenance plans/.test(c()), 'truck page has every section');
+  ok(/Truck 1965 \(C\)/.test(c()) && /Telegram PTI/.test(c()) && /Mileage history/.test(c()) && /Truck history/.test(c()) && /Maintenance plans/.test(c()), 'truck page has every section');
   ok(A.d.querySelector('.nv.on') && A.d.querySelector('.nv.on').dataset.v === 'trucks', 'sidebar keeps Trucks highlighted');
   ok(!!A.d.querySelector('#tpm [data-a=tpDel]') && !!A.d.querySelector('#tpm [data-a=rsQr]') && !!A.d.querySelector('#tpm [data-a=tpEdit]'), '"…" menu holds Edit, Roadside QR and Delete');
   const r0 = await realFetch(base + '/fleet/t1'); ok(r0.status === 200 && /<html/i.test(await r0.text()), 'server serves /fleet/<id>');
@@ -370,7 +370,7 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   r = await realFetch(base + '/api/roadside/' + 'x'.repeat(32)); ok(r.status === 404, 'a wrong token gets nothing');
   r = await realFetch(base + '/api/roadside/short'); ok(r.status === 404, 'a short token gets nothing');
   const R = await openPage('/r/' + tok); await sleep(600);
-  ok(/Unit #1965/.test(R.d.body.textContent) && /Registration/.test(R.d.body.textContent) && !!R.d.querySelector(`a[href*="/api/roadside/${tok}/f/"]`) && !R.d.querySelector('#lpw'), 'the /r/<token> page shows the documents without a login');
+  ok(/Truck 1965/.test(R.d.body.textContent) && /Registration/.test(R.d.body.textContent) && !!R.d.querySelector(`a[href*="/api/roadside/${tok}/f/"]`) && !R.d.querySelector('#lpw'), 'the /r/<token> page shows the documents without a login');
   const Rb = await openPage('/r/' + 'y'.repeat(32)); await sleep(600); ok(/no longer works/.test(Rb.d.body.textContent), 'a dead roadside link says so');
   A.click('[data-a=rsNew]'); await sleep(150); A.d.querySelector('#askY').click(); await sleep(1500);
   const tok2 = A.ev('byId(DB.trucks,"t1").rsTok'); r = await realFetch(base + '/api/roadside/' + tok);
@@ -422,6 +422,24 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   // languages still complete for the new screens
   for (const lg of ['uz', 'ru']) { A.ev(`S.lang="${lg}";TRK="t1";go("truck")`); await sleep(200); ok(!/\b(tp_|tv_|mh_|ls_|th_|tg_|rs_|mt_|um_)[a-z0-9]+\b/.test(A.d.querySelector('#c').textContent), lg + ': no missing translations on the truck page'); }
   A.ev('S.lang="en"');
+
+  // ---- Book parking: unit words, number matching, a unit parked elsewhere, End + Undo, Extend ----
+  A.ev('closeDr();closeMd();DB.trucks.push({id:"tW1",num:"Unit 128",company:DB.trucks[0].company,status:S.stat[0].id});DB.trailers.push({id:"lW1",num:"27V123",company:DB.trucks[0].company,type:"dry"})');
+  ok(A.ev('uCands(DB.trucks,"128").map(x=>x.id).join()') === 'tW1', '"128" finds "Unit 128"');
+  ok(/did you mean Unit 128/i.test(A.ev('unitWords("128 left the trailer",DB.trucks)') || ''), 'words in the unit number are refused, with the unit it means');
+  ok(A.ev('unitWords("Unit 128",DB.trucks)') === null && A.ev('unitWords("27V 123",DB.trailers)') === null, 'a real unit name and a spaced number are fine');
+  A.ev('DB.park.push({id:"pW1",kind:"trailer",uid:"lW1",loc:"7399 Graham Rd",from:today(),to:"2099-01-01",grp:"gW1"})');
+  A.ev('pkForm()'); await sleep(150);
+  A.ev('(()=>{const o={what:"trailer",tn:"",tl:"27V123",nco:"",loc:"100 Other St",bnum:"B9",from:today(),to:"2099-01-05"};if(!DR.cfg.check(o))DR.cfg.onSave(o)})()'); await sleep(150);
+  ok(/Already parked/.test(A.d.querySelector('#md').textContent) && /7399 Graham Rd/.test(A.d.querySelector('#md').textContent), 'a unit booked somewhere else is asked about before saving');
+  A.click('#pkcE'); await sleep(200);
+  ok(A.ev('byId(DB.park,"pW1").status') === 'closed' && A.ev('DB.park.some(p=>p.uid=="lW1"&&p.loc=="100 Other St"&&p.status!="closed")'), 'ending the old booking and saving the new one');
+  { const pid2 = A.ev('DB.park.find(p=>p.uid=="lW1"&&p.loc=="100 Other St").id');
+    A.ev('A.pkClose({dataset:{id:"' + pid2 + '"}})'); await sleep(50); ok(A.ev('byId(DB.park,"' + pid2 + '").status') === 'closed' && !!A.d.querySelector('#ts [data-a=tsUndo]'), 'End closes it at once, with Undo');
+    A.click('#ts [data-a=tsUndo]'); await sleep(50); ok(A.ev('byId(DB.park,"' + pid2 + '").status') !== 'closed', 'Undo brings it back');
+    A.ev('A.pkExt({dataset:{id:"' + pid2 + '"}})'); await sleep(150);
+    ok(A.d.querySelector('#f_tl').value === '27V123' && A.d.querySelector('#f_from').value === '2099-01-05' && A.d.querySelector('#f_to').value === '' && A.d.querySelector('#f_paid').checked, 'Extend: same unit and place, starts when the booking ends, asks the new date and the payment'); }
+  A.ev('closeDr();DB.park=DB.park.filter(p=>p.uid!="lW1");DB.trucks=DB.trucks.filter(x=>x.id!="tW1");DB.trailers=DB.trailers.filter(x=>x.id!="lW1")');
 
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} V5 CHECKS PASSED`);
   srv.close(); await pg.stop(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(errs.length ? 1 : 0);
