@@ -250,9 +250,9 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   // PM Service: manual (no Samsara) / auto (Samsara), company by company, GOOD / URGENT / OVERDUE
   A.ev(`(()=>{closeDr();const co=DB.trucks[0].company,T=[{id:"pmA",num:"PMA",company:co,miles:"100000"},{id:"pmB",num:"PMB",company:co,miles:"122500"},{id:"pmC",num:"PMC",company:co,miles:"130000",tsid:"sam1"}];DB.trucks.push(...T);DB.plans=DB.plans.filter(p=>!p.pm);
    DB.plans.push({id:"pm0",truck:T[0].id,name:"PM service",pm:1,everyMi:25000,lastMi:90000,lastDate:"2026-11-01"},{id:"pm1",truck:T[1].id,name:"PM service",pm:1,everyMi:25000,lastMi:100000,lastDate:"2026-10-01"},{id:"pm2",truck:T[2].id,name:"PM service",pm:1,everyMi:25000,lastMi:100000,lastDate:"2026-09-01"});go("pm");PG.pm=null;page()})()`); await sleep(200);
-  { const tx = A.d.querySelector('#c').textContent; ok(/Manual PM/.test(tx) && /Auto PM/.test(tx) && !!A.d.querySelector('.pmco') && /GOOD/.test(tx) && /URGENT/.test(tx), 'PM Service: Manual tab, company header rows, GOOD / URGENT badges'); }
+  { const tx = A.d.querySelector('#c').textContent; ok(/Manual PM/.test(tx) && /Auto PM/.test(tx) && !!A.d.querySelector('.pmco') && /OK/.test(tx) && /Due soon/.test(tx), 'PM Service: Manual tab, company header rows, OK / Due soon badges'); }
   ok(A.ev('pmRow(byId(DB.trucks,"pmA")).st') === 'ok' && A.ev('pmRow(byId(DB.trucks,"pmB")).st') === 'urg' && A.ev('pmRow(byId(DB.trucks,"pmC")).st') === 'over' && A.ev('pmRow(byId(DB.trucks,"pmB")).left') === 2500, 'next PM = last + 25,000; ≤3,000 left = URGENT, past it = OVERDUE');
-  A.click('[data-a=pmTab][data-v=auto]'); await sleep(120); ok(/OVERDUE/.test(A.d.querySelector('#c').textContent) && A.d.querySelectorAll('.pmt tr.rw').length === 1, 'Auto PM: the Samsara truck, OVERDUE');
+  A.click('[data-a=pmTab][data-v=auto]'); await sleep(120); ok(/Overdue/.test(A.d.querySelector('#c').textContent) && A.d.querySelectorAll('.pmt tr.rw').length === 1, 'Auto PM: the Samsara truck, Overdue');
   A.click('[data-a=pmTab][data-v=manual]'); await sleep(80);
   A.ev('pmForm("pmB")'); await sleep(120); ok(!!A.d.querySelector('#f_cur') && !!A.d.querySelector('#f_last') && A.d.querySelector('#f_date').value === A.ev('today()') && A.d.querySelector('#f_int').value === '25000', 'PM form (manual): current mileage, PM mileage, PM date (today, editable), interval 25,000');
   A.ev('(()=>{const o={cur:"123000",last:"123000",date:"2026-12-01",int:"25000",note:"oil + filters"};if(!DR.cfg.check(o))DR.cfg.onSave(o)})()'); await sleep(80);
@@ -275,7 +275,7 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   ok(!!A.d.querySelector('#md #sn_stk option[value="@today"]') && !!A.d.querySelector('#md input[name=sn_aud][value=not]') && !!A.d.querySelector('#md input[name=sn_aud][value=done]'), 'Send now (PTI): today’s plan or any sticker; to those who did not send / all / those who sent'); A.ev('closeMd()');
   A.ev('DB.plans=DB.plans.filter(p=>!p.pm);DB.trucks=DB.trucks.filter(t=>!/^pm[ABC]$/.test(t.id));save()');
   // who closed it
-  A.ev('closeDr();DB.issues.push({id:"icl",title:"X1",desc:"d",status:"open",pr:S.prio[0].id,created:Date.now()});go("today");page()'); await sleep(150);
+  A.ev('closeDr();DB.issues.push({id:"icl",title:"X1",desc:"d",status:"open",pr:S.prio[0].id,created:Date.now()});go("issues");page()'); await sleep(150);
   A.click('[data-a=toggleIssue][data-id=icl]'); await sleep(150);
   ok(A.ev('(()=>{const i=byId(DB.issues,"icl");return i.status=="closed"&&!!i.closedBy&&!!i.closedAt})()'), 'closing an issue records who closed it');
   A.ev('PG.fl="closed";page()'); await sleep(100);
