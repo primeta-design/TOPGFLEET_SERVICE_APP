@@ -134,6 +134,15 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpg-')); try { fs.chmodSync(
   jar = admJ; r = await call('PATCH', '/api/me', { prefs: { theme: 'forest', lang: 'uz' } }); ok(r.s === 200 && r.j.user.prefs.theme === 'forest' && r.j.user.prefs.lang === 'uz', 'theme and language are saved on the account');
   r = await call('PATCH', '/api/me', { prefs: { theme: 'evil', lang: 'xx' } }); ok(r.s === 200 && r.j.user.prefs.theme === 'forest', 'invalid theme is ignored');
   r = await call('GET', '/api/me'); ok(r.s === 200 && r.j.user.prefs.theme === 'forest' && r.j.user.prefs.lang === 'uz', 'saved theme comes with the account (any device)');
+  r = await call('GET', '/issues', undefined, { jar: {} }); ok(r.s === 200 && /<html/i.test(r.b), 'SPA route /issues (a reload on the Issues tab)');
+  // saved views: kept with the person (any device), checked, and they do not touch the theme
+  r = await call('PUT', '/api/me/views', { views: [{ id: 'v1', n: 'My parkings', v: 'parking', s: { tab: 'open', q: 'dallas', f: ['a', 'b'], deep: { x: 1 }, 'bad key!': 1 } }] });
+  ok(r.s === 200 && r.j.views.length === 1 && r.j.views[0].s.q === 'dallas' && Array.isArray(r.j.views[0].s.f) && !('deep' in r.j.views[0].s) && !('bad key!' in r.j.views[0].s), 'a saved view is stored (only simple values)');
+  r = await call('GET', '/api/me'); ok(r.j.user.prefs.views.length === 1 && r.j.user.prefs.views[0].n === 'My parkings' && r.j.user.prefs.theme === 'forest', 'saved views come with the account; the theme stays');
+  r = await call('PUT', '/api/me/views', { views: [{ id: 'v 1', n: 'x', v: 'parking' }] }); ok(r.s === 400, 'a bad view id is refused');
+  r = await call('PUT', '/api/me/views', { views: Array.from({ length: 41 }, (_, i) => ({ id: 'v' + i, n: 'n', v: 'trucks' })) }); ok(r.s === 400, 'more than 40 views are refused');
+  r = await call('PATCH', '/api/me', { prefs: { theme: 'mist' } }); r = await call('GET', '/api/me'); ok(r.j.user.prefs.views.length === 1 && r.j.user.prefs.theme === 'mist', 'changing the theme keeps the saved views');
+  r = await call('PATCH', '/api/me', { prefs: { theme: 'forest' } });
   jar = admJ;
   // profile photos + owner can block them
   const IMG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AL+AB//Z';
