@@ -381,6 +381,28 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // ---- company scope: only issues of the selected company's own units ----
   { const r = JSON.parse(A.ev('(()=>{const real=DB,t=real.trucks.find(x=>x.company&&String(x.num||"").trim());if(!t)return JSON.stringify({skip:1});const o=real.trucks.find(x=>x.company&&x.company!=t.company);real.issues.push({id:"zz1",title:t.num+" brake",status:"open"},{id:"zz2",title:"ZZ999 nowhere",status:"open"});const sc=scopeDB(real,t.company).issues.map(i=>i.id);real.issues=real.issues.filter(i=>i.id!="zz1"&&i.id!="zz2");return JSON.stringify({own:sc.includes("zz1"),stray:sc.includes("zz2")})})()'));
     ok(r.skip || (r.own && !r.stray), 'company view shows only issues of its own units: ' + JSON.stringify(r)); }
+  // ---- audit follow-up: parking KPI row, bulk documents, saved views on the account, one Shops Map search, Video Library, old Hook & Drop address ----
+  { const tid = A.ev('DB.trucks.find(x=>!x.archived).id'), tn = A.ev('DB.trucks.find(x=>!x.archived).num');
+    A.ev(`DB.park.push({id:"kp1",kind:"truck",uid:"${tid}",loc:"Yard",from:today(),to:ymd(new Date(Date.now()+864e5))});go("parking")`); await sleep(250);
+    const st = (A.d.querySelector('#c .stt') || {}).textContent || '';
+    ok(/Open bookings/.test(st) && /Ends within 2 days/.test(st) && /Past the end date/.test(st), 'Parking has the same KPI row as Trucks and PM: ' + st.slice(0, 90));
+    A.ev('DB.park=DB.park.filter(x=>x.id!="kp1")');
+    A.ev('go("documents")'); await sleep(200); ok(!!A.d.querySelector('[data-a=dcBulk]'), 'Documents: Upload many');
+    ok(A.ev(`buUnitOf("Unit_${tn} REG 2026.pdf")`) === tn && A.ev('buUnitOf("scan 99999999.pdf")') === '', 'the unit is read from the file name (none when no unit matches)');
+    const up = await (await A.w.fetch('/api/files', { method: 'POST', headers: { 'X-Requested-With': 'tf', 'Content-Type': 'application/pdf', 'X-Filename': 'reg.pdf' }, body: Buffer.from('%PDF-1.4\n%bulk\n') })).json();
+    A.ev('A.dcBulk()'); A.ev(`BU.rows.push({name:"Unit_${tn} REG.pdf",type:"application/pdf",size:15,done:1,id:"${up.id}",unit:buUnitOf("Unit_${tn} REG.pdf"),exp:"2027-01-31"},{name:"scan.pdf",type:"application/pdf",size:15,done:1,id:"${up.id}",unit:"",exp:""});buDraw()`);
+    const n0 = A.ev('DB.docs.length'); A.ev('A.buSave()'); await sleep(100);
+    ok(A.ev('DB.docs.length') === n0 && A.d.querySelectorAll('#bu_rows input.bad').length === 1, 'a file with no unit stops the save and is marked');
+    A.ev('A.buDel({dataset:{n:"1"}})'); A.ev('A.buSave()'); await sleep(300);
+    ok(A.ev('DB.docs.length') === n0 + 1 && A.ev(`(d=>d.type=="reg"&&d.exp=="2027-01-31"&&d.files.length==1&&d.files[0].id=="${up.id}"&&d.kind=="truck"&&truckNum(d.uid)=="${tn}")(DB.docs[DB.docs.length-1])`) === true, 'Upload many: one document per file, with its unit, type, expiry and file');
+    A.ev('go("parking")'); await sleep(150); A.ev('A.vwSave()'); await sleep(80); A.d.querySelector('#vw_n').value = 'Test view'; A.d.querySelector('#vw_go').click(); await sleep(500);
+    const me = await (await A.w.fetch('/api/me')).json();
+    ok((me.user.prefs.views || []).some(v => v.n === 'Test view' && v.v === 'parking'), 'a saved view is kept with the person on the server (any device)');
+    A.ev('localStorage.removeItem("tf_views")'); ok(/Test view/.test(A.ev('viewsMenu()')), 'the Views menu lists it from the account, not from this browser');
+    A.ev('vwPut([])'); await sleep(400);
+    ok(!/vnPlQ/.test(A.ev('(()=>{const o=S.myMap;S.myMap="1AbCdEfGhIjKlMnOp";const h=PAGES.vendors();S.myMap=o;return h})()')), 'Shops Map with a map: one search box (the one in the map), no second box over the list');
+    A.ev('go("vlib")'); await sleep(200); ok(!A.d.querySelector('[data-a=vlTab]') && /each truck/.test(A.d.querySelector('#c').textContent), 'Video Library: only the videos, live info points to the truck page');
+    A.ev('go("hookdrop")'); await sleep(250); ok(A.ev('V') === 'inspections' && A.ev('inS().tab') === 'hd', 'the old Hook & Drop address opens Inspections → Hook / drop'); }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} UI2 CHECKS PASSED`);
   srv.close(); await pg.stop(); process.exit(errs.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
