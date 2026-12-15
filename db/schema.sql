@@ -156,6 +156,8 @@ DO $$ BEGIN
   END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS records_ws_coll ON records(ws,coll);
+-- the public roadside page (/api/roadside/:tok) finds a truck by its secret token: an index instead of reading every record each time
+CREATE INDEX IF NOT EXISTS records_rstok ON records ((data->>'rsTok')) WHERE coll='trucks';
 
 -- settings changes awaiting the super-owner's approval (one row per workspace+key, newest wins)
 CREATE TABLE IF NOT EXISTS pending_settings (
