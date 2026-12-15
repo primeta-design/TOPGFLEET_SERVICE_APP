@@ -252,6 +252,78 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpg-')); try { fs.chmodSync(
   r = await call('POST', '/api/sync', { kv: { compEd: [] } }); ok(r.s === 403, 'allowed member cannot change the list');
   r = await call('GET', '/api/state'); ok(r.j.S.teams[0].cos.length === 2 && r.j.S.compEd.includes(zid), 'everyone reads the teams');
   jar = admJ; r = await call('POST', '/api/sync', { kv: { compEd: [] } }); ok(r.s === 200, 'owner takes the right back');
+  // ---- phase 1: compression, ETag/304, security headers, vendor files, deep health, own limit for settings, field-level saves ----
+  { const raw = (method, url, headers = {}) => new Promise(r => { const h = { Host: 'localhost:' + port, 'X-Requested-With': 'tf', ...headers }; if (jar.v && !headers.nocookie) h.Cookie = 'tf_sid=' + jar.v; delete h.nocookie;
+      const rq = http.request({ port, method, path: url, headers: h }, res => { const bs = []; res.on('data', d => bs.push(d)); res.on('end', () => r({ s: res.statusCode, h: res.headers, buf: Buffer.concat(bs) })); }); rq.end(); });
+    const zl = require('zlib');
+    // SV-1: JSON answers are compressed when the browser accepts it; small ones and plain requests are not
+    let a = await raw('GET', '/api/state', { 'Accept-Encoding': 'identity' }), g = await raw('GET', '/api/state', { 'Accept-Encoding': 'gzip' }), b = await raw('GET', '/api/state', { 'Accept-Encoding': 'br, gzip' });
+    ok(a.s === 200 && !a.h['content-encoding'] && a.buf.length > 1024, 'state without Accept-Encoding comes as it is (' + a.buf.length + ' B)');
+    ok(g.h['content-encoding'] === 'gzip' && /accept-encoding/i.test(g.h.vary || '') && g.buf.length < a.buf.length && zl.gunzipSync(g.buf).equals(a.buf), 'state with gzip: smaller (' + g.buf.length + ' B) and identical once unpacked');
+    ok(b.h['content-encoding'] === 'br' && zl.brotliDecompressSync(b.buf).equals(a.buf), 'state with brotli: identical once unpacked (' + b.buf.length + ' B)');
+    a = await raw('GET', '/healthz', { 'Accept-Encoding': 'gzip' }); ok(a.s === 200 && !a.h['content-encoding'] && a.buf.toString() === 'ok', 'a tiny answer is not compressed');
+    // SV-3: ETag → 304 when nothing changed
+    const et = (await raw('GET', '/api/state', {})).h.etag; ok(!!et, 'state has an ETag');
+    a = await raw('GET', '/api/state', { 'If-None-Match': et }); ok(a.s === 304 && a.buf.length === 0, 'state with If-None-Match and nothing changed: 304, no body');
+    await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 'etx1', d: { num: 'E1' } }] }); a = await raw('GET', '/api/state', { 'If-None-Match': et }); ok(a.s === 200 && a.buf.length > 0, 'after a change the same ETag gets the new state');
+    await call('POST', '/api/sync', { deletes: [{ c: 'trucks', id: 'etx1' }] });
+    // the page itself: compressed once, strong ETag, 304 on a repeat visit
+    const p0 = await raw('GET', '/', { 'Accept-Encoding': 'identity', nocookie: 1 }), p1 = await raw('GET', '/', { 'Accept-Encoding': 'gzip', nocookie: 1 });
+    ok(p0.s === 200 && /text\/html/.test(p0.h['content-type']) && p0.buf.equals(fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'))), 'the page is served as it is on disk');
+    ok(p1.h['content-encoding'] === 'gzip' && zl.gunzipSync(p1.buf).equals(p0.buf) && p1.buf.length < p0.buf.length / 2, 'the page is gzip-compressed (' + p0.buf.length + ' → ' + p1.buf.length + ' B)');
+    ok(/^"[^"]+"$/.test(p1.h.etag || '') && p1.h['cache-control'] === 'no-cache', 'the page has a strong ETag and must be re-checked');
+    a = await raw('GET', '/', { 'If-None-Match': p1.h.etag, nocookie: 1 }); ok(a.s === 304, 'a repeat visit of the page: 304');
+    a = await raw('GET', '/trucks'.replace('trucks', 'dashboard'), { 'Accept-Encoding': 'gzip', nocookie: 1 }); ok(a.s === 200 && a.h['content-encoding'] === 'gzip', 'an app address (/dashboard) is the same compressed page');
+    a = await raw('HEAD', '/', { nocookie: 1 }); ok(a.s === 200 && a.buf.length === 0, 'HEAD of the page works');
+    for (let i = 0; i < 40 && !(await raw('GET', '/', { 'Accept-Encoding': 'br', nocookie: 1 })).h['content-encoding']; i++) await new Promise(r => setTimeout(r, 250));
+    a = await raw('GET', '/', { 'Accept-Encoding': 'br', nocookie: 1 }); ok(a.h['content-encoding'] === 'br' && zl.brotliDecompressSync(a.buf).equals(p0.buf) && a.buf.length < p1.buf.length, 'then the page is brotli-compressed, smaller still (' + a.buf.length + ' B)');
+    // SV-5: no code or fonts from other sites
+    const csp = p0.h['content-security-policy'] || ''; ok(!/unpkg|fonts\.g/.test(csp) && /font-src 'self'/.test(csp) && /connect-src 'self';/.test(csp), 'the security policy no longer allows unpkg or Google Fonts: ' + csp.slice(0, 120));
+    const html = p0.buf.toString(); ok(!/unpkg\.com|fonts\.googleapis|fonts\.gstatic/.test(html) && /\/vendor\/fonts\/fonts\.css/.test(html) && /\/vendor\/leaflet\/leaflet\.js/.test(html), 'the page asks for Leaflet and the fonts from its own address');
+    a = await raw('GET', '/vendor/leaflet/leaflet.js', { 'Accept-Encoding': 'gzip', nocookie: 1 }); ok(a.s === 200 && /javascript/.test(a.h['content-type']) && /max-age=/.test(a.h['cache-control'] || '') && a.h['content-encoding'] === 'gzip', 'Leaflet is served from /vendor, cached and compressed');
+    for (const f of ['/vendor/leaflet/leaflet.css', '/vendor/leaflet/images/marker-icon.png', '/vendor/fonts/fonts.css', '/vendor/fonts/inter-latin-wght-normal.woff2', '/vendor/fonts/geist-latin-wght-normal.woff2', '/vendor/fonts/inter-cyrillic-wght-normal.woff2']) { a = await raw('GET', f, { nocookie: 1 }); ok(a.s === 200 && a.buf.length > 500, f + ' is served'); }
+    const fcss = (await raw('GET', '/vendor/fonts/fonts.css', { nocookie: 1 })).buf.toString(); ok(/font-family:'Inter'/.test(fcss) && /font-family:'Geist'/.test(fcss) && /cyrillic/.test(fcss), 'fonts.css defines Inter and Geist with Latin and Cyrillic');
+    // SV-7: deep health check
+    a = await raw('GET', '/healthz?deep=1', { nocookie: 1 }); ok(a.s === 200 && a.buf.toString() === 'ok', '/healthz?deep=1 asks the database and says ok');
+    a = await raw('GET', '/healthz', { nocookie: 1 }); ok(a.s === 200 && a.buf.toString() === 'ok', '/healthz stays as it was');
+    // SV-9: the roadside lookup has its index
+    const ix = await require('../lib/db').q("SELECT indexdef FROM pg_indexes WHERE indexname='records_rstok'"); ok(ix.rows.length === 1 && /rsTok/.test(ix.rows[0].indexdef) && /trucks/.test(ix.rows[0].indexdef), 'index on the roadside token exists');
+    // SV-8: saving theme / language has its own limit (not the 12-per-10-minutes login one)
+    let last = 0; for (let i = 0; i < 61; i++) last = (await raw('PATCH', '/api/me', { 'Content-Type': 'application/json', 'X-Forwarded-For': '10.7.7.7' })).s;
+    ok(last === 429, 'PATCH /api/me: the 61st call in 10 minutes is refused (own limit)');
+    a = await raw('POST', '/api/login', { 'Content-Type': 'application/json', 'X-Forwarded-For': '10.7.7.7', nocookie: 1 }); ok(a.s !== 429, 'the login limit is a separate bucket');
+  }
+  { // SV-2: field-level saves
+    const get = async id => (await call('GET', '/api/state')).j.DB.trucks.find(x => x.id === id);
+    let r = await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 'tp1', d: { num: 'P1', notes: 'a', status: 'ok', miles: 100, doc: { b: 1, a: 2 } } }] }); ok(r.s === 200, 'new record, saved whole');
+    r = await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 'tp1', d: { num: 'P1', notes: 'A edit', status: 'ok', miles: 100, doc: { b: 1, a: 2 } }, k: ['notes'], b: { notes: 'a' } }] }); ok(r.s === 200, 'person A changes notes');
+    r = await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 'tp1', d: { num: 'P1', notes: 'a', status: 'down', miles: 100, doc: { b: 1, a: 2 } }, k: ['status'], b: { status: 'ok' } }] }); ok(r.s === 200, 'person B (still looking at the old copy) changes status');
+    let t = await get('tp1'); ok(t.notes === 'A edit' && t.status === 'down' && t.miles === 100 && t.num === 'P1', 'both changes are there: ' + JSON.stringify(t));
+    r = await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 'tp1', d: { num: 'P1', notes: 'C edit', status: 'down' }, k: ['notes'], b: { notes: 'a' } }] });
+    ok(r.s === 409 && r.j.error === 'conflict' && r.j.items.length === 1 && r.j.items[0].id === 'tp1' && r.j.items[0].cur.notes === 'A edit', 'the same field changed by two people: 409 with the current copy');
+    t = await get('tp1'); ok(t.notes === 'A edit', 'a refused save changes nothing');
+    r = await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 'tp1', d: { num: 'P1', notes: 'A edit', status: 'down' }, k: ['notes'], b: { notes: 'a' } }] }); ok(r.s === 200, 'both people made the same change: no clash');
+    r = await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 'tp1', d: { num: 'P1', status: 'down', miles: 100, doc: { a: 2, b: 1 } }, k: ['notes'], b: { notes: 'A edit' } }] }); t = await get('tp1');
+    ok(r.s === 200 && t.notes === undefined && t.status === 'down' && t.miles === 100, 'a removed field is removed on the server too');
+    r = await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 'tp1', d: { num: 'P1', status: 'down', miles: 100, doc: { a: 2, b: 1 } }, k: ['doc'], b: { doc: { a: 2, b: 1 } } }] }); ok(r.s === 200, 'key order inside a nested value does not cause a false clash');
+    r = await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 'tp9', d: { num: 'P9', notes: 'new' }, k: ['notes'], b: {} }] }); t = await get('tp9'); ok(r.s === 200 && t && t.notes === 'new' && t.num === 'P9', 'a patch for a record the server does not have is saved whole');
+    r = await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 'tp1', d: { num: 'WHOLE' } }] }); t = await get('tp1'); ok(r.s === 200 && t.num === 'WHOLE' && t.status === undefined, 'an old-style save (no k / b) still replaces the whole record');
+    for (const bad of [{ k: 'notes', b: {} }, { k: [], b: {} }, { k: ['notes'] }, { b: {} }, { k: ['__proto__'], b: {} }, { k: ['a b'], b: {} }, { k: ['notes'], b: [] }]) { r = await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 'tp1', d: { num: 'X' }, ...bad }] }); ok(r.s === 400, 'a malformed patch is refused: ' + JSON.stringify(bad)); }
+    t = await get('tp1'); ok(t.num === 'WHOLE', 'and nothing was written');
+    // two saves of the same record at the same moment: neither loses its own field
+    await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 'tp2', d: { num: 'P2' } }] });
+    const rs = await Promise.all([1, 2, 3, 4, 5, 6].map(i => call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 'tp2', d: { num: 'P2', ['f' + i]: i }, k: ['f' + i], b: {} }] })));
+    t = await get('tp2'); ok(rs.every(x => x.s === 200) && [1, 2, 3, 4, 5, 6].every(i => t['f' + i] === i), 'six saves at once, each of a different field: all six fields are kept: ' + JSON.stringify(t));
+    await call('POST', '/api/sync', { deletes: [{ c: 'trucks', id: 'tp1' }, { c: 'trucks', id: 'tp2' }, { c: 'trucks', id: 'tp9' }] }); }
+  { // AD-12 / DC-2: the "Due soon" lead time and the "required documents" are settings; a wrong value is refused
+    let r = await call('POST', '/api/sync', { kv: { pmWarn: { mi: 3000, days: 14 } } }); ok(r.s === 200, 'the "Due soon" lead time can be saved');
+    r = await call('GET', '/api/state'); ok(r.j.S.pmWarn && r.j.S.pmWarn.days === 14 && r.j.S.pmWarn.mi === 3000, 'and comes back for everyone');
+    for (const bad of [{ mi: 3000, days: 0 }, { mi: 50, days: 14 }, { mi: 3000, days: 400 }, { mi: 3000.5, days: 14 }, { mi: '3000', days: 14 }, [], 'x', null]) { r = await call('POST', '/api/sync', { kv: { pmWarn: bad } }); ok(r.s === 400, 'a lead time like ' + JSON.stringify(bad) + ' is refused'); }
+    r = await call('POST', '/api/sync', { kv: { docReq: { truck: ['reg', 'ins'], trailer: ['reg'] } } }); ok(r.s === 200, 'the required documents can be saved');
+    r = await call('GET', '/api/state'); ok(JSON.stringify(r.j.S.docReq) === '{"truck":["reg","ins"],"trailer":["reg"]}', 'and come back');
+    for (const bad of [{ truck: ['xx'] }, { bus: ['reg'] }, ['reg'], { truck: 'reg' }, { truck: ['reg', 'ins', 'ann', 'perm', 'reg'] }, null]) { r = await call('POST', '/api/sync', { kv: { docReq: bad } }); ok(r.s === 400, 'required documents like ' + JSON.stringify(bad) + ' are refused'); }
+    r = await call('GET', '/api/state'); ok(r.j.S.pmWarn.days === 14 && JSON.stringify(r.j.S.docReq) === '{"truck":["reg","ins"],"trailer":["reg"]}', 'a refused value changes nothing');
+    r = await call('POST', '/api/sync', { kv: { pmWarn: { mi: 5000, days: 30 }, docReq: { truck: ['reg', 'ins', 'ann'], trailer: ['reg', 'ins'] } } }); ok(r.s === 200, 'back to the defaults'); }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} CHECKS PASSED`);
   srv.close(); await pg.stop(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(errs.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
