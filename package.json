@@ -15,7 +15,8 @@
     "test:pti": "node test/pti.js",
     "test:sam": "node test/sam.js",
     "test:ws": "node test/ws.js",
-    "test:i18n": "node test/i18n.js"
+    "test:i18n": "node test/i18n.js",
+    "test:attn": "node test/attn.js"
   },
   "dependencies": {
     "express": "^4.21.2",
