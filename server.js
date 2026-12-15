@@ -2,6 +2,8 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
+const zlib = require('zlib');
+const crypto = require('crypto');
 const { pool, q, migrate } = require('./lib/db');
 const C = require('./lib/crypto');
 const TG = require('./lib/telegram');
@@ -16,7 +18,7 @@ const LOGIN_MAX = +process.env.RATE_LOGIN_MAX || 12;
 const SESSION_HOURS = 12, PW_STAGE_MIN = 10, LOCK_AFTER = 5, LOCK_MIN = 15;
 const COLLS = new Set(['trucks', 'trailers', 'drivers', 'issues', 'plans', 'svc', 'docs', 'inv', 'vend', 'links', 'hist', 'insp', 'park']);
 const KV_FLEET = new Set(['pti', 'ck', 'ph']);          // fleet-wide documents (members may write)
-const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg', 'pmTrig', 'pmCfg', 'pmWarn', 'mods', 'apprv'];   // admin-only
+const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg', 'pmTrig', 'pmCfg', 'pmWarn', 'mods', 'apprv', 'docReq'];   // admin-only
 const ROLES = new Set(['admin', 'member', 'driver']);
 
 const app = express();
@@ -26,8 +28,8 @@ app.disable('x-powered-by');
 // ---------- security headers ----------
 app.use((req, res, next) => {
   res.setHeader('Content-Security-Policy',
-    "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; " +
-    "font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://server.arcgisonline.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://unpkg.com https://*.googleapis.com https://*.gstatic.com https://*.ggpht.com https://*.googleusercontent.com https://*.google.com; connect-src 'self' https://*.googleapis.com; media-src 'self' blob:; worker-src blob:; frame-src 'none'; child-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+    "font-src 'self'; img-src 'self' data: blob: https://server.arcgisonline.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://*.googleapis.com https://*.gstatic.com https://*.ggpht.com https://*.googleusercontent.com https://*.google.com; connect-src 'self'; media-src 'self' blob:; worker-src blob:; frame-src 'none'; child-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -50,6 +52,32 @@ function limit(name, max, windowMs) {
   };
 }
 setInterval(() => { const now = Date.now(); for (const [k, a] of hits) if (!a.length || now - a[a.length - 1] > 3600e3) hits.delete(k); }, 600e3).unref();
+
+
+// ---------- compression: JSON and text answers are sent brotli / gzip (the page itself is compressed once, see sendIndex) ----------
+app.use((req, res, next) => {
+  const ae = String(req.headers['accept-encoding'] || '');
+  const enc = /\bbr\b/.test(ae) ? 'br' : /\bgzip\b/.test(ae) ? 'gzip' : '';
+  if (!enc || req.method === 'HEAD') return next();
+  const end = res.end, write = res.write; let wrote = false;
+  res.write = function (...a) { wrote = true; return write.apply(this, a); };
+  res.end = function (chunk, encoding, cb) {
+    const type = String(res.getHeader('Content-Type') || ''), cc = String(res.getHeader('Cache-Control') || '');
+    if (wrote || res.headersSent || chunk == null || typeof chunk === 'function' || res.statusCode < 200 || res.statusCode === 204 || res.statusCode === 206 || res.statusCode === 304 || res.getHeader('Content-Encoding') || res.getHeader('Content-Range') || /no-transform/i.test(cc) || !/^(text\/|application\/(json|javascript|xml)|image\/svg)/i.test(type)) return end.apply(this, arguments);
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), typeof encoding === 'string' ? encoding : 'utf8');
+    if (buf.length < 1024) return end.apply(this, arguments);
+    const self = this, back = () => end.call(self, chunk, typeof encoding === 'string' ? encoding : undefined, typeof encoding === 'function' ? encoding : cb);
+    const done = (e, out) => {
+      if (e || !out || out.length >= buf.length) return back();
+      self.setHeader('Content-Encoding', enc); self.setHeader('Content-Length', out.length); self.vary('Accept-Encoding');
+      end.call(self, out);
+    };
+    if (enc === 'br') zlib.brotliCompress(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buf.length } }, done);
+    else zlib.gzip(buf, { level: 6 }, done);
+    return this;
+  };
+  next();
+});
 
 app.use('/api', limit('api', 600, 60e3));
 app.use(express.json({ limit: '2mb' }));
@@ -233,7 +261,7 @@ app.put('/api/me/views', limit('views', 120, 10 * 60e3), auth(), wrap(async (req
   await q('UPDATE users SET prefs=$2 WHERE id=$1', [req.u.id, JSON.stringify({ ...(req.u.prefs || {}), views: out })]);
   res.json({ ok: true, views: out });
 }));
-app.patch('/api/me', limit('login', LOGIN_MAX, 10 * 60e3), auth(), wrap(async (req, res) => {
+app.patch('/api/me', limit('me', 60, 10 * 60e3), auth(), wrap(async (req, res) => {
   const b = req.body || {}, u = req.u, set = {}; let pendMsg = null;
   if (b.name !== undefined) { const n = String(b.name).trim(); if (!n || n.length > 100) return res.status(400).json({ error: 'bad' }); set.name = n; }
   if (b.username !== undefined) { const x = String(b.username).trim().toLowerCase(); if (!/^[a-z0-9._-]{3,30}$/.test(x)) return res.status(400).json({ error: 'bad' }); set.username = x; }
@@ -471,46 +499,73 @@ async function wsBrand(req) {
   return { name, logo };
 }
 
+// ---------- saving one record: the page sends only the fields it changed (SV-2) ----------
+// A record may come as {c,id,d,k,b}: d = the whole record as the page has it, k = the fields the page changed, b = what those fields were when the page last loaded them.
+// Only the changed fields are put on the server's current copy, so two people editing different fields of one record both keep their work. If both changed the SAME field to different things, nothing is saved and the answer is 409 with the current copy.
+const canon = v => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v === undefined ? null : v);   // key order does not matter (Postgres jsonb reorders keys)
+const patchOk = x => Array.isArray(x.k) && x.k.length >= 1 && x.k.length <= 200 && x.k.every(f => typeof f === 'string' && /^[A-Za-z0-9_.$-]{1,60}$/.test(f) && f !== '__proto__' && f !== 'constructor' && f !== 'prototype') && x.b && typeof x.b === 'object' && !Array.isArray(x.b) && JSON.stringify(x.b).length <= 100000;
+// the server's current copy + the page's changed fields; null when another person changed the same field to something else
+function mergePatch(x, cur) {
+  if (x.k.some(f => canon(cur[f]) !== canon(x.b[f]) && canon(cur[f]) !== canon(x.d[f]))) return null;
+  const m = { ...cur }; for (const f of x.k) { if (x.d[f] === undefined) delete m[f]; else m[f] = x.d[f]; }
+  m.id = x.id; return m;
+}
 app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, res) => {
   const { upserts = [], deletes = [], kv = {} } = req.body || {};
   if (!Array.isArray(upserts) || !Array.isArray(deletes) || typeof kv !== 'object' || upserts.length + deletes.length > 2000) return res.status(400).json({ error: 'bad' });
   for (const x of upserts) if (!COLLS.has(x.c) || !okId(x.id) || typeof x.d !== 'object' || !x.d || JSON.stringify(x.d).length > 100000) return res.status(400).json({ error: 'bad' });
   for (const x of deletes) if (!COLLS.has(x.c) || !okId(x.id)) return res.status(400).json({ error: 'bad' });
+  const mergedFrom = new Map();   // record -> the copy it was merged onto
+  {   // field-level saves: put the changed fields on the current copy, before anything else looks at the record
+    const pat = upserts.filter(x => x.k !== undefined || x.b !== undefined);
+    if (pat.some(x => !patchOk(x))) return res.status(400).json({ error: 'bad' });
+    if (pat.length) {
+      const cur = new Map((await q('SELECT coll,id,data FROM records WHERE ws=$1 AND id=ANY($2)', [req.ws, pat.map(x => x.id)])).rows.map(r => [r.coll + ':' + r.id, r.data])), clash = [];
+      for (const x of pat) {
+        const c = cur.get(x.c + ':' + x.id); if (!c) continue;   // not on the server any more: the page's copy is saved whole
+        const m = mergePatch(x, c); if (!m) { clash.push({ c: x.c, id: x.id, cur: c }); continue; }
+        if (JSON.stringify(m).length > 100000) return res.status(400).json({ error: 'bad' });
+        x.d = m; mergedFrom.set(x, c);
+      }
+      if (clash.length) return res.status(409).json({ error: 'conflict', items: clash });
+    }
+  }
   if (!req.u.is_owner && deletes.some(x => x.c === 'park')) { const pe = await kvGet(req.ws, 'pkDel'); if (!(Array.isArray(pe) && pe.includes(req.u.id))) return res.status(403).json({ error: 'owner' }); }   // closed parking records: only the owner, or people the owner approved, may delete
   if (!req.u.is_owner && deletes.some(x => x.c === 'vend')) return res.status(403).json({ error: 'owner' });   // only the owner may delete a vendor
   { const lim = [...await denyOf(req.u), ...await roOf(req.u)]; if (lim.length) { const blocked = new Set(lim.flatMap(k => SECTION_COLLS[k] || [])), pmLim = lim.includes('pm'), isPm = x => x.c === 'plans' && x.d && x.d.pm;   /* a PM service plan (pm:1) belongs to the PM section, the other plans to Maintenance */
     if (upserts.some(x => isPm(x) ? pmLim : blocked.has(x.c)) || deletes.some(x => blocked.has(x.c)) || (pmLim && (kv.pmCfg !== undefined || kv.pmTrig !== undefined)) || (lim.includes('pti') && kv.pti !== undefined)) return res.status(403).json({ error: 'section' }); } }
   const kvKeys = Object.keys(kv);
   for (const k of kvKeys) {
-    if (KV_FLEET.has(k)) { if (JSON.stringify(kv[k]).length > 400000) return res.status(400).json({ error: 'bad' }); }
+    if (KV_FLEET.has(k)) { if (JSON.stringify(kv[k]).length > 400000) return res.status(400).json({ error: 'bad', key: k }); }
     else if (SETTING_KEYS.includes(k)) {
       let okk = req.u.role === 'admin' || !!req.u.is_owner;
-      if (k === 'prioEd' || k === 'compEd' || k === 'intEd' || k === 'stEd' || k === 'pkDel' || k === 'pkSend' || k === 'pinMove' || k === 'ptiTrigEd') { okk = !!req.u.is_owner; if (!(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(okId))) return res.status(400).json({ error: 'bad' }); }
+      if (k === 'prioEd' || k === 'compEd' || k === 'intEd' || k === 'stEd' || k === 'pkDel' || k === 'pkSend' || k === 'pinMove' || k === 'ptiTrigEd') { okk = !!req.u.is_owner; if (!(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(okId))) return res.status(400).json({ error: 'bad', key: k }); }
       else if (k === 'stat') { const pe = await kvGet(req.ws, 'stEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); }   // truck statuses: owner, or people the owner approved
-      else if (k === 'tstat') { const pe = await kvGet(req.ws, 'stEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); if (!(Array.isArray(kv[k]) && kv[k].length >= 1 && kv[k].length <= 40 && kv[k].every(x => x && okId(x.id) && typeof x.n === 'string' && x.n.length <= 60))) return res.status(400).json({ error: 'bad' }); }   // trailer statuses: owner, or people the owner allowed
-      else if (k === 'pmTrig') { const pe = await kvGet(req.ws, 'ptiTrigEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad' }); }   // the PM mileage keyword: same people as the PTI trigger word
-      else if (k === 'ptiTrig') { const pe = await kvGet(req.ws, 'ptiTrigEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad' }); }   // the PTI trigger word: owner, or people the owner approved
+      else if (k === 'tstat') { const pe = await kvGet(req.ws, 'stEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); if (!(Array.isArray(kv[k]) && kv[k].length >= 1 && kv[k].length <= 40 && kv[k].every(x => x && okId(x.id) && typeof x.n === 'string' && x.n.length <= 60))) return res.status(400).json({ error: 'bad', key: k }); }   // trailer statuses: owner, or people the owner allowed
+      else if (k === 'pmTrig') { const pe = await kvGet(req.ws, 'ptiTrigEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad', key: k }); }   // the PM mileage keyword: same people as the PTI trigger word
+      else if (k === 'ptiTrig') { const pe = await kvGet(req.ws, 'ptiTrigEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad', key: k }); }   // the PTI trigger word: owner, or people the owner approved
       else if (k === 'ptiCfg' || k === 'pmCfg') {   // the PTI stickers + daily messages: like the Telegram settings (owner, or people allowed to change integrations)
         okk = await canInt(req.u); const c = kv[k], it = x => x && typeof x === 'object' && (x.file === undefined || x.file === '' || okId(x.file)) && (x.mime === undefined || (typeof x.mime === 'string' && x.mime.length <= 80)) && (x.name === undefined || (typeof x.name === 'string' && x.name.length <= 160)) && (x.id === undefined || okId(x.id)) && (x.stk === undefined || x.stk === '' || okId(x.stk)) && (x.poster === undefined || x.poster === '' || okId(x.poster));
-        if (!(c && typeof c === 'object' && !Array.isArray(c) && (c.stickers === undefined || (Array.isArray(c.stickers) && c.stickers.length <= 30 && c.stickers.every(x => it(x) && (x.files === undefined || (Array.isArray(x.files) && x.files.length <= 10 && x.files.every(it))) && (x.cap === undefined || (typeof x.cap === 'string' && x.cap.length <= 1000))))) && (c.days === undefined || (c.days && typeof c.days === 'object' && Object.entries(c.days).every(([d, x]) => /^[1-7]$/.test(d) && it(x) && (x.text === undefined || (typeof x.text === 'string' && x.text.length <= 3500))))) && (c.tagPos === undefined || c.tagPos === 'start' || c.tagPos === 'end') && (c.co === undefined || (c.co && typeof c.co === 'object' && !Array.isArray(c.co) && Object.keys(c.co).length <= 100 && Object.entries(c.co).every(([k, v]) => okId(k) && v && typeof v === 'object' && (v.days === undefined || (v.days && typeof v.days === 'object' && Object.entries(v.days).every(([d, x]) => /^[1-7]$/.test(d) && it(x) && (x.text === undefined || (typeof x.text === 'string' && x.text.length <= 3500)))))))))) return res.status(400).json({ error: 'bad' });
+        if (!(c && typeof c === 'object' && !Array.isArray(c) && (c.stickers === undefined || (Array.isArray(c.stickers) && c.stickers.length <= 30 && c.stickers.every(x => it(x) && (x.files === undefined || (Array.isArray(x.files) && x.files.length <= 10 && x.files.every(it))) && (x.cap === undefined || (typeof x.cap === 'string' && x.cap.length <= 1000))))) && (c.days === undefined || (c.days && typeof c.days === 'object' && Object.entries(c.days).every(([d, x]) => /^[1-7]$/.test(d) && it(x) && (x.text === undefined || (typeof x.text === 'string' && x.text.length <= 3500))))) && (c.tagPos === undefined || c.tagPos === 'start' || c.tagPos === 'end') && (c.co === undefined || (c.co && typeof c.co === 'object' && !Array.isArray(c.co) && Object.keys(c.co).length <= 100 && Object.entries(c.co).every(([k, v]) => okId(k) && v && typeof v === 'object' && (v.days === undefined || (v.days && typeof v.days === 'object' && Object.entries(v.days).every(([d, x]) => /^[1-7]$/.test(d) && it(x) && (x.text === undefined || (typeof x.text === 'string' && x.text.length <= 3500)))))))))) return res.status(400).json({ error: 'bad', key: k });
       }
       else if (k === 'prio') { const pe = await kvGet(req.ws, 'prioEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); }   // priorities: owner, or people the owner allowed
       else if (k === 'comps' || k === 'teams') { const pe = await kvGet(req.ws, 'compEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); }   // companies and teams: owner, or people the owner allowed
       if (k === 'tg' || k === 'tmAcc') {
         okk = await canInt(req.u);
         if (k === 'tg') { const g = kv[k], idOk = v => v === undefined || v === '' || (typeof v === 'string' && /^-?\d{5,20}$/.test(v)), tzOk = v => { try { new Intl.DateTimeFormat('en', { timeZone: v }); return typeof v === 'string' && v.length < 60; } catch { return false; } };
-          if (!(g && typeof g === 'object' && !Array.isArray(g) && idOk(g.work) && (g.topic === undefined || g.topic === '' || /^\d{1,12}$/.test(String(g.topic))) && (g.tz === undefined || g.tz === '' || tzOk(g.tz)) && (g.times === undefined || (Array.isArray(g.times) && g.times.length <= 24 && g.times.every(x => /^\d\d:\d\d$/.test(x)))) && idOk(g.ptiGrp) && (g.ptiTime === undefined || g.ptiTime === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(g.ptiTime)) && (g.ptiOn === undefined || typeof g.ptiOn === 'boolean'))) return res.status(400).json({ error: 'bad' }); }
+          if (!(g && typeof g === 'object' && !Array.isArray(g) && idOk(g.work) && (g.topic === undefined || g.topic === '' || /^\d{1,12}$/.test(String(g.topic))) && (g.tz === undefined || g.tz === '' || tzOk(g.tz)) && (g.times === undefined || (Array.isArray(g.times) && g.times.length <= 24 && g.times.every(x => /^\d\d:\d\d$/.test(x)))) && idOk(g.ptiGrp) && (g.ptiTime === undefined || g.ptiTime === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(g.ptiTime)) && (g.ptiOn === undefined || typeof g.ptiOn === 'boolean'))) return res.status(400).json({ error: 'bad', key: k }); }
       }
-      if (k === 'hideF') { const h = kv[k], okL = L => L === undefined || (Array.isArray(L) && L.length <= 20 && L.every(x => typeof x === 'string' && /^[a-z]{1,12}$/.test(x))); if (!(h && typeof h === 'object' && !Array.isArray(h) && okL(h.tr) && okL(h.tl))) return res.status(400).json({ error: 'bad' }); okk = !!req.u.is_owner; }   // hidden truck / trailer fields: the owner only
-      if (k === 'comps' && !(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(c => c && okId(c.id) && typeof c.n === 'string' && c.n.length <= 120 && ['inv', 'mgr'].every(f => c[f] === undefined || c[f] === '' || (typeof c[f] === 'string' && /^-?\d{5,20}$/.test(c[f])))))) return res.status(400).json({ error: 'bad' });
-      if (k === 'pmWarn') { const w = kv[k]; if (!(w && typeof w === 'object' && !Array.isArray(w) && Number.isInteger(w.mi) && w.mi >= 100 && w.mi <= 100000 && Number.isInteger(w.days) && w.days >= 1 && w.days <= 365)) return res.status(400).json({ error: 'bad' }); }   // when PM shows "due soon"
-      if (k === 'apprv') { okk = !!req.u.is_owner; const a = kv[k]; if (!(a && typeof a === 'object' && !Array.isArray(a) && (a.over === undefined || (Number.isInteger(a.over) && a.over > 0 && a.over <= 10000000)))) return res.status(400).json({ error: 'bad' }); }   // invoices over this wait for the owner
-      if (k === 'mods') { const m = kv[k], MODS = ['park', 'inv', 'shops', 'pm', 'docs', 'insp', 'pti', 'sam']; if (!(m && typeof m === 'object' && !Array.isArray(m) && Object.keys(m).every(x => MODS.includes(x) && m[x] === false))) return res.status(400).json({ error: 'bad' }); }   // modules switched off
-      if (k === 'myMap') { okk = !!req.u.is_owner; if (!(kv[k] === '' || (typeof kv[k] === 'string' && /^[A-Za-z0-9_-]{10,80}$/.test(kv[k])))) return res.status(400).json({ error: 'bad' }); }
-      if (k === 'vnLay') { okk = !!req.u.is_owner; const L = kv[k], num = v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 5000; if (!(L && typeof L === 'object' && !Array.isArray(L) && Object.keys(L).every(w => ['list', 'bar', 'exit', 'back'].includes(w) && L[w] && typeof L[w] === 'object' && Object.values(L[w]).every(num)))) return res.status(400).json({ error: 'bad' }); }
-      if (k === 'teams' && !(Array.isArray(kv[k]) && kv[k].length <= 100 && kv[k].every(x => x && okId(x.id) && typeof x.n === 'string' && x.n.length <= 80 && (!x.resp || okId(x.resp)) && (x.resps === undefined || (Array.isArray(x.resps) && x.resps.length <= 20 && x.resps.every(okId))) && Array.isArray(x.cos) && x.cos.every(okId)))) return res.status(400).json({ error: 'bad' });
-      if (!okk) return res.status(403).json({ error: 'role' }); if (JSON.stringify(kv[k]).length > 100000) return res.status(400).json({ error: 'bad' }); }
-    else return res.status(400).json({ error: 'bad' });
+      if (k === 'hideF') { const h = kv[k], okL = L => L === undefined || (Array.isArray(L) && L.length <= 20 && L.every(x => typeof x === 'string' && /^[a-z]{1,12}$/.test(x))); if (!(h && typeof h === 'object' && !Array.isArray(h) && okL(h.tr) && okL(h.tl))) return res.status(400).json({ error: 'bad', key: k }); okk = !!req.u.is_owner; }   // hidden truck / trailer fields: the owner only
+      if (k === 'comps' && !(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(c => c && okId(c.id) && typeof c.n === 'string' && c.n.length <= 120 && ['inv', 'mgr'].every(f => c[f] === undefined || c[f] === '' || (typeof c[f] === 'string' && /^-?\d{5,20}$/.test(c[f])))))) return res.status(400).json({ error: 'bad', key: k });
+      if (k === 'pmWarn') { const w = kv[k]; if (!(w && typeof w === 'object' && !Array.isArray(w) && Number.isInteger(w.mi) && w.mi >= 100 && w.mi <= 100000 && Number.isInteger(w.days) && w.days >= 1 && w.days <= 365)) return res.status(400).json({ error: 'bad', key: k }); }   // when PM shows "due soon"
+      if (k === 'docReq') { const d = kv[k]; if (!(d && typeof d === 'object' && !Array.isArray(d) && Object.keys(d).every(x => x === 'truck' || x === 'trailer') && Object.values(d).every(L => Array.isArray(L) && L.length <= 4 && L.every(y => ['reg', 'ins', 'ann', 'perm'].includes(y))))) return res.status(400).json({ error: 'bad', key: k }); }   // the documents every truck / trailer must have
+      if (k === 'apprv') { okk = !!req.u.is_owner; const a = kv[k]; if (!(a && typeof a === 'object' && !Array.isArray(a) && (a.over === undefined || (Number.isInteger(a.over) && a.over > 0 && a.over <= 10000000)))) return res.status(400).json({ error: 'bad', key: k }); }   // invoices over this wait for the owner
+      if (k === 'mods') { const m = kv[k], MODS = ['park', 'inv', 'shops', 'pm', 'docs', 'insp', 'pti', 'sam']; if (!(m && typeof m === 'object' && !Array.isArray(m) && Object.keys(m).every(x => MODS.includes(x) && m[x] === false))) return res.status(400).json({ error: 'bad', key: k }); }   // modules switched off
+      if (k === 'myMap') { okk = !!req.u.is_owner; if (!(kv[k] === '' || (typeof kv[k] === 'string' && /^[A-Za-z0-9_-]{10,80}$/.test(kv[k])))) return res.status(400).json({ error: 'bad', key: k }); }
+      if (k === 'vnLay') { okk = !!req.u.is_owner; const L = kv[k], num = v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 5000; if (!(L && typeof L === 'object' && !Array.isArray(L) && Object.keys(L).every(w => ['list', 'bar', 'exit', 'back'].includes(w) && L[w] && typeof L[w] === 'object' && Object.values(L[w]).every(num)))) return res.status(400).json({ error: 'bad', key: k }); }
+      if (k === 'teams' && !(Array.isArray(kv[k]) && kv[k].length <= 100 && kv[k].every(x => x && okId(x.id) && typeof x.n === 'string' && x.n.length <= 80 && (!x.resp || okId(x.resp)) && (x.resps === undefined || (Array.isArray(x.resps) && x.resps.length <= 20 && x.resps.every(okId))) && Array.isArray(x.cos) && x.cos.every(okId)))) return res.status(400).json({ error: 'bad', key: k });
+      if (!okk) return res.status(403).json({ error: 'role', key: k }); if (JSON.stringify(kv[k]).length > 100000) return res.status(400).json({ error: 'bad', key: k }); }
+    else return res.status(400).json({ error: 'bad', key: k });
   }
   const A = allowedOf(req.u);
   if (A) {
@@ -568,6 +623,15 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
     await cl.query('BEGIN');
     for (const x of upserts) {
       x.d.id = x.id;
+      const was = mergedFrom.get(x);
+      if (was) {   // a field-level save: look at the record again under a lock; if it changed since it was merged, merge again
+        const row = (await cl.query('SELECT data FROM records WHERE ws=$1 AND coll=$2 AND id=$3 FOR UPDATE', [req.ws, x.c, x.id])).rows[0];
+        if (row && canon(row.data) !== canon(was)) {
+          const m = mergePatch(x, row.data);
+          if (!m) { await cl.query('ROLLBACK'); return res.status(409).json({ error: 'conflict', items: [{ c: x.c, id: x.id, cur: row.data }] }); }
+          x.d = m;
+        }
+      }
       await cl.query(`INSERT INTO records(ws,coll,id,data,updated_by) VALUES($5,$1,$2,$3,$4) ON CONFLICT (ws,coll,id) DO UPDATE SET data=EXCLUDED.data, updated_at=now(), updated_by=EXCLUDED.updated_by`, [x.c, x.id, JSON.stringify(x.d), req.u.id, req.ws]);
     }
     for (const x of deletes) await cl.query('DELETE FROM records WHERE ws=$3 AND coll=$1 AND id=$2', [x.c, x.id, req.ws]);
@@ -1127,7 +1191,13 @@ app.get('/api/ai/log', limit('ailog', 30, 60e3), auth(), ownerOnly, mainOnly, wr
   const u = String(req.query.user || 'all'); if (u !== 'all' && !okId(u)) return res.status(400).json({ error: 'bad' });
   const days = Math.min(3650, Math.max(0, parseInt(req.query.days, 10) || 0)); audit(req.u.id, 'ai.log.read', u, { days }, req.ip); res.json(await TG.ai().logRows(u, days));
 }));
-app.get('/healthz', (req, res) => res.type('text').send('ok'));
+app.get('/healthz', (req, res, next) => {
+  if (req.query.deep === undefined) return res.type('text').send('ok');   // the plain address stays as it was (Railway restarts the app on it)
+  limit('hz', 60, 60e3)(req, res, async () => {   // ?deep=1 also asks the database
+    try { await Promise.race([q('SELECT 1'), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 3000))]); res.type('text').send('ok'); }
+    catch (e) { res.status(503).type('text').send('db'); }
+  });
+});
 // ---------- one truck -> its Telegram group in one click (bot deep link ?startgroup=CODE) ----------
 app.post('/api/tg/truck-link', limit('tgtruck', 30, 10 * 60e3), auth(), staff, wrap(async (req, res) => {
   const id = (req.body || {}).truck; if (!okId(id)) return res.status(400).json({ error: 'bad' });
@@ -1168,12 +1238,42 @@ const TM = TELEM.make({ q, C, audit, loadAll, allowedOf });
 TM.routes(app, { auth, staff, intOk, wrap, limit, okId, denyOf, roOf, mainOnly });
 const SL = require('./lib/samlive').make(TM.h, { q, audit, loadAll, allowedOf, dataDir: DATA_DIR }); SL.routes(app, { auth, staff, wrap, limit, denyOf, roOf, mainOnly });
 app.use('/api', (req, res) => res.status(404).json({ error: 'none' }));
-app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html', maxAge: 0, setHeaders: r => r.setHeader('Cache-Control', 'no-cache') }));
+// text files that are sent often (the page, Leaflet, fonts.css) are read and compressed ONCE (gzip now, brotli as soon as it is ready) and answered from memory with a strong ETag
+const FCACHE = new Map();
+function fileCached(file) {
+  const st = fs.statSync(file), sig = st.mtimeMs + ':' + st.size; let e = FCACHE.get(file);
+  if (e && e.sig === sig) return e;
+  const raw = fs.readFileSync(file); e = { sig, raw, etag: '"' + crypto.createHash('sha1').update(raw).digest('base64').replace(/=+$/, '') + '"', gz: null, br: null };
+  if (raw.length > 1024) { e.gz = zlib.gzipSync(raw, { level: 9 }); zlib.brotliCompress(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } }, (er, b) => { if (!er && FCACHE.get(file) === e) e.br = b; }); }
+  FCACHE.set(file, e); return e;
+}
+function sendCached(req, res, file, type, cache) {
+  let e; try { e = fileCached(file); } catch (er) { return false; }
+  res.setHeader('Content-Type', type); res.setHeader('Cache-Control', cache); res.setHeader('ETag', e.etag); res.vary('Accept-Encoding');
+  if (req.fresh) { res.status(304).end(); return true; }
+  const ae = String(req.headers['accept-encoding'] || ''); let body = e.raw;
+  if (e.br && /\bbr\b/.test(ae)) { body = e.br; res.setHeader('Content-Encoding', 'br'); }
+  else if (e.gz && /\bgzip\b/.test(ae)) { body = e.gz; res.setHeader('Content-Encoding', 'gzip'); }
+  res.setHeader('Content-Length', body.length); res.end(req.method === 'HEAD' ? undefined : body); return true;
+}
+const INDEX_FILE = path.join(__dirname, 'public', 'index.html');   // about 1 MB: 3x smaller on the wire
+const sendIndex = (req, res) => sendCached(req, res, INDEX_FILE, 'text/html; charset=utf-8', 'no-cache') || res.status(404).type('text').send('Not found');
+app.get(['/', '/index.html'], sendIndex);
+// Leaflet and the fonts live here instead of unpkg / Google Fonts
+const VENDOR = path.join(__dirname, 'public', 'vendor'), VTYPE = { '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };
+app.get('/vendor/*', (req, res, next) => {
+  const f = path.join(VENDOR, String(req.params[0] || '')), t = VTYPE[path.extname(f).toLowerCase()];
+  if (!f.startsWith(VENDOR + path.sep)) return next();
+  if (t && sendCached(req, res, f, t, 'public, max-age=604800')) return;
+  next();
+});
+app.use('/vendor', express.static(VENDOR, { maxAge: '7d' }));   // pictures and font files (already compressed)
+app.use(express.static(path.join(__dirname, 'public'), { index: false, maxAge: 0, setHeaders: r => r.setHeader('Cache-Control', 'no-cache') }));
 const PAGES = new Set(['dashboard', 'alerts', 'fleet', 'trailers', 'hook-drop', 'drivers', 'maintenance', 'pti', 'inspections', 'documents', 'violation-report', 'invoices', 'vendors', 'parking', 'ai', 'ai-expenses', 'profile', 'companies', 'pti-groups', 'pti-report', 'pm-service', 'pm-resources', 'video-library', 'workspaces', 'issues']);
-app.get('/invite/:t', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'index.html')); });
-app.get('/fleet/:id', (req, res, next) => okId(req.params.id) ? (res.setHeader('Cache-Control', 'no-cache'), res.sendFile(path.join(__dirname, 'public', 'index.html'))) : next());
-app.get('/r/:tok', (req, res, next) => okTok(req.params.tok) ? (res.setHeader('Cache-Control', 'no-cache'), res.setHeader('Referrer-Policy', 'no-referrer'), res.sendFile(path.join(__dirname, 'public', 'index.html'))) : next());
-app.get('/:page', (req, res, next) => PAGES.has(req.params.page) ? (res.setHeader('Cache-Control', 'no-cache'), res.sendFile(path.join(__dirname, 'public', 'index.html'))) : next());
+app.get('/invite/:t', sendIndex);
+app.get('/fleet/:id', (req, res, next) => okId(req.params.id) ? sendIndex(req, res) : next());
+app.get('/r/:tok', (req, res, next) => okTok(req.params.tok) ? (res.setHeader('Referrer-Policy', 'no-referrer'), sendIndex(req, res)) : next());
+app.get('/:page', (req, res, next) => PAGES.has(req.params.page) ? sendIndex(req, res) : next());
 app.use((req, res) => res.status(404).type('text').send('Not found'));
 
 // ---------- start ----------
