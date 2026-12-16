@@ -2001,10 +2001,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     A.ev(`(()=>{const st=S.stat[0].id,d=n=>addDays(today(),n);
       S.comps.push({id:"i_c1",n:"Iota Lines",c:"#0ea5e9"},{id:"i_c2",n:"Kappa Haul",c:"#f59e0b"});
       DB.trucks.push({id:"i_t1",num:"I-401",company:"i_c1",status:st,miles:"1000",tg:"-1004010"},{id:"i_t2",num:"I-402",company:"i_c2",status:st,miles:"1000",tg:"-1004020"});
-      DB.trailers.push({id:"i_l1",num:"I-TL9",company:"i_c2",type:"Dry Van"});
-      DB.park.push({id:"ip1",kind:"truck",uid:"i_t1",loc:"Yard",from:d(-9),to:d(-4),status:"open"},{id:"ip2",kind:"truck",uid:"i_t1",loc:"Yard",from:d(-4),to:d(3),status:"open"},{id:"ip3",kind:"trailer",uid:"i_l1",loc:"Yard 2",from:d(-2),to:d(1),status:"open"},{id:"ip4",kind:"truck",uid:"i_t2",loc:"Old",from:d(-30),to:d(-20),status:"closed"});
+      DB.trailers.push({id:"i_l1",num:"I-TL9",company:"i_c2",type:"Dry Van"},{id:"i_l2",num:"I-TL8",company:"i_c1",type:"Dry Van"});
+      DB.park.push({id:"ip1",kind:"truck",uid:"i_t1",loc:"Yard",from:d(-9),to:d(-4),status:"open"},{id:"ip2",kind:"truck",uid:"i_t1",loc:"Yard",from:d(-4),to:d(3),status:"open"},{id:"ip3",kind:"trailer",uid:"i_l1",loc:"Yard 2",from:d(-2),to:d(1),status:"open"},{id:"ip5",kind:"trailer",uid:"i_l2",loc:"Yard",from:d(-4),to:d(3),status:"open"},{id:"ip4",kind:"truck",uid:"i_t2",loc:"Old",from:d(-30),to:d(-20),status:"closed"});
       setCur("all")})()`);
-    ok(A.ev('vnPkOpen().filter(p=>p.id.startsWith("ip")).map(p=>p.id).join()') === 'ip2,ip3', 'Shops Map: one open booking per unit (the newest), no closed ones (' + A.ev('vnPkOpen().filter(p=>p.id.startsWith("ip")).map(p=>p.id).join()') + ')');
+    ok(A.ev('vnPkOpen().filter(p=>p.id.startsWith("ip")).map(p=>p.id).sort().join()') === 'ip2,ip3,ip5', 'Shops Map: one open booking per unit (the newest), no closed ones (' + A.ev('vnPkOpen().filter(p=>p.id.startsWith("ip")).map(p=>p.id).join()') + ')');
+    ok(A.ev('vnPkItems().filter(i=>/I-40|I-TL/.test(i.title)).map(i=>i.title).sort().join("|")') === 'P · Trailer I-TL9 · Kappa Haul|P · Truck I-401 + Trailer I-TL8 · Iota Lines', 'Shops Map chips: a truck and its trailer on one booking are ONE chip (' + A.ev('vnPkItems().filter(i=>/I-40|I-TL/.test(i.title)).map(i=>i.title).join("|")') + ')');
     A.ev('setCur("i_c2")');
     ok(A.ev('vnPkOpen().filter(p=>p.id.startsWith("ip")).map(p=>p.id).join()') === 'ip3', 'Shops Map follows the company picked at the top');
     A.ev('setCur("all")');
@@ -2044,10 +2045,38 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     A.ev('closeDr()');
     // fault history
     A.ev(`(()=>{const iso=d=>new Date(Date.now()-d*864e5).toISOString();window.api=async()=>({s:404,j:{}});go("vlib");const s=vlS();s.tab="info";s.sel={kind:"vehicle",sid:"9",acc:"a",name:"1",num:"1"};s.info={kind:"vehicle",sid:"9",acc:"a",name:"1",faults:{at:iso(0),codes:[{src:"J1939",code:"SPN 1 · FMI 1",desc:"x",n:2}]}};s.fh={days:30,sid:"9",t:Date.now(),dd:30,data:{days:30,from:iso(30),to:iso(0),snaps:3,codes:[{src:"J1939",code:"SPN 1 · FMI 1",desc:"x",first:iso(9),last:iso(0),since:iso(9),active:true,episodes:2,n:2,cleared:null},{src:"J1939",code:"SPN 7 · FMI 2",desc:"y",first:iso(20),last:iso(15),since:iso(20),active:false,episodes:1,n:1,cleared:iso(15)}]}};page()})()`); await sleep(400);
-    ok(qa('#c .vlfh tr').length === 3 && /Active/.test(q('#c .vlfh').textContent) && /Cleared/.test(q('#c .vlfh').textContent), 'fault history lists active and cleared codes');
+    ok(qa('#c .vlfh .vlfc').length === 2 && !q('#c .vlfh table'), 'fault history is short by default: one line per code, no big table');
+    A.click('#c .vlfh [data-a=vlFhTog]'); await sleep(150);
+    ok(qa('#c .vlfh tr').length === 3 && /Active/.test(q('#c .vlfh').textContent) && /Cleared/.test(q('#c .vlfh').textContent), 'fault history opens to the full table: active and cleared codes');
+    A.click('#c .vlfh [data-a=vlFhTog]'); await sleep(100);
     ok(/Active since/i.test(q('#c').textContent), 'the active fault table shows since when');
     // tidy up
-    A.ev(`(()=>{DB.park=DB.park.filter(p=>!p.id.startsWith("ip"));DB.trucks=DB.trucks.filter(x=>!x.id.startsWith("i_"));DB.trailers=DB.trailers.filter(x=>x.id!="i_l1");DB.issues=DB.issues.filter(x=>x.id!="i_is1");S.comps=S.comps.filter(c=>!c.id.startsWith("i_c"));setCur("all");PG={};go("today")})()`); await sleep(200);
+    A.ev(`(()=>{DB.park=DB.park.filter(p=>!p.id.startsWith("ip"));DB.trucks=DB.trucks.filter(x=>!x.id.startsWith("i_"));DB.trailers=DB.trailers.filter(x=>!x.id.startsWith("i_l"));DB.issues=DB.issues.filter(x=>x.id!="i_is1");S.comps=S.comps.filter(c=>!c.id.startsWith("i_c"));setCur("all");PG={};go("today")})()`); await sleep(200);
+  }
+  // ---- Phase 5: PTIs a week per company; Shops Map issue units from Samsara ----
+  {
+    A.ev('USER.owner=true;USER.ro=[];USER.deny=[];S.mods={}');
+    const q = s => A.d.querySelector(s), qa = s => [...A.d.querySelectorAll(s)];
+    A.ev('if(!S.comps.some(c=>c.id=="j_c1"))S.comps.push({id:"j_c1",n:"Juliet Lines",c:"#0ea5e9"});S.ptiCfg={stickers:[],days:{}};setCur("all");go("pti")'); await sleep(300);
+    ok(!!q('#c [data-a=ptiPer]'), 'PTI Resources has the "PTIs a week" choice');
+    A.click('#c [data-a=ptiPer][data-v="2"]'); await sleep(150);
+    ok(A.ev('S.ptiCfg.per') === 2 && qa('#c [data-a=ptiPer].on').map(b => b.dataset.v).join() === '2', 'All companies: 2 a week is the general number');
+    A.ev('setCur("j_c1");page()'); await sleep(200);
+    A.click('#c [data-a=ptiPer][data-v="3"]'); await sleep(150);
+    ok(A.ev('S.ptiCfg.co.j_c1.per') === 3 && A.ev('S.ptiCfg.per') === 2, 'one company picked: 3 a week for that company only');
+    A.click('#c [data-a=ptiPerAll]'); await sleep(150);
+    ok(A.ev('!(S.ptiCfg.co&&S.ptiCfg.co.j_c1)') && qa('#c [data-a=ptiPer].on').map(b => b.dataset.v).join() === '2', 'back to the general number for that company');
+    A.ev('delete S.ptiCfg.per;setCur("all")');
+    // Shops Map: an issue on a Samsara unit needs no typed location
+    A.ev(`(()=>{const st=S.stat[0].id;DB.trucks.push({id:"j_t1",num:"J-501",company:"j_c1",status:st,miles:"1",tsid:"123",gps:{lat:36.1,lng:-115.1,at:new Date().toISOString(),sp:0}},{id:"j_t2",num:"J-502",company:"j_c1",status:st,miles:"1"});
+      DB.issues.push({id:"j_i1",title:"J-501",desc:"x",pr:S.prio[0].id,status:"open",created:Date.now()},{id:"j_i2",title:"J-502",desc:"x",pr:S.prio[0].id,status:"open",created:Date.now()})})()`);
+    const i1 = 'byId(DB.issues,"j_i1")', i2 = 'byId(DB.issues,"j_i2")';
+    ok(A.ev('vnTkHas(' + i1 + ')') === true && A.ev('vnTkLive(' + i1 + ')!==null'), 'issue on a Samsara unit: it has a position without any location typed');
+    ok(/Samsara/.test(A.ev('vnTkTip(' + i1 + ')')) && !/Add one/.test(A.ev('vnTkTip(' + i1 + ')')), 'its tip says Samsara, never "add a location" (' + A.ev('vnTkTip(' + i1 + ')') + ')');
+    ok(A.ev('vnTkHas(' + i2 + ')') === false && /Add one/.test(A.ev('vnTkTip(' + i2 + ')')), 'a unit without Samsara and no location still asks for one');
+    A.ev(i2 + '.loc="Dallas, TX"');
+    ok(A.ev('vnTkHas(' + i2 + ')') === true && A.ev('vnTkTip(' + i2 + ')') === 'Dallas, TX', 'a unit without Samsara uses the typed location');
+    A.ev(`(()=>{DB.issues=DB.issues.filter(x=>!x.id.startsWith("j_i"));DB.trucks=DB.trucks.filter(x=>!x.id.startsWith("j_t"));S.comps=S.comps.filter(c=>c.id!="j_c1");S.ptiCfg={};setCur("all");PG={};go("today")})()`); await sleep(200);
   }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} UI2 CHECKS PASSED`);
   srv.close(); await pg.stop(); process.exit(errs.length ? 1 : 0);

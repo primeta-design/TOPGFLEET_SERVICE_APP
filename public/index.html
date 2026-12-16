@@ -2418,7 +2418,7 @@ Object.assign(D,{pacc_lv_none:["No access","Ruxsat yo‘q","Нет доступ�
 pacc_deny:["You don’t have access to do this. This section is read only for you.","Sizda bu amalga ruxsat yo‘q. Bu bo‘lim siz uchun faqat o‘qish.","У вас нет доступа к этому действию. Раздел только для чтения."],
 pacc_banner:["Read only: you can look at this section but not change anything in it.","Faqat o‘qish: bu bo‘limni ko‘rasiz, lekin hech narsani o‘zgartira olmaysiz.","Только чтение: раздел можно смотреть, но нельзя ничего менять."],
 pacc_md_s:["Choose for each person: No access, Only read (can look, cannot change) or Can edit. Saved at once.","Har odam uchun tanlang: Ruxsat yo‘q, Faqat o‘qish (ko‘radi, o‘zgartira olmaydi) yoki Tahrirlay oladi. Darrov saqlanadi.","Для каждого выберите: Нет доступа, Только чтение (смотрит, не меняет) или Может менять. Сохраняется сразу."]});
-const RO_A=/^(vpSet|vpRe|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|alPdf|ivCpmPdf|vlFhDays|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView)$/;
+const RO_A=/^(vpSet|vpRe|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView)$/;
 const RO_C=/^(ivF|tlF|inF|trSort|ivSel|ivAll|ivDate|vpDate|advComp|tgF)$/;
 const RO_I=/^(vsI|trq|tlq|iq|gq|drQ|dcQ|hdQ|inQ|ivQ|ivUnit|vnQ|vnQ0|vnN0|vnPlQ|tgF)$/;
 function roBlock(re,name){if(!aiSrv()||USER.owner||pageMode(V)!="read"||re.test(name))return false;toast(t("pacc_deny"),"er");return true}
@@ -2730,6 +2730,18 @@ Object.assign(D,{
  pk_back_inv:["Back to the invoice", "Invoice’ga qaytish", "Назад к счёту"],
  iv_cpm_pdf:["Cost per mile (PDF)", "Bir mildagi xarajat (PDF)", "Стоимость мили (PDF)"],
  pdf_empty:["Nothing to export.", "Eksport qilinadigan narsa yo‘q.", "Нечего экспортировать."]
+});
+Object.assign(D,{
+ vl_fh_sum:["{0} codes · {1} active", "{0} ta kod · {1} tasi faol", "{0} кодов · {1} активных"],
+ vl_fh_all:["Show all {0}", "Hammasini ko‘rsatish ({0})", "Показать все ({0})"],
+ vl_fh_less:["Show less", "Qisqartirish", "Свернуть"],
+ pt_per_h:["PTIs a week", "Haftasiga nechta PTI", "Сколько PTI в неделю"],
+ pt_per_s:["How many PTI videos each truck must send every week. This is the general number; pick a company at the top to give it its own.", "Har bir truck haftasiga nechta PTI yuborishi kerak. Bu umumiy son; kompaniyaga alohida berish uchun tepadan kompaniyani tanlang.", "Сколько PTI должен присылать каждый трак в неделю. Это общее число; чтобы задать своё для компании, выберите её сверху."],
+ pt_per_sc:["For this company. With 2 or 3 a week the bot asks for the next one only after one is accepted (2 a week: from Wednesday; 3 a week: Tuesday, then Thursday).", "Shu kompaniya uchun. Haftasiga 2 yoki 3 bo‘lsa, bot keyingisini oldingisi qabul qilingandan keyingina so‘raydi (2 bo‘lsa: chorshanbadan; 3 bo‘lsa: seshanba, keyin payshanba).", "Для этой компании. При 2–3 в неделю бот просит следующее только после принятия предыдущего (2 в неделю: со среды; 3: вторник, затем четверг)."],
+ pt_per_n:["{0}× a week", "haftasiga {0} marta", "{0} раз в неделю"],
+ pt_per_own:["own", "alohida", "своё"],
+ pt_r_part:["{0} of {1} this week — next one still due", "Bu hafta {0} / {1} — keyingisi kutilmoqda", "На этой неделе {0} из {1} — ждём следующее"],
+ tk_sam_none:["Samsara has no position for this unit yet.", "Samsara bu unit uchun hali joy bermadi.", "Samsara пока не дал позицию этого юнита."]
 });
 /* ----- plain-language errors: every server code gets a sentence, an unknown one gets a general message ----- */
 Object.assign(D,{
@@ -3413,33 +3425,38 @@ A.vnPpShare=el=>{const pp=VM.pp;if(!pp)return;const u="https://www.google.com/ma
  const fb=()=>{const ta=document.createElement("textarea");ta.value=u;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand("copy")}catch(e){}ta.remove();ok?vnCopiedNear(el):window.open(u,"_blank","noopener")};
  try{navigator.clipboard.writeText(u).then(()=>vnCopiedNear(el),fb)}catch(e){fb()}};
 Object.assign(D,{f_loc:["Current location","Hozirgi joylashuv","Текущее местоположение"],f_loc_ph:["City, State, address or coordinates","Shahar, shtat, manzil yoki koordinata","Город, штат, адрес или координаты"],f_loc_h:["Shown on the Shops Map. Click the unit there to jump to this place.","Shops Map xaritasida ko‘rinadi. U yerda unitni bossangiz, shu joyga o‘tadi.","Показывается на карте магазинов. Нажмите на юнит, чтобы перейти сюда."],tk_bar:["Trucks with issues","Muammoli truck’lar","Траки с проблемами"],tk_noloc:["No current location on this issue. Add one in the issue.","Bu muammoda joylashuv yo‘q. Muammoni tahrirlab qo‘shing.","В проблеме нет местоположения. Добавьте его."],tk_nf:["Could not find this location on the map.","Bu joy xaritadan topilmadi.","Не удалось найти место на карте."]});
+const vnTkUnit=i=>{const n=String(i.title||"").trim().replace(/^#\s*/,"").toLowerCase();if(!n)return null;const m=[...DB.trucks,...DB.trailers].filter(x=>!x.archived&&String(x.num).toLowerCase()==n);if(m.length>1){const c=curSel(),k=c!="all"&&m.find(x=>x.company==c);return k||m[0]}return m[0]||null};
+const vnTkSam=i=>{if(i.pk)return null;const u=vnTkUnit(i);return u&&u.tsid?u:null};   // a unit that is on Samsara
+const vnTkLive=i=>{const u=vnTkSam(i);return u?liveOf(u):null};
+const vnTkHas=i=>i.pk?!!(i.loc||"").trim():!!(vnTkLive(i)||(i.loc||"").trim());
+const vnTkTip=i=>{if(i.pk)return (i.loc||"").trim()||t("tk_noloc");const l=vnTkLive(i);if(l)return (l.place||l.lat.toFixed(3)+", "+l.lng.toFixed(3))+" · Samsara · "+t("tv_upd",lvAgoS(l));const m=(i.loc||"").trim();return m||(vnTkSam(i)?t("tk_sam_none"):t("tk_noloc"))};
 const vnTkIss=()=>{const cur=curSel(),src=cur=="all"?DB.issues:scopeDB(DB,cur).issues;return src.filter(i=>i.status!="closed"&&(i.title||"").trim())};
-const vnPkItems=()=>vnPkOpen().map(p=>{const u=p.kind=="trailer"?byId(DB.trailers,p.uid):byId(DB.trucks,p.uid);return u?{id:"p:"+p.id,pk:1,p,u,loc:p.loc,title:"P · "+(p.kind=="trailer"?t("pk_trailer"):t("pk_truck"))+" "+u.num+vnCoSfx(u)}:null}).filter(Boolean);
+const vnPkItems=()=>{const by=new Map(),isTl=p=>p.kind=="trailer";vnPkOpen().forEach(p=>{const u=isTl(p)?byId(DB.trailers,p.uid):byId(DB.trucks,p.uid);if(!u)return;const k=[u.company||"",(p.loc||"").trim().toLowerCase(),p.from||"",p.to||""].join("|"),nm=(isTl(p)?t("pk_trailer"):t("pk_truck"))+" "+u.num;let o=by.get(k);if(!o){by.set(k,{id:"p:"+p.id,pk:1,p,u,loc:p.loc,T:[],R:[],co:vnCoSfx(u)});o=by.get(k)}(isTl(p)?o.R:o.T).push(nm);if(!isTl(p)&&isTl(o.p)){o.p=p;o.u=u;o.id="p:"+p.id}});return [...by.values()].map(o=>({id:o.id,pk:1,p:o.p,u:o.u,loc:o.loc,title:"P · "+[...o.T,...o.R].join(" + ")+o.co}))};
 function vnTkRender(){const el=$("#vtk");if(!el)return;const L2=vnTkIss(),PK=vnPkItems(),ALL=[...L2,...PK];VM.tkOpen=VM.tkOpen||{};VM.tkOrd=(VM.tkOrd||[]).filter(id=>VM.tkOpen[id]&&ALL.some(i=>i.id==id));
  const pr=i=>{const q=S.prio.find(x=>x.id==i.pr);return q?q.n:""},card="background:var(--pn);color:var(--tx);border-radius:10px;box-shadow:0 4px 14px #0009";
- const chip=i=>{const o=!!VM.tkOpen[i.id],has=!!(i.loc||"").trim(),go=i.pk?"vnPkGo":"vnTkGo",dot=i.pk?"#7c5cf2":"#ef4444";return `<div style="${card};border:1px solid ${VM.tkAct==i.id||o?"#6d5df6":"var(--ln)"};overflow:hidden;display:flex;align-items:stretch"><button data-a="${go}" data-id="${esc(i.pk?i.p.id:i.id)}" title="${esc(has?i.loc:t("tk_noloc"))}" style="border:0;background:none;color:var(--tx);padding:8px 10px;font:700 13px Inter,system-ui,sans-serif;cursor:pointer;display:flex;gap:6px;align-items:center;${has?"":"opacity:.6"}"><span style="width:8px;height:8px;border-radius:50%;background:${has?dot:"#888"}"></span>${esc(i.title)}</button><button data-a="vnTkTog" data-id="${esc(i.id)}" aria-expanded="${o}" aria-label="${esc(t("f_desc"))}" style="border:0;border-left:1px solid var(--ln);background:none;color:var(--mu);padding:0 10px;cursor:pointer;transition:transform .15s;transform:rotate(${o?180:0}deg)">▲</button></div>`};
+ const chip=i=>{const o=!!VM.tkOpen[i.id],has=vnTkHas(i),go=i.pk?"vnPkGo":"vnTkGo",dot=i.pk?"#7c5cf2":"#ef4444";return `<div style="${card};border:1px solid ${VM.tkAct==i.id||o?"#6d5df6":"var(--ln)"};overflow:hidden;display:flex;align-items:stretch"><button data-a="${go}" data-id="${esc(i.pk?i.p.id:i.id)}" title="${esc(vnTkTip(i))}" style="border:0;background:none;color:var(--tx);padding:8px 10px;font:700 13px Inter,system-ui,sans-serif;cursor:pointer;display:flex;gap:6px;align-items:center;${has?"":"opacity:.6"}"><span style="width:8px;height:8px;border-radius:50%;background:${has?dot:"#888"}"></span>${esc(i.title)}</button><button data-a="vnTkTog" data-id="${esc(i.id)}" aria-expanded="${o}" aria-label="${esc(t("f_desc"))}" style="border:0;border-left:1px solid var(--ln);background:none;color:var(--mu);padding:0 10px;cursor:pointer;transition:transform .15s;transform:rotate(${o?180:0}deg)">▲</button></div>`};
  const dline=(k,v)=>v?`<div style="color:var(--mu);font-size:12px;margin-top:3px"><b style="color:var(--tx)">${esc(k)}:</b> ${esc(v)}</div>`:"";
- const detOf=i=>{const has=!!(i.loc||"").trim();
+ const detOf=i=>{
   if(i.pk){const p=i.p,d=p.to?dd(p.to):null;return `<div style="${card};border:1px solid var(--ln);padding:9px 12px;width:min(340px,100%);box-sizing:border-box;word-break:break-word"><div style="font:700 13px Inter,system-ui,sans-serif">${esc(i.title)}</div>${dline(t("pk_loc"),p.loc)}${dline(t("pk_from")+" → "+t("pk_to"),(p.from?fd(p.from):"–")+" → "+(p.to?fd(p.to):"–")+(d!=null?" · "+pkWhen(d):""))}${dline(t("pk_driver"),p.driver)}${dline(t("m_note"),p.note)}</div>`}
-  return `<div style="${card};border:1px solid var(--ln);padding:9px 12px;width:min(340px,100%);box-sizing:border-box;word-break:break-word"><div style="font:700 13px Inter,system-ui,sans-serif">${esc(i.title)}</div><div style="margin-top:3px">${esc(i.desc||"—")}</div><div style="color:var(--mu);font-size:12px;margin-top:5px">${pr(i)?esc(pr(i))+" · ":""}${has?esc(i.loc):t("tk_noloc")}</div></div>`};
+  return `<div style="${card};border:1px solid var(--ln);padding:9px 12px;width:min(340px,100%);box-sizing:border-box;word-break:break-word"><div style="font:700 13px Inter,system-ui,sans-serif">${esc(i.title)}</div><div style="margin-top:3px">${esc(i.desc||"—")}</div><div style="color:var(--mu);font-size:12px;margin-top:5px">${pr(i)?esc(pr(i))+" · ":""}${esc(vnTkTip(i))}</div></div>`};
  const mk=(items,end)=>{if(!items.length)return "";const det=VM.tkOrd.filter(id=>items.some(i=>i.id==id)).map(id=>detOf(items.find(i=>i.id==id))).join("");
   return `<div style="pointer-events:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center;${end?"justify-content:flex-end":""}">${items.map(chip).join("")}</div>${det?`<div style="pointer-events:auto;display:flex;flex-direction:column;gap:6px;align-items:${end?"flex-end":"flex-start"};max-height:40vh;overflow:auto">${det}</div>`:""}`};
- el.innerHTML=mk(L2,0);const pe=$("#vpk");if(pe)pe.innerHTML=mk(PK,1);vnTkPins();vnPkPins()}
+ el.innerHTML=mk(L2,0);const pe=$("#vpk");if(pe)pe.innerHTML=mk(PK,1);vnTkPins();vnPkPins();try{if(L2.some(vnTkSam))liveLoad()}catch(e){}}
 A.vnPkGo=async el=>{const mp=VM.lmap;if(!mp||!window.L)return;const p=(DB.park||[]).find(x=>x.id==el.dataset.id),q=p&&(p.loc||"").trim();if(!q)return toast(t("tk_noloc"),"er");
  const w=ownLL(p,q)||await vnTkWhere(q);if(!w||VM.lmap!==mp)return w?0:toast(VM.geoSt==429?t("tk_rate"):t("tk_nf"),"er");VM.tkAct="p:"+p.id;vnPkPins();mp.flyTo([w.lat,w.lng],Math.max(mp.getZoom(),12),{duration:1.1});vnTkRender()};
-const vnTkPinHtml=i=>`<div style="position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center"><span style="background:#ef4444;color:#fff;font:700 12px Inter,system-ui,sans-serif;padding:3px 8px;border-radius:7px;border:2px solid #fff;box-shadow:0 2px 8px #000a;white-space:nowrap">${esc(i.title)}</span><span style="width:0;height:0;border:6px solid transparent;border-top-color:#fff;margin-top:-1px"></span></div>`;
+const vnTkPinHtml=(i,l)=>`<div style="position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center"><span style="background:#ef4444;color:#fff;font:700 12px Inter,system-ui,sans-serif;padding:3px 8px;border-radius:7px;border:2px solid #fff;box-shadow:0 2px 8px #000a;white-space:nowrap">${l?`<i style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:${l.k=="mv"?"#22c55e":"#cbd5e1"}"></i>`:""}${esc(i.title)}</span><span style="width:0;height:0;border:6px solid transparent;border-top-color:#fff;margin-top:-1px"></span></div>`;
 function vnTkCache(){if(!VM.tkc){try{VM.tkc=JSON.parse(localStorage.getItem("tf_tkc2")||"{}")}catch(e){VM.tkc={}}}return VM.tkc}
 const ownLL=(o,q)=>o&&o.lat!=null&&o.lng!=null&&o.llFor==q?{lat:+o.lat,lng:+o.lng,label:q}:null;
 const pinDrag=(m,o,q)=>{if(!canPinMove())return;m.on("dragend",()=>{const ll=m.getLatLng();o.lat=+ll.lat.toFixed(6);o.lng=+ll.lng.toFixed(6);o.llFor=q;save();toast(t("tk_moved"))})};
 async function vnTkWhere(q){const c=vnTkCache();if(c[q])return c[q];const w=await vnWhere(q);if(w){c[q]=w;try{localStorage.setItem("tf_tkc2",JSON.stringify(c))}catch(e){}}return w}
 /* every open issue that has a location keeps its red pin on the map, always (until the issue is closed) */
-async function vnTkPins(){const mp=VM.lmap;if(!mp||!window.L)return;const L2=vnTkIss().filter(i=>(i.loc||"").trim());
- const sig=L2.map(i=>i.id+"|"+i.title+"|"+i.loc+"|"+(i.lat||"")).join("~");if(VM.ltkMap===mp&&VM.ltkSig===sig&&VM.ltk&&mp.hasLayer(VM.ltk))return;
+async function vnTkPins(){const mp=VM.lmap;if(!mp||!window.L)return;const L2=vnTkIss().filter(vnTkHas);
+ const sig=L2.map(i=>{const l=vnTkLive(i);return i.id+"|"+i.title+"|"+i.loc+"|"+(i.lat||"")+"|"+(l?l.lat.toFixed(4)+","+l.lng.toFixed(4)+","+l.k:"")}).join("~");if(VM.ltkMap===mp&&VM.ltkSig===sig&&VM.ltk&&mp.hasLayer(VM.ltk))return;
  const tok=VM.ltkTok=(VM.ltkTok||0)+1;VM.ltkMap=mp;VM.ltkSig=sig;
- const got=await Promise.all(L2.map(async i=>{try{return [i,ownLL(i,i.loc.trim())||await vnTkWhere(i.loc.trim())]}catch(e){return [i,null]}}));
+ const got=await Promise.all(L2.map(async i=>{const l=vnTkLive(i);if(l)return [i,{lat:l.lat,lng:l.lng},l];try{return [i,ownLL(i,i.loc.trim())||await vnTkWhere(i.loc.trim()),null]}catch(e){return [i,null,null]}}));
  if(tok!==VM.ltkTok||VM.lmap!==mp)return;
  if(VM.ltk&&VM.ltk._map)VM.ltk.remove();VM.ltk=L.layerGroup().addTo(mp);
- got.forEach(([i,w])=>{if(!w)return;const m=L.marker([w.lat,w.lng],{draggable:canPinMove(),icon:L.divIcon({className:"",iconSize:[0,0],html:vnTkPinHtml(i)}),zIndexOffset:900}).addTo(VM.ltk).bindTooltip(esc(i.loc)+(canPinMove()?"<br><small>"+esc(t("tk_drag"))+"</small>":""),{direction:"bottom",offset:[0,6]});pinDrag(m,i,i.loc.trim())});
+ got.forEach(([i,w,l])=>{if(!w)return;const mv=!l&&canPinMove(),m=L.marker([w.lat,w.lng],{draggable:mv,icon:L.divIcon({className:"",iconSize:[0,0],html:vnTkPinHtml(i,l)}),zIndexOffset:900}).addTo(VM.ltk).bindTooltip(l?esc(vnTkTip(i)):esc(i.loc)+(mv?"<br><small>"+esc(t("tk_drag"))+"</small>":""),{direction:"bottom",offset:[0,6]});if(mv)pinDrag(m,i,i.loc.trim())});
  if(got.some(([i,w])=>!w))VM.ltkSig=""}
 /* parked units: a purple pin per booking, labelled with the unit, where it is parked */
 async function vnPkPins(){const mp=VM.lmap;if(!mp||!window.L)return;const src=vnPkOpen();
@@ -3455,7 +3472,7 @@ async function vnPkPins(){const mp=VM.lmap;if(!mp||!window.L)return;const src=vn
   const tip=one?esc(r.p.loc)+(r.p.to?" · "+t("pk_to")+" "+fd(r.p.to):"")+(r.p.driver?" · "+esc(r.p.driver):"")+(mv?"<br><small>"+esc(t("tk_drag"))+"</small>":""):`<b>${esc(r.p.loc)}</b>`+G.map(q=>`<br>${esc(nm(q))}${q.p.to?" · "+t("pk_to")+" "+fd(q.p.to):""}`).join("");
   const pm=L.marker([w.lat,w.lng],{draggable:mv,icon:L.divIcon({className:"",iconSize:[0,0],html:`<div style="position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center"><span style="background:#7c5cf2;color:#fff;font:700 12px Inter,system-ui,sans-serif;padding:3px 8px;border-radius:7px;border:2px solid #fff;box-shadow:0 2px 8px #000a;white-space:nowrap">P · ${esc(lab)}</span><span style="width:0;height:0;border:6px solid transparent;border-top-color:#fff;margin-top:-1px"></span></div>`}),zIndexOffset:850}).addTo(VM.lpk).bindTooltip(tip,{direction:"bottom",offset:[0,6]});if(mv)pinDrag(pm,r.p,r.p.loc.trim())});
  if(got.some(([r,w])=>!w))VM.lpkSig=""}
-async function vnTkGoTo(i){const mp=VM.lmap;if(!mp||!window.L)return;const q=(i.loc||"").trim();if(!q)return toast(t("tk_noloc"),"er");
+async function vnTkGoTo(i){const mp=VM.lmap;if(!mp||!window.L)return;const sl=vnTkLive(i);if(sl){VM.tkAct=i.id;mp.flyTo([sl.lat,sl.lng],Math.max(mp.getZoom(),12),{duration:1.1});vnTkRender();return}const q=(i.loc||"").trim();if(!q)return toast(t("tk_noloc"),"er");
  const w=ownLL(i,q)||await vnTkWhere(q);
  if(!w||VM.lmap!==mp)return w?0:toast(VM.geoSt==429?t("tk_rate"):t("tk_nf"),"er");
  VM.tkAct=i.id;vnTkPins();
@@ -3992,7 +4009,7 @@ function ptRows(wk){const s=ptS(),W=((s.data||{}).weeks||{})[wk]||{},P=((s.data|
  const L=DB.trucks.filter(x=>(x.tg&&!x.archived)||(W[x.id]&&((W[x.id].rem||[]).length||W[x.id].done)));   // history: a truck with PTI activity that week stays in it, even if its group was removed later
  return L.map(tr=>{const r=W[tr.id]||{},dr=DB.drivers.filter(d=>d.truck==tr.id).map(d=>d.name).filter(Boolean),st=statOf(tr.status),p=P[tr.id];
   const lastMiss=!!p&&!p.done&&(p.rem||[]).length>0;
-  const why=r.done?"":(r.note||(off(tr)?(st?st.n:"OFF"):r.clips?(r.clipDur?t("pt_r_clip",r.clipDur):t("pt_r_pics",r.clips)):(r.rem||[]).length?t("pt_r_ign"):t("pt_r_none")));
+  const why=r.done?"":(r.note||(r.cnt&&!off(tr)?t("pt_r_part",r.cnt,r.need||2):off(tr)?(st?st.n:"OFF"):r.clips?(r.clipDur?t("pt_r_clip",r.clipDur):t("pt_r_pics",r.clips)):(r.rem||[]).length?t("pt_r_ign"):t("pt_r_none")));
   return {tr,r,done:!!r.done,off:off(tr),name:`${esc(tr.num.replace(/\s*[-–]\s*$/,""))}${dr.length&&!new RegExp(dr[0].split(" ")[0],"i").test(tr.num)?" "+esc(dr.join(" & ")):""}${tr.own=="oo"?" (O/O)":""}`,why,lastMiss}})
   .sort((a,b)=>natCmp(a.tr.num,b.tr.num))}
 
@@ -4062,7 +4079,7 @@ PAGES.pti=()=>{const c=PCFG(),ed=canInt(),g=S.tg||{},dis=ed?"":"disabled";ptLoad
 ${x.file?`<div style="margin-top:8px">${ptMediaH(x)}</div>${ed?`<button class="b bs" data-a="prDayRm" data-d="${d}" style="margin-top:6px">${ic("x",13)} ${t("del")}</button>`:""}`:""}</div>`}).join("");
  return `<div class="pg w"><div class="row" style="margin:4px 0 14px;flex-wrap:wrap;gap:10px"><h1 style="margin:0;font-size:calc(20px*var(--fz,1));flex:1">${t("pti")}</h1>${ed?`<button class="b bp" data-a="ptNow">${ic("send",14)} ${t("pt_now_b")}${ptCo()?" — "+esc((compOf(ptCo())||{}).n||""):""}</button>`:""}</div>
 ${ed?"":`<div class="note" style="margin-bottom:12px">${t("pr_ro")}</div>`}
-<div class="card cp" style="border:1.5px solid var(--ac)"><div class="row"><div class="lbl" style="margin:0">${ic("cam",14)} ${t("pr_stk")}</div><span class="sp"></span>${ed?`<button class="b bs bp" data-a="stkAdd">${ic("plus",13)} ${t("stk_add")}</button>`:""}</div><p class="mu" style="margin:6px 0 12px">${t("pr_stk_s")}</p>
+${ptPerH(c,ed)}<div class="card cp" style="border:1.5px solid var(--ac)"><div class="row"><div class="lbl" style="margin:0">${ic("cam",14)} ${t("pr_stk")}</div><span class="sp"></span>${ed?`<button class="b bs bp" data-a="stkAdd">${ic("plus",13)} ${t("stk_add")}</button>`:""}</div><p class="mu" style="margin:6px 0 12px">${t("pr_stk_s")}</p>
 <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">${stk||stkEmpty(ed)}</div></div>
 <div class="card cp" style="margin-top:16px"><div class="lbl">${ic("send",13)} ${t("pr_days")}${pco?` — <span style="color:var(--ac)">${esc((compOf(pco)||{}).n||"")}</span>`:` — ${t("comp_all")}`}</div><p class="mu" style="margin:0 0 12px">${t("pr_days_s")} ${t("pr_def")}</p><div class="note" style="margin-bottom:12px;font-size:calc(12px*var(--fz,1))">${pco?t("pr_co_note",esc((compOf(pco)||{}).n||"")):t("pr_all_note")}</div>
 <div class="row" style="gap:14px;margin-bottom:12px;flex-wrap:wrap"><b style="font-size:calc(13px*var(--fz,1))">${t("pr_tag")}:</b><label class="ck" style="white-space:nowrap"><input type="radio" name="prtag" data-c="prTag" value="start" ${c.tagPos!="end"?"checked":""} ${dis}> ${t("pr_tag_st")}</label><label class="ck" style="white-space:nowrap"><input type="radio" name="prtag" data-c="prTag" value="end" ${c.tagPos=="end"?"checked":""} ${dis}> ${t("pr_tag_en")}</label></div>
@@ -5085,7 +5102,7 @@ function liveLoad(force){
  LIVE.busy=true;trMapNote();
  api("GET","/api/telem/live",undefined,30000).then(r=>{LIVE.busy=false;LIVE.at=Date.now();
   if(r.s==200&&r.j&&Array.isArray(r.j.trucks)){const by={};r.j.trucks.forEach(x=>{if(x&&x.id)by[x.id]=x});LIVE.by=by;LIVE.ok=true;LIVE.errs=(r.j.errors||[]).length}
-  liveTags();trMapDraw()})}
+  liveTags();trMapDraw();try{if($("#vtk"))vnTkRender()}catch(e){}})}
 setInterval(()=>{if(V=="trucks"&&document.visibilityState=="visible")liveLoad()},30e3);
 /* mileage: when was it read (tooltip) and a faded number when it is older than a day */
 const miInfo=tr=>{const c=mhList(tr)[0],at=Date.parse(tr.miAt||(c&&c.at)||"");return at?{at,stale:Date.now()-at>24*36e5,tip:t("mi_upd",agoTxt(at))+(c&&c.src&&c.src!="unknown"?" · "+t("src_"+c.src):"")}:{at:0,stale:false,tip:t("mi_unk")}};
@@ -5679,7 +5696,7 @@ A.pkBackInv=()=>{const g=k=>(($("#f_"+k)||{}).value||"").trim(),c={tn:g("tn"),tl
   Object.keys(c).forEach(k=>set(k,c[k]));if(files.length){FS={items:files.map(x=>({...x,done:1})),busy:0,old:""};fsDraw()}
   const rs=$("#f_reason");if(rs){rs.value="";rs.focus()}},150)};
 // ---- Truck info: fault codes — since when each one is active, and the history (Samsara stat history) ----
-const vlFh=()=>vlS().fh||(vlS().fh={days:+ld("tf2_fhd","30")||30});
+const vlFh=()=>vlS().fh||(vlS().fh={days:+ld("tf2_fhd","30")||30,open:ld("tf2_fho","0")=="1"});
 function vlFhLoad(force){const s=vlS(),I=s.info,h=vlFh();if(!I||!I.sid||!I.acc||h.busy)return;
  if(!force&&h.sid==I.sid&&h.data&&h.dd==h.days&&Date.now()-h.t<5*60e3)return;
  h.busy=1;h.sid=I.sid;const days=h.days;
@@ -5690,12 +5707,30 @@ const vlSince=c=>{const h=vlFh();if(h.busy&&!h.data)return `<span class="mu">…
 function vlFhH(I){if(!I||!I.sid)return "";const h=vlFh();
  if(h.busy&&!h.data)return `<div class="mu" style="margin-top:14px">${t("vl_fh_load")}</div>`;
  if(!h.data)return h.err?`<div class="mu" style="margin-top:14px;font-size:calc(12px*var(--fz,1))">${esc(h.err)}</div>`:"";
- const d=h.data,L=d.codes||[],seg=sgH([["7",t("vl_fh_d",7)],["30",t("vl_fh_d",30)],["90",t("vl_fh_d",90)]],String(h.days),"vlFhDays"),
-  st=c=>c.active?`<b style="color:var(--rd)">${t("vl_fh_act")}</b><div class="mu" style="font-size:calc(11.5px*var(--fz,1))">${t("vl_fh_since2",esc(vlDT(c.since)),esc(vlAgo(c.since)))}</div>`:`<b style="color:var(--gn)">${t("vl_fh_clr")}</b><div class="mu" style="font-size:calc(11.5px*var(--fz,1))">${esc(vlDT(c.cleared))}</div>`;
- return `<div class="vlfh" style="margin-top:16px;border-top:1px solid var(--ln);padding-top:12px"><div class="row" style="gap:10px;margin-bottom:8px;flex-wrap:wrap"><div class="lbl" style="margin:0;flex:1">${ic("layers",14)} ${t("vl_fh")}</div>${seg}</div>
-${L.length?`<div class="tw"><table class="vlf"><tr><th>${t("vl_fh_c_code")}</th><th>${t("vl_fh_c_desc")}</th><th>${t("vl_fh_c_st")}</th><th>${t("vl_fh_c_first")}</th><th style="text-align:right">${t("vl_fh_c_times")}</th><th style="text-align:right">${t("vl_fh_c_ecu")}</th></tr>${L.map(c=>`<tr><td><b>${esc(c.code)}</b><div class="mu" style="font-size:calc(11.5px*var(--fz,1))">${esc(c.src)}${c.ecu?" · "+esc(c.ecu):""}</div></td><td style="white-space:normal">${esc(c.desc||"–")}</td><td>${st(c)}</td><td style="white-space:nowrap">${esc(vlDT(c.first))}</td><td style="text-align:right">${c.episodes}×</td><td style="text-align:right">${c.n||""}</td></tr>`).join("")}</table></div><div class="mu" style="margin-top:8px;font-size:calc(11.5px*var(--fz,1))">${t("vl_fh_help")}</div>`:`<div class="mu">${t("vl_fh_none",d.days)}</div>`}</div>`}
+ const d=h.data,L=d.codes||[],act=L.filter(c=>c.active).length,seg=sgH([["7",t("vl_fh_d",7)],["30",t("vl_fh_d",30)],["90",t("vl_fh_d",90)]],String(h.days),"vlFhDays"),
+  sm=L.length?t("vl_fh_sum",L.length,act):"",
+  sub=c=>c.active?`<span style="color:var(--rd);font-weight:700">${t("vl_fh_act")}</span> <span class="mu">${t("vl_fh_since2",esc(vlDT(c.since)),esc(vlAgo(c.since)))}</span>`:`<span style="color:var(--gn);font-weight:700">${t("vl_fh_clr")}</span> <span class="mu">${esc(vlDT(c.cleared))}</span>`,
+  st=c=>c.active?`<b style="color:var(--rd)">${t("vl_fh_act")}</b><div class="mu" style="font-size:calc(11.5px*var(--fz,1))">${t("vl_fh_since2",esc(vlDT(c.since)),esc(vlAgo(c.since)))}</div>`:`<b style="color:var(--gn)">${t("vl_fh_clr")}</b><div class="mu" style="font-size:calc(11.5px*var(--fz,1))">${esc(vlDT(c.cleared))}</div>`,
+  head=`<div class="row" style="gap:10px;margin-bottom:6px;flex-wrap:wrap"><button class="vlfh-t" data-a="vlFhTog" aria-expanded="${!!h.open}"><span style="display:inline-block;transition:transform .15s;transform:rotate(${h.open?180:0}deg)">${ic("down",14)}</span> ${t("vl_fh")}<span class="mu" style="font-weight:500"> · ${esc(sm||t("vl_fh_none",d.days))}</span></button><span class="sp"></span>${seg}</div>`;
+ if(!L.length)return `<div class="vlfh" style="margin-top:16px;border-top:1px solid var(--ln);padding-top:12px">${head}</div>`;
+ if(!h.open){const S3=L.slice(0,3);return `<div class="vlfh" style="margin-top:16px;border-top:1px solid var(--ln);padding-top:12px">${head}${S3.map(c=>`<div class="vlfc"><b>${esc(c.code)}</b><span class="mu vlfd" title="${esc(c.desc||"")}">${esc(c.desc||"–")}</span><span class="vlfs">${sub(c)}</span><span class="mu">${c.episodes}×</span></div>`).join("")}${L.length>3?`<button class="b bs" data-a="vlFhTog" style="margin-top:8px">${t("vl_fh_all",L.length)}</button>`:""}</div>`}
+ return `<div class="vlfh" style="margin-top:16px;border-top:1px solid var(--ln);padding-top:12px">${head}<div class="tw"><table class="vlf"><tr><th>${t("vl_fh_c_code")}</th><th>${t("vl_fh_c_desc")}</th><th>${t("vl_fh_c_st")}</th><th>${t("vl_fh_c_first")}</th><th style="text-align:right">${t("vl_fh_c_times")}</th><th style="text-align:right">${t("vl_fh_c_ecu")}</th></tr>${L.map(c=>`<tr><td><b>${esc(c.code)}</b><div class="mu" style="font-size:calc(11.5px*var(--fz,1))">${esc(c.src)}${c.ecu?" · "+esc(c.ecu):""}</div></td><td style="white-space:normal">${esc(c.desc||"–")}</td><td>${st(c)}</td><td style="white-space:nowrap">${esc(vlDT(c.first))}</td><td style="text-align:right">${c.episodes}×</td><td style="text-align:right">${c.n||""}</td></tr>`).join("")}</table></div><div class="mu" style="margin-top:8px;font-size:calc(11.5px*var(--fz,1))">${t("vl_fh_help")}</div><button class="b bs" data-a="vlFhTog" style="margin-top:8px">${t("vl_fh_less")}</button></div>`}
+A.vlFhTog=()=>{const h=vlFh();h.open=!h.open;sv("tf2_fho",h.open?"1":"0");if((V=="vlib"&&vlS().tab=="info")||V=="truck")page()};
 
-document.head.insertAdjacentHTML("beforeend",`<style id="p4css">.uco{display:inline-flex;align-items:center;gap:4px;margin-left:6px;font-size:calc(11px*var(--fz,1));font-weight:600;color:var(--mu);white-space:nowrap;vertical-align:middle}
-.vlfh .sg{margin:0}</style>`);
+
+/* ===== Phase 5 ===== */
+// ---- PTIs a week: the general number, and each company's own ----
+function ptPerH(c,ed){const co=ptCo(),own=co&&c.co&&c.co[co]&&c.co[co].per,base=Math.min(7,Math.max(1,+c.per||1)),cur=own||base,
+ sg=sgH([["1",t("pt_per_n",1)],["2",t("pt_per_n",2)],["3",t("pt_per_n",3)]],String(cur),"ptiPer"),
+ owns=co?"":S.comps.filter(x=>c.co&&c.co[x.id]&&c.co[x.id].per).map(x=>`<span class="tg">${esc(x.n)} · ${t("pt_per_n",c.co[x.id].per)}</span>`).join(" ");
+ return `<div class="card cp" style="margin-bottom:12px"><div class="row" style="gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:240px"><div class="lbl" style="margin:0">${ic("cam",14)} ${t("pt_per_h")}${co?" — "+esc((compOf(co)||{}).n||""):""}</div><p class="mu" style="margin:6px 0 0">${t(co?"pt_per_sc":"pt_per_s")}</p>${owns?`<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${owns}</div>`:""}</div>${ed?sg:`<b>${t("pt_per_n",cur)}</b>`}${co&&own&&ed?`<button class="bi" data-a="ptiPerAll" title="${esc(t("pr_back_all"))}" aria-label="${esc(t("pr_back_all"))}">${ic("refresh",13)}</button>`:""}</div></div>`}
+A.ptiPer=el=>{if(!canInt())return;const c=PCFG(),co=ptCo(),v=Math.min(7,Math.max(1,+el.dataset.v||1));if(co){c.co=c.co||{};c.co[co]=c.co[co]||{};c.co[co].per=v}else c.per=v;prSave();toast(t("saved"));page()};
+A.ptiPerAll=()=>{if(!canInt())return;const c=PCFG(),co=ptCo();if(co&&c.co&&c.co[co]){delete c.co[co].per;if(!Object.keys(c.co[co]).length)delete c.co[co];prSave();page()}};
+
+
+setInterval(()=>{if($("#vtk")&&document.visibilityState=="visible")liveLoad()},30e3);
+
+document.head.insertAdjacentHTML("beforeend",`<style id="p5css">.vlfh-t{background:none;border:0;color:var(--tx);font:700 calc(12px*var(--fz,1))/1.3 inherit;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;padding:4px 0;display:inline-flex;align-items:center;gap:6px}
+.vlfc{display:flex;gap:12px;align-items:center;padding:7px 0;border-top:1px solid var(--ln);font-size:calc(12.5px*var(--fz,1))}.vlfc b{min-width:150px;white-space:nowrap}.vlfc .vlfd{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vlfc .vlfs{white-space:nowrap}</style>`);
 boot();
 </script></body></html>

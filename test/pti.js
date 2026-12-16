@@ -358,6 +358,25 @@ global.fetch = async (u, o) => {
     const full = await dv(); const one = full.find(x => /cracked mirror/.test(x.note || ''));
     ok(one && one.id && one.src === 'tg' && one.tgc === String(T1) && Array.isArray(one.tgm) && one.tgm.length >= 1, 'the report is an ordinary inspection record the site loads with the other data');
   }
+
+  // ---- a company that wants 2 PTIs a week (the number is set per company on the PTI Resources page)
+  r = await call('POST', '/api/sync', { kv: { ptiCfg: { per: 9 } } }); ok(r.s === 400, 'PTIs a week: 9 is refused (1 to 7)');
+  r = await call('POST', '/api/sync', { kv: { ptiCfg: { co: { c2: { per: 0 } } } } }); ok(r.s === 400, 'PTIs a week: 0 is refused for a company too');
+  r = await call('POST', '/api/sync', { kv: { ptiCfg: { per: 1, co: { c2: { per: 2 } } } }, upserts: [{ c: 'trucks', id: 'tp', d: { num: '7777', company: 'c2', status: 's1' } }] }); ok(r.s === 200, 'TURAN wants 2 PTIs a week, the others 1');
+  await upd({ my_chat_member: { chat: { id: -1007099, type: 'supergroup', title: 'TURAN 7777 Sam' }, new_chat_member: { status: 'member', user: { id: 7 } } } }); await sleep(250);
+  const acc = async (fid) => { await msg(-1007099, 'TURAN 7777 Sam', { video: { file_id: fid, duration: 30 } }); await sleep(120); const mid = lastMid; SENT.length = 0;
+    await msg(-1007099, 'TURAN 7777 Sam', { text: 'PTI OK', from: { id: 5555, first_name: 'Boss' }, reply_to_message: { message_id: mid, date: Math.floor(Date.now() / 1000), from: { id: 9001 }, video: { file_id: fid, duration: 30 } } }); await sleep(400);
+    return SENT.filter(x => x.m === 'sendMessage' && String(x.b.chat_id) === '-1007099').map(x => x.b.text).join(' | '); };
+  const t1 = await acc('P1');
+  ok(/PTI accepted/.test(t1) && /1 of 2 this week/.test(t1) && /due from <b>Wednesday<\/b>/.test(t1) && !/next week/.test(t1), '1st of 2 PTIs: the driver is told 1 of 2 and when the next one is due (' + t1 + ')');
+  r = await call('GET', '/api/pti'); let wr = Object.values(r.j.weeks).map(w => w.tp).filter(Boolean).pop();
+  ok(wr && !wr.done && wr.cnt === 1 && wr.need === 2, 'after the 1st PTI the week is NOT done yet (1 of 2)');
+  const t2 = await acc('P2');
+  ok(/2 of 2 this week/.test(t2) && /next week/.test(t2), '2nd PTI: all done for the week (' + t2 + ')');
+  r = await call('GET', '/api/pti'); wr = Object.values(r.j.weeks).map(w => w.tp).filter(Boolean).pop();
+  ok(wr && wr.done && wr.cnt === 2, 'after the 2nd PTI the week is done');
+  // a company with 1 a week keeps the old wording
+  r = await call('POST', '/api/sync', { kv: { ptiCfg: { per: 1 } } }); ok(r.s === 200, 'back to 1 PTI a week for everyone');
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} PTI CHECKS PASSED`);
   srv.close(); await pg.stop(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(errs.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
