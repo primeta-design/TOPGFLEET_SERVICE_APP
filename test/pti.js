@@ -107,7 +107,10 @@ global.fetch = async (u, o) => {
   // the driver writes in his group (with a username): the bot learns him; his name is in the group name → he is tagged
   await msg(-1007003, 'RAWDEAL 04 Demetrious', { text: 'hello', from: { id: 7777, first_name: 'Demetrious', last_name: 'Lewis', username: 'demlewis' } }); await sleep(200);
   r = await call('GET', '/api/pti'); let gg = r.j.groups.find(g => g.chat === '-1007003');
-  ok(gg && gg.tags.length === 1 && gg.tags[0].u === 'demlewis' && gg.members.some(m => m.id === '7777'), 'the driver is found by his name in the group name (tag @demlewis)');
+  ok(gg && gg.tags.length === 0 && gg.sug.length === 1 && gg.sug[0].u === 'demlewis' && gg.members.some(m => m.id === '7777'), 'the driver is found by his name in the group name — only a SUGGESTION, nobody is tagged by itself');
+  r = await call('GET', '/api/pti/preview?chat=-1007003&day=1'); ok(r.s === 200 && r.j.p.items.length === 1 && !/@/.test(r.j.p.items[0].text), 'nothing is tagged until the driver is typed in by hand');
+  await call('POST', '/api/pti/group', { chat: '-1007003', drv: '@demlewis' }); r = await call('GET', '/api/pti'); gg = r.j.groups.find(g => g.chat === '-1007003');
+  ok(gg.drvSet && gg.tags[0].u === 'demlewis' && gg.sug.length === 0, 'typed in by hand → he is tagged (@demlewis)');
   r = await call('GET', '/api/pti/preview?chat=-1007003&day=1');
   ok(r.s === 200 && r.j.p.items.length === 1 && r.j.p.items[0].file === vidId && /^@demlewis Hello! This is how the PTI is done\./.test(r.j.p.items[0].text), 'a day sends the sticker chosen for it (video + caption, the driver tagged)');
   r = await call('GET', '/api/pti/preview?chat=-1007003&day=3'); ok(r.j.p.items.length === 2 && r.j.p.items[0].text === 'Part 2 for 04' && r.j.p.items[1].text === '@demlewis good day brother, please do not forget to send PTI video today (04)', 'another day another sticker (sticker 2), then the extra text — the driver is tagged only in the extra text');
@@ -118,7 +121,8 @@ global.fetch = async (u, o) => {
   r = await call('GET', '/api/pti/preview?chat=-1007003&day=4'); ok(/please do not forget to send the PTI video today for unit 04/i.test(r.j.p.items[0].text) && /\n@demlewis$/.test(r.j.p.items[0].text), 'an empty day sends the standard reminder; tag at the end when chosen');
   r = await call('POST', '/api/pti/group', { chat: '-1007003', drv: '@William, 123456789' }); r = await call('GET', '/api/pti/preview?chat=-1007003&day=3');
   ok(r.j.p.items[0].text === 'Sir @William <a href="tg://user?id=123456789">driver</a>, PTI please', 'the driver set by hand: @username, or a Telegram id (a mention link)');
-  await call('POST', '/api/pti/group', { chat: '-1007003', drv: '' }); r = await call('GET', '/api/pti'); gg = r.j.groups.find(g => g.chat === '-1007003'); ok(gg.tags[0].u === 'demlewis' && !gg.drvSet, 'cleared → back to automatic');
+  await call('POST', '/api/pti/group', { chat: '-1007003', drv: '' }); r = await call('GET', '/api/pti'); gg = r.j.groups.find(g => g.chat === '-1007003'); ok(gg.tags.length === 0 && !gg.drvSet && gg.sug[0].u === 'demlewis', 'cleared → nobody is tagged, the suggestion comes back');
+  await call('POST', '/api/pti/group', { chat: '-1007003', drv: '@demlewis' });
   // real sending with media: uploaded the first time, Telegram's id after that
   await call('POST', '/api/sync', { kv: { ptiCfg: { tagPos: 'start', stickers: [{ id: 's1', file: vidId, mime: 'video/mp4', name: 'a.mp4', cap: 'How to do the PTI' }, { id: 's2', file: vidId, mime: 'video/mp4', name: 'b.mp4', cap: 'Part 2' }], days: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(d => [d, { stk: 's1' }])) } } });
   await call('POST', '/api/pti/mark', { week: wk, truck: 't3', done: false });
