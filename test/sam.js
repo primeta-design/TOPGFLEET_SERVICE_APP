@@ -53,6 +53,19 @@ global.fetch = async (u, o = {}) => {
   r = await call('GET', '/api/sam/find?q=1203'); ok(r.s === 200 && r.j.list.length === 1 && r.j.list[0].sid === '281480' && r.j.list[0].dups === 4, 'three Samsara records named Unit 1203 + one under another name with the same VIN: only the one online lately is shown');
   r = await call('GET', '/api/sam/find?q=1'); { const L = r.j.list, at = L.map(x => Date.parse(x.seen || '') || 0); ok(L.filter(x => x.kind === 'vehicle').every(x => 'seen' in x) && L.find(x => x.sid === '281480'), 'every result carries when it last reported'); }
   r = await call('GET', `/api/sam/info?acc=${trl.acc}&kind=trailer&sid=${trl.sid}`); ok(r.s === 200 && r.j.gps.addr === 'I 20, Terrell, TX, 75160' && r.j.odo.mi === 78582, 'trailer info: location and GPS odometer');
+  // live positions of the trucks (cards + Trucks → Map) and the truck page's own live info: no search first
+  { const nS = () => CALLS.filter(c => c.p === '/fleet/vehicles/stats').length, n0 = nS();
+    r = await call('GET', '/api/telem/live');
+    ok(r.s === 200 && r.j.accounts === 1 && r.j.trucks.length === 1 && r.j.trucks[0].id === 't1' && r.j.trucks[0].sp === 61 && Math.abs(r.j.trucks[0].lat - 32.713378906) < 1e-9 && r.j.trucks[0].loc === 'I 20, Terrell, TX, 75160' && !!r.j.trucks[0].at, 'live positions: the matched truck with place, speed and time');
+    ok(nS() === n0 + 1 && CALLS.filter(c => c.p === '/fleet/vehicles/stats').pop().q.types === 'gps' && !CALLS.filter(c => c.p === '/fleet/vehicles/stats').pop().q.vehicleIds, 'live positions: one Samsara request for the whole account (gps only)');
+    const n1 = CALLS.length; r = await call('GET', '/api/telem/live'); ok(r.s === 200 && r.j.trucks.length === 1 && CALLS.length === n1, 'live positions: shared for 30 seconds (Samsara not asked again)'); }
+  await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 't5', d: { id: 't5', num: '5', company: 'c1' } }] });
+  { const n0 = CALLS.length; r = await call('GET', '/api/sam/truck-info?truck=t1');
+    ok(r.s === 200 && r.j.truck === 't1' && r.j.acc === veh.acc && r.j.accN === 'Main' && r.j.name === '149' && r.j.gps.mph === 61 && r.j.odo.mi === 742000 && r.j.fuel.v === 18 && r.j.engine.v === 'On', 'truck page: live info straight from the truck (account found, no search)');
+    ok(!CALLS.slice(n0).some(c => c.p === '/fleet/trailers'), 'truck page: trailers are not searched'); }
+  r = await call('GET', '/api/sam/truck-info?truck=t5'); ok(r.s === 404 && r.j.error === 'nosid', 'truck page: a truck without a Samsara id → 404, the site falls back to the search');
+  r = await call('GET', '/api/sam/truck-info?truck=nope'); ok(r.s === 404, 'truck page: an unknown truck → 404');
+  r = await call('GET', '/api/sam/truck-info?truck=' + encodeURIComponent('a b')); ok(r.s === 400, 'truck page: a bad id is refused');
   scopeFail = true; await sleep(10); r = await call('GET', '/api/sam/find?q=150'); ok(r.s === 200 && r.j.list.some(x => x.name === '150'), 'a token without trailer rights: trucks still found');
   // video
   r = await call('POST', '/api/sam/videos', { acc: veh.acc, sid: veh.sid, start: new Date(Date.now() + 60e3).toISOString(), sec: 30 }); ok(r.s === 400, 'a time in the future is refused');
@@ -81,6 +94,7 @@ global.fetch = async (u, o = {}) => {
   r = await call('POST', '/api/access', { user: mem, deny: ['vlib'] }); ok(r.s === 200, 'owner blocks the Video Library for a member');
   jar = ''; r = await call('POST', '/api/login', { email: 'mem@example.com', password: 'Purple-Anchor-42' });
   r = await call('GET', '/api/sam/find?q=149'); ok(r.s === 403, 'blocked: cannot look up trucks');
+  r = await call('GET', '/api/sam/truck-info?truck=t1'); ok(r.s === 403, 'blocked: cannot open live info either');
   r = await call('POST', '/api/sam/videos', { acc: veh.acc, sid: veh.sid, start: new Date(Date.now() - 600e3).toISOString(), sec: 10 }); ok(r.s === 403, 'blocked: cannot request video');
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} SAMSARA CHECKS PASSED`);
   srv.close(); await pg.stop(); fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(work, { recursive: true, force: true }); process.exit(errs.length ? 1 : 0);

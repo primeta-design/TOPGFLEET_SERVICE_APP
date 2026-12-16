@@ -18,7 +18,7 @@ const LOGIN_MAX = +process.env.RATE_LOGIN_MAX || 12;
 const SESSION_HOURS = 12, PW_STAGE_MIN = 10, LOCK_AFTER = 5, LOCK_MIN = 15;
 const COLLS = new Set(['trucks', 'trailers', 'drivers', 'issues', 'plans', 'svc', 'docs', 'inv', 'vend', 'links', 'hist', 'insp', 'park']);
 const KV_FLEET = new Set(['pti', 'ck', 'ph']);          // fleet-wide documents (members may write)
-const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg', 'pmTrig', 'pmCfg', 'pmWarn', 'mods', 'apprv', 'docReq'];   // admin-only
+const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg', 'pmTrig', 'dvirTrig', 'pmCfg', 'pmWarn', 'mods', 'apprv', 'docReq'];   // admin-only
 const ROLES = new Set(['admin', 'member', 'driver']);
 
 const app = express();
@@ -468,6 +468,13 @@ async function loadAll(ws = 'main') {
   const S = {}; kv.rows.forEach(r => { if (KV_FLEET.has(r.key)) DB[r.key] = r.value; else if (SETTING_KEYS.includes(r.key)) S[r.key] = r.value; });
   return { DB, S };
 }
+async function loadColls(ws = 'main', colls = []) {   // { coll: [records] } for the named collections only
+  const want = colls.filter(c => COLLS.has(c)), out = {}; want.forEach(c => out[c] = []);
+  if (!want.length) return out;
+  const rec = await q('SELECT coll,id,data FROM records WHERE ws=$1 AND coll = ANY($2)', [ws, want]);
+  rec.rows.forEach(r => { if (!out[r.coll] || !r.data || typeof r.data !== 'object') return; if (r.data.id !== r.id) r.data.id = r.id; out[r.coll].push(r.data); });
+  return out;
+}
 app.get('/api/state', auth(), staff, wrap(async (req, res) => {
   let { DB, S } = await loadAll(req.ws);
   const A = allowedOf(req.u); if (A) DB = scopeState(DB, A);
@@ -533,7 +540,7 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
   if (!req.u.is_owner && deletes.some(x => x.c === 'park')) { const pe = await kvGet(req.ws, 'pkDel'); if (!(Array.isArray(pe) && pe.includes(req.u.id))) return res.status(403).json({ error: 'owner' }); }   // closed parking records: only the owner, or people the owner approved, may delete
   if (!req.u.is_owner && deletes.some(x => x.c === 'vend')) return res.status(403).json({ error: 'owner' });   // only the owner may delete a vendor
   { const lim = [...await denyOf(req.u), ...await roOf(req.u)]; if (lim.length) { const blocked = new Set(lim.flatMap(k => SECTION_COLLS[k] || [])), pmLim = lim.includes('pm'), isPm = x => x.c === 'plans' && x.d && x.d.pm;   /* a PM service plan (pm:1) belongs to the PM section, the other plans to Maintenance */
-    if (upserts.some(x => isPm(x) ? pmLim : blocked.has(x.c)) || deletes.some(x => blocked.has(x.c)) || (pmLim && (kv.pmCfg !== undefined || kv.pmTrig !== undefined)) || (lim.includes('pti') && kv.pti !== undefined)) return res.status(403).json({ error: 'section' }); } }
+    if (upserts.some(x => isPm(x) ? pmLim : blocked.has(x.c)) || deletes.some(x => blocked.has(x.c)) || (pmLim && (kv.pmCfg !== undefined || kv.pmTrig !== undefined)) || (lim.includes('pti') && kv.pti !== undefined) || (lim.includes('inspections') && kv.dvirTrig !== undefined)) return res.status(403).json({ error: 'section' }); } }
   const kvKeys = Object.keys(kv);
   for (const k of kvKeys) {
     if (KV_FLEET.has(k)) { if (JSON.stringify(kv[k]).length > 400000) return res.status(400).json({ error: 'bad', key: k }); }
@@ -542,7 +549,7 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
       if (k === 'prioEd' || k === 'compEd' || k === 'intEd' || k === 'stEd' || k === 'pkDel' || k === 'pkSend' || k === 'pinMove' || k === 'ptiTrigEd') { okk = !!req.u.is_owner; if (!(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(okId))) return res.status(400).json({ error: 'bad', key: k }); }
       else if (k === 'stat') { const pe = await kvGet(req.ws, 'stEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); }   // truck statuses: owner, or people the owner approved
       else if (k === 'tstat') { const pe = await kvGet(req.ws, 'stEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); if (!(Array.isArray(kv[k]) && kv[k].length >= 1 && kv[k].length <= 40 && kv[k].every(x => x && okId(x.id) && typeof x.n === 'string' && x.n.length <= 60))) return res.status(400).json({ error: 'bad', key: k }); }   // trailer statuses: owner, or people the owner allowed
-      else if (k === 'pmTrig') { const pe = await kvGet(req.ws, 'ptiTrigEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad', key: k }); }   // the PM mileage keyword: same people as the PTI trigger word
+      else if (k === 'pmTrig' || k === 'dvirTrig') { const pe = await kvGet(req.ws, 'ptiTrigEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad', key: k }); }   // the PM mileage keyword: same people as the PTI trigger word
       else if (k === 'ptiTrig') { const pe = await kvGet(req.ws, 'ptiTrigEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad', key: k }); }   // the PTI trigger word: owner, or people the owner approved
       else if (k === 'ptiCfg' || k === 'pmCfg') {   // the PTI stickers + daily messages: like the Telegram settings (owner, or people allowed to change integrations)
         okk = await canInt(req.u); const c = kv[k], it = x => x && typeof x === 'object' && (x.file === undefined || x.file === '' || okId(x.file)) && (x.mime === undefined || (typeof x.mime === 'string' && x.mime.length <= 80)) && (x.name === undefined || (typeof x.name === 'string' && x.name.length <= 160)) && (x.id === undefined || okId(x.id)) && (x.stk === undefined || x.stk === '' || okId(x.stk)) && (x.poster === undefined || x.poster === '' || okId(x.poster));
@@ -1054,6 +1061,32 @@ app.post('/api/tg/send-now', limit('tgnow', 20, 10 * 60e3), auth(), staff, intOk
   const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.status(503).json({ error: 'off' }); const { DB, S } = await loadAll(req.ws); const r = await TG.sendWorkersList(S, DB, true, X); res.json({ ok: !!r.ok, error: r.ok ? null : r.description });
 }));
 
+// ---------- "Download all data" + the weekly copy in Telegram (owner only; lib/backup.js) ----------
+const BK = require('./lib/backup');
+const usersMap = async ws => new Map((await q('SELECT id,name FROM users WHERE ws=$1', [ws])).rows.map(u => [u.id, u.name]));
+app.get('/api/backup/download', limit('bkdl', 10, 10 * 60e3), auth(), ownerOnly, wrap(async (req, res) => {
+  const { DB, S } = await loadAll(req.ws), day = TG.nowIn((S.tg && S.tg.tz) || 'America/Chicago').date, buf = BK.build(DB, S, { today: day, users: await usersMap(req.ws) });
+  wsAudit(req, 'backup.download', null, { bytes: buf.length });
+  res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${BK.fileName(day)}"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).end(buf);
+}));
+app.get('/api/backup/status', auth(), ownerOnly, wrap(async (req, res) => {
+  const cfg = (await kvGet(req.ws, 'backup')) || {}, X = await TG.botFor(req.ws), mine = (await q('SELECT 1 FROM tg_chats WHERE user_id=$1', [req.u.id])).rows;
+  res.json({ weekly: !!cfg.weekly, last: cfg.last || null, lastOk: cfg.lastOk !== false, enabled: TG.enabled(X), linked: mine.length > 0 });
+}));
+app.post('/api/backup/weekly', limit('bkw', 30, 10 * 60e3), auth(), ownerOnly, wrap(async (req, res) => {
+  const on = !!(req.body || {}).on, cfg = (await kvGet(req.ws, 'backup')) || {};
+  if (on) {
+    const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.status(409).json({ error: 'bot_off' });
+    if (!(await q('SELECT 1 FROM tg_chats WHERE user_id=$1', [req.u.id])).rows.length) return res.status(409).json({ error: 'not_linked' });
+  }
+  await saveKv(req.ws, 'backup', { ...cfg, weekly: on }, req.u.id); wsAudit(req, 'backup.weekly', on ? 'on' : 'off');
+  res.json({ ok: true, weekly: on });
+}));
+app.post('/api/backup/send-now', limit('bksend', 10, 10 * 60e3), auth(), ownerOnly, wrap(async (req, res) => {
+  const r = await TG.backupNow(req.ws, req.u.id); wsAudit(req, 'backup.send', null, { ok: !!r.ok });
+  res.status(r.ok ? 200 : r.error === 'failed' ? 502 : 409).json({ ok: !!r.ok, error: r.error || null });
+}));
+
 // ---------- PTI: weekly pre-trip videos through the drivers' Telegram groups (lib/pti.js) ----------
 const TGD = { q, loadAll, scopeState, allowedOf, audit, dataDir: DATA_DIR };
 // resolve this request's bot (its workspace) and expose its PTI pipeline as req.pti
@@ -1234,9 +1267,9 @@ app.get('/api/roadside/:tok/f/:fid', limit('rsf', 240, 600e3), wrap(async (req, 
   fs.createReadStream(path.join(DATA_DIR, f.path)).on('error', () => res.status(404).end()).pipe(res);
 }));
 // ---------- Samsara / Motive (read-only; keys sealed on the server) ----------
-const TM = TELEM.make({ q, C, audit, loadAll, allowedOf });
+const TM = TELEM.make({ q, C, audit, loadAll, loadColls, allowedOf });
 TM.routes(app, { auth, staff, intOk, wrap, limit, okId, denyOf, roOf, mainOnly });
-const SL = require('./lib/samlive').make(TM.h, { q, audit, loadAll, allowedOf, dataDir: DATA_DIR }); SL.routes(app, { auth, staff, wrap, limit, denyOf, roOf, mainOnly });
+const SL = require('./lib/samlive').make(TM.h, { q, audit, loadAll, loadColls, allowedOf, dataDir: DATA_DIR }); SL.routes(app, { auth, staff, wrap, limit, denyOf, roOf, mainOnly });
 app.use('/api', (req, res) => res.status(404).json({ error: 'none' }));
 // text files that are sent often (the page, Leaflet, fonts.css) are read and compressed ONCE (gzip now, brotli as soon as it is ready) and answered from memory with a strong ETag
 const FCACHE = new Map();

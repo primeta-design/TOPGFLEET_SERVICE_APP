@@ -3,13 +3,16 @@
 const path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
 const EP = require('embedded-postgres').default;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpg3-')); try { fs.chmodSync(dir, 0o777); if (process.getuid() === 0) require('child_process').execSync('chown -R postgres ' + dir); } catch {}
-const SENT = []; const realFetch = global.fetch; let topicN = 100;
+const SENT = [], FILEGETS = []; const realFetch = global.fetch; let topicN = 100;
 global.fetch = async (u, o) => {
   if (String(u).startsWith('https://api.telegram.org/bot')) {
     const m = String(u).split('/').pop(); const form = o && o.body && typeof o.body !== 'string'; const b = o && typeof o.body === 'string' ? JSON.parse(o.body) : form ? Object.fromEntries([...o.body.entries()].map(([k, v]) => [k, typeof v === 'string' ? v : '[file]'])) : {}; SENT.push({ m, b, form });
-    const res = m === 'getMe' ? { ok: true, result: { username: 'testbot', id: 7 } } : String(b.chat_id) === '-100999' ? { ok: false, description: 'Bad Request: chat not found' } : String(b.chat_id) === '-5396518928' ? { ok: false, description: 'Bad Request: group chat was upgraded to a supergroup chat', parameters: { migrate_to_chat_id: -1005953803059 } } : form && m === 'sendVideo' ? { ok: true, result: { message_id: 2, video: { file_id: 'TGVID' } } } : form && m === 'sendPhoto' ? { ok: true, result: { message_id: 3, photo: [{ file_id: 'TGPIC' }] } } : form && m === 'sendMediaGroup' ? { ok: false, description: 'Request Entity Too Large' } : m === 'createForumTopic' ? { ok: true, result: { message_thread_id: ++topicN, name: b.name } } : String(b.chat_id) === '-100999' ? { ok: false, description: 'Bad Request: chat not found' } : { ok: true, result: { message_id: 1 } };
+    const res = m === 'getMe' ? { ok: true, result: { username: 'testbot', id: 7 } } : m === 'getFile' ? (String(b.file_id) === 'BADGET' ? { ok: false, description: 'Bad Request: wrong file_id' } : { ok: true, result: { file_id: b.file_id, file_path: 'photos/' + b.file_id + '.bin', file_size: 120 } }) : String(b.chat_id) === '-100999' ? { ok: false, description: 'Bad Request: chat not found' } : String(b.chat_id) === '-5396518928' ? { ok: false, description: 'Bad Request: group chat was upgraded to a supergroup chat', parameters: { migrate_to_chat_id: -1005953803059 } } : form && m === 'sendVideo' ? { ok: true, result: { message_id: 2, video: { file_id: 'TGVID' } } } : form && m === 'sendPhoto' ? { ok: true, result: { message_id: 3, photo: [{ file_id: 'TGPIC' }] } } : form && m === 'sendMediaGroup' ? { ok: false, description: 'Request Entity Too Large' } : m === 'createForumTopic' ? { ok: true, result: { message_thread_id: ++topicN, name: b.name } } : String(b.chat_id) === '-100999' ? { ok: false, description: 'Bad Request: chat not found' } : { ok: true, result: { message_id: 1 } };
     return { json: async () => res };
   }
+  if (String(u).startsWith('https://api.telegram.org/file/bot')) { const fid = String(u).split('/').pop().replace(/\.bin$/, ''); FILEGETS.push(fid);
+    const bytes = /^NOTJPG/.test(fid) ? Buffer.from('this is not a picture') : /^PDF/.test(fid) ? Buffer.from('%PDF-1.4 fake ' + fid) : /^PNG/.test(fid) ? Buffer.concat([Buffer.from([0x89]), Buffer.from('PNG fake ' + fid)]) : Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('JFIF fake photo ' + fid)]);
+    return { ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) }; }
   return realFetch(u, o);
 };
 (async () => {
@@ -203,6 +206,154 @@ global.fetch = async (u, o) => {
   r = await call('POST', '/api/pti/broadcast', { kind: 'pti', stk: '', text: '', aud: 'all' }); ok(r.s === 400, 'nothing to send: refused');
   r = await call('POST', '/api/pti/broadcast', { kind: 'pm', stk: '', text: 'Send your mileage', aud: 'manual' }); ok(r.s === 200 && r.j.ok, 'PM broadcast to the manual trucks');
   r = await call('POST', '/tg/hook', {}, {}); ok(r.s === 403, 'webhook still needs the secret');
+
+  // ================= DVIR: a driver writes it in the truck's group (Phase 3A) =================
+  {
+    // the groups as the earlier part of this test left them: truck 8136 is linked to -1007010, truck 3522 to -1007020, truck 04 (TURAN) to -1007004
+    const T1 = -1007010, T1N = 'FOREVER TEAM', T2 = -1007020, T2N = 'whatever', T3 = -1007004, T3N = 'TURAN 04 team', T9 = -1007009, T9N = 'RAWDEAL 9009 Test Driver';
+    const state = async () => (await call('GET', '/api/state')).j.DB, insps = async () => (await state()).insp || [], dv = async () => (await insps()).filter(x => x.kind === 'dvir');
+    const thanks = (chat, re) => SENT.filter(x => x.m === 'sendMessage' && String(x.b.chat_id) === String(chat) && /DVIR received/.test(x.b.text) && (!re || re.test(x.b.text)));
+    const photo = (fid, extra) => ({ photo: [{ file_id: fid + '_s', file_size: 10 }, { file_id: fid, file_size: 5000 }], ...(extra || {}) });
+    const clips = async () => { const p = (await call('GET', '/api/pti')).j; let c = 0; for (const w of Object.values(p.weeks || {})) if (w.t9) c += w.t9.clips || 0; return c; };   // PTI clips counted for the new truck t9 (its PTI is not done)
+    const dir = process.env.DATA_DIR, fileId = x => x.files && x.files[0] && x.files[0].id;
+
+    const state0 = await state();
+    // a fresh truck whose PTI is not done: the PTI clip count tells whether a photo was taken for PTI
+    r = await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 't9', d: { num: '9009', company: 'c1', status: 's1' } }] }); ok(r.s === 200, 'a new truck 9009 for the DVIR photo tests');
+    await upd({ my_chat_member: { chat: { id: T9, type: 'supergroup', title: T9N }, new_chat_member: { status: 'member', user: { id: 7 } } } }); await sleep(300);
+    ok(((await state()).trucks.find(t => t.id === 't9') || {}).tg === String(T9), 'its group is linked by name');
+
+    ok(['t1', 't2', 't4'].every((id, i) => ((state0.trucks.find(t => t.id === id) || {}).tg === String([T1, T2, T3][i]))), 'the three driver groups are linked to their trucks');
+
+    // a defect, only words
+    SENT.length = 0;
+    await msg(T1, T1N, { text: 'DVIR left marker light out' }); await sleep(500);
+    let L = await dv(), a = L.find(x => /marker/.test(x.note || ''));
+    ok(a && a.unit === '8136' && a.result === 'def' && a.driver === 'Clay Jayshon' && a.note === 'left marker light out' && a.reviewed === false && a.src === 'tg' && /^\d{4}-\d\d-\d\d$/.test(a.date) && a.tgBy === 'Clay', 'DVIR with words: an inspection for the truck, kind DVIR, a defect, the site’s driver, not reviewed, from Telegram (' + JSON.stringify(a || null).slice(0, 200) + ')');
+    ok(thanks(T1, /defect/).length === 1 && /8136/.test(thanks(T1)[0].b.text) && thanks(T1)[0].b.reply_to_message_id === lastMid, 'the bot thanks the driver in the group, as a reply to his message, and says it is a defect');
+    ok(!a.files && !a.tgv, 'no photos → no files');
+
+    // “all is fine” texts are OK
+    SENT.length = 0;
+    await msg(T1, T1N, { text: 'dvir' }); await sleep(250);
+    await msg(T1, T1N, { text: 'DVIR: all good, no defects' }); await sleep(250);
+    await msg(T1, T1N, { text: '#dvir 8136 okay' }); await sleep(250);
+    await msg(T1, T1N, { text: 'Truck 8136\nDVIR ok' }); await sleep(250);
+    L = await dv(); const oks = L.filter(x => x.result === 'ok');
+    ok(oks.length === 4 && oks.every(x => x.unit === '8136' && x.reviewed === false), 'a bare word, “all good, no defects”, “#dvir 8136 okay” and the word on the second line are OK reports (' + oks.length + ')');
+    ok(L.some(x => x.note === 'all good, no defects') && L.some(x => x.note === 'Truck 8136\nok') && !oks.find(x => /dvir/i.test(x.note || '')), 'what was written is kept as the note, without the keyword');
+    ok(thanks(T1, /OK/).length === 4, 'one thank-you for each (OK)');
+
+    // not a report
+    const before = (await dv()).length; SENT.length = 0;
+    await msg(T1, T1N, { text: 'I sent the DVIR yesterday' }); await sleep(200);
+    await msg(T1, T1N, { text: 'dvirs are boring' }); await sleep(200);
+    await msg(T1, T1N, { text: 'DVIR received, thanks', from: { id: 5555, first_name: 'Boss' } }); await sleep(250);
+    await msg(T1, T1N, { text: '/dvir left light' }); await sleep(200);
+    await msg(-1009111, 'Random chat nobody linked', { text: 'DVIR light out' }); await sleep(250);
+    ok((await dv()).length === before && !thanks(T1).length && !SENT.some(x => String(x.b.chat_id) === '-1009111'), 'the word in the middle of a sentence, a longer word, the team’s own message, a /command and a group that is not linked to a truck: no report, no answer');
+
+    // another truck: the unit is the truck’s number as written on the site; the driver the site does not know is the sender
+    SENT.length = 0;
+    await msg(T2, T2N, { text: 'DVIR brake light', from: { id: 9002, first_name: 'Pat', last_name: 'Smith' } }); await sleep(400);
+    const t2 = (await state()).trucks.find(t => t.id === 't2'); L = await dv(); const b2 = L.find(x => x.note === 'brake light');
+    ok(b2 && b2.unit === t2.num && b2.driver === 'Pat Smith' && thanks(T2, /3522/).length === 1 && !/PETIT/.test(thanks(T2)[0].b.text), 'another truck: the unit is that truck’s number; a sender the site does not know is named as in Telegram; the message says 3522, not the long name');
+
+    // one photo with the words: the photo is kept with the report
+    SENT.length = 0;
+    await msg(T1, T1N, photo('PH1', { caption: 'DVIR cracked mirror' })); await sleep(700);
+    L = await dv(); const p1 = L.find(x => /cracked mirror/.test(x.note || ''));
+    ok(p1 && p1.files && p1.files.length === 1 && p1.files[0].type === 'image/jpeg' && /^dvir-8136-\d{4}-\d\d-\d\d-1\.jpg$/.test(p1.files[0].name) && p1.files[0].size > 10 && /^[A-Za-z0-9_-]{10,40}$/.test(p1.files[0].id), 'a photo with the words: one JPEG file kept with the report (' + JSON.stringify(p1 && p1.files).slice(0, 160) + ')');
+    ok(FILEGETS.includes('PH1') && !FILEGETS.includes('PH1_s'), 'the biggest size of the photo is the one downloaded');
+    { const bytes = fs.readFileSync(path.join(dir, fileId(p1))); ok(bytes[0] === 0xff && bytes[1] === 0xd8 && /PH1/.test(bytes.toString()), 'the file is on the volume with the photo’s bytes'); }
+    r = await call('GET', '/api/files/' + fileId(p1)); ok(r.s === 200, 'the site can open the photo (/api/files)');
+    ok(thanks(T1, /defect/).length === 1, 'one thank-you');
+
+    // an album: the words under the first photo, the others follow at the same moment
+    SENT.length = 0; const c2 = await clips(), mgN = 'MG' + Date.now();
+    await Promise.all([msg(T9, T9N, photo('AL1', { caption: 'DVIR brake hose leaking', media_group_id: mgN })), msg(T9, T9N, photo('AL2', { media_group_id: mgN })), msg(T9, T9N, photo('AL3', { media_group_id: mgN }))]);
+    await sleep(2000);
+    L = await dv(); const al = L.filter(x => /brake hose/.test(x.note || ''));
+    ok(al.length === 1 && al[0].files && al[0].files.length === 3, 'an album of three photos with the words under one: ONE report with three photos (' + al.length + ' report(s), ' + (al[0] && al[0].files && al[0].files.length) + ' file(s))');
+    ok(thanks(T9).length === 1 && (await clips()) === c2, 'the driver is thanked once; none of the three counts as a PTI clip');
+
+    // an album where the words come under the second photo (the first one was already seen as a normal photo)
+    SENT.length = 0; const c3 = await clips(), mg2 = 'MH' + Date.now();
+    await msg(T9, T9N, photo('BL1', { media_group_id: mg2 })); await sleep(1000);
+    ok((await clips()) === c3 + 1, '(a photo on its own is a PTI clip, as before)');
+    await msg(T9, T9N, photo('BL2', { caption: 'DVIR tire sidewall bulge', media_group_id: mg2 })); await sleep(1500);
+    L = await dv(); const bl = L.filter(x => /sidewall/.test(x.note || ''));
+    ok(bl.length === 1 && bl[0].files && bl[0].files.length === 2 && (await clips()) === c3, 'the first photo of that album joins the report and leaves the PTI count');
+
+    // photos first, then the words as a reply to one of them
+    SENT.length = 0; const c4 = await clips();
+    await msg(T9, T9N, photo('RP1')); await sleep(300); const rpMid = lastMid;
+    ok((await clips()) === c4 + 1, '(the photo is a PTI clip for now)');
+    await msg(T9, T9N, { text: 'DVIR dent on the door', reply_to_message: { message_id: rpMid, date: Math.floor(Date.now() / 1000), from: { id: 9001 }, ...photo('RP1') } }); await sleep(1000);
+    L = await dv(); const rp = L.find(x => /dent on the door/.test(x.note || ''));
+    ok(rp && rp.files && rp.files.length === 1 && thanks(T9).length === 1 && (await clips()) === c4, 'the words as a reply to a photo: that photo joins the report and leaves the PTI count');
+
+    // a video is not kept; a picture sent as a file and a PDF are
+    SENT.length = 0;
+    await msg(T1, T1N, { video: { file_id: 'VID1', duration: 12 }, caption: 'DVIR tire wear' }); await sleep(500);
+    L = await dv(); const vv = L.find(x => /tire wear/.test(x.note || ''));
+    ok(vv && !vv.files && vv.tgv === 1 && thanks(T1).length === 1 && /Videos are not kept/.test(thanks(T1)[0].b.text) && !FILEGETS.includes('VID1'), 'a video with the words: the report is made, the video is not downloaded, the driver is asked for photos');
+    SENT.length = 0;
+    await msg(T1, T1N, { document: { file_id: 'PDF1', mime_type: 'application/pdf', file_name: 'dvir form.pdf' }, caption: 'DVIR form attached' }); await sleep(600);
+    await msg(T1, T1N, { document: { file_id: 'PNG1', mime_type: 'image/png', file_name: 'door.png' }, caption: 'DVIR door picture' }); await sleep(600);
+    L = await dv(); const pd = L.find(x => /form attached/.test(x.note || '')), pg = L.find(x => /door picture/.test(x.note || ''));
+    ok(pd && pd.files && pd.files[0].type === 'application/pdf' && pd.files[0].name === 'dvir form.pdf' && pg && pg.files && pg.files[0].type === 'image/png' && pg.files[0].name === 'door.png', 'a PDF and a PNG sent as files are kept with their names and types');
+    SENT.length = 0;
+    await msg(T1, T1N, photo('NOTJPG1', { caption: 'DVIR fake picture' })); await sleep(500);
+    await msg(T1, T1N, photo('BADGET', { caption: 'DVIR lost picture' })); await sleep(500);
+    L = await dv(); const nf = L.find(x => /fake picture/.test(x.note || '')), lf = L.find(x => /lost picture/.test(x.note || ''));
+    ok(nf && !nf.files && lf && !lf.files && thanks(T1).length === 2, 'bytes that are not a picture, or a file Telegram will not give: nothing is stored, the report is still made');
+
+    // the same update twice → one report
+    SENT.length = 0; const dupMsg = { message_id: ++uid, date: Math.floor(Date.now() / 1000), chat: { id: T1, type: 'supergroup', title: T1N }, from: { id: 9001, first_name: 'Clay' }, text: 'DVIR twice delivered' };
+    await upd({ message: dupMsg }); await upd({ message: dupMsg }); await sleep(600);
+    L = await dv(); ok(L.filter(x => x.note === 'twice delivered').length === 1 && thanks(T1).length === 1, 'the same message delivered twice makes one report');
+
+    // the keyword: other words, empty = off, the inspections module off
+    r = await call('POST', '/api/sync', { kv: { dvirTrig: 'DVIR, ДВИР' } }); ok(r.s === 200, 'DVIR keywords saved (two words)');
+    await msg(T1, T1N, { text: 'ДВИР бампер разбит' }); await sleep(400);
+    L = await dv(); const ru = L.find(x => /бампер/.test(x.note || '')); ok(ru && ru.result === 'def' && ru.note === 'бампер разбит', 'a keyword in another alphabet works');
+    r = await call('POST', '/api/sync', { kv: { dvirTrig: '' } }); ok(r.s === 200, 'empty keyword saved');
+    const n1 = (await dv()).length; SENT.length = 0; await msg(T1, T1N, { text: 'DVIR while it is off' }); await sleep(300);
+    ok((await dv()).length === n1 && !thanks(T1).length, 'empty keyword = DVIR is off');
+    r = await call('POST', '/api/sync', { kv: { dvirTrig: 'x'.repeat(121) } }); ok(r.s === 400, 'a keyword over 120 characters is refused');
+    r = await call('POST', '/api/sync', { kv: { dvirTrig: 'DVIR' } }); ok(r.s === 200, 'keyword back to DVIR');
+    r = await call('POST', '/api/sync', { kv: { mods: { insp: false } } }); ok(r.s === 200, 'Inspections switched off');
+    SENT.length = 0; await msg(T1, T1N, { text: 'DVIR module is off' }); await sleep(300);
+    ok((await dv()).length === n1 && !thanks(T1).length, 'Inspections switched off for the company → DVIR is off too');
+    r = await call('POST', '/api/sync', { kv: { mods: {} } }); ok(r.s === 200, 'Inspections back on');
+    SENT.length = 0; await msg(T1, T1N, { text: 'DVIR light is back on' }); await sleep(400);
+    ok((await dv()).some(x => x.note === 'light is back on'), 'and it works again');
+
+    // the team can still use the word in the PTI flow (the PTI trigger is not touched)
+    // a runaway sender: 30 reports a day for one truck, the rest are ignored
+    SENT.length = 0;
+    for (let i = 0; i < 33; i++) { await msg(T3, T3N, { text: 'DVIR spam ' + i }); }
+    await sleep(3500);
+    L = await dv(); const sp = L.filter(x => /^spam \d+$/.test(x.note || ''));
+    ok(sp.length === 30, 'one truck group cannot make more than 30 reports a day (' + sp.length + ')');
+
+    // who may change the word: the owner, and people the owner approved (the same people as for the PTI and PM words)
+    {
+      const ownerJar = jar;
+      r = await call('POST', '/api/users', { name: 'Mia', username: 'mia', email: 'mia@example.com', role: 'member', password: 'Blue-Tractor-77' }); ok(r.s === 200, 'a team member for the keyword rights test'); const miaId = r.j && r.j.id;
+      jar = ''; r = await call('POST', '/api/login', { email: 'mia@example.com', password: 'Blue-Tractor-77' }); ok(r.s === 200, 'the member logs in');
+      r = await call('POST', '/api/sync', { kv: { dvirTrig: 'HACK' } }); ok(r.s === 403 && r.j.error === 'role', 'a member the owner did not approve cannot change the DVIR word');
+      jar = ownerJar; r = await call('POST', '/api/sync', { kv: { ptiTrigEd: [miaId] } }); ok(r.s === 200, 'the owner approves her (keyword editors)');
+      jar = ''; r = await call('POST', '/api/login', { email: 'mia@example.com', password: 'Blue-Tractor-77' });
+      r = await call('POST', '/api/sync', { kv: { dvirTrig: 'DVIR, check' } }); ok(r.s === 200, 'an approved member can change it');
+      jar = ownerJar; r = await call('POST', '/api/sync', { kv: { dvirTrig: 'DVIR', ptiTrigEd: [] } }); ok(r.s === 200, 'back to the owner, the word DVIR, nobody else approved');
+    }
+
+    // what the site sees
+    const full = await dv(); const one = full.find(x => /cracked mirror/.test(x.note || ''));
+    ok(one && one.id && one.src === 'tg' && one.tgc === String(T1) && Array.isArray(one.tgm) && one.tgm.length >= 1, 'the report is an ordinary inspection record the site loads with the other data');
+  }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} PTI CHECKS PASSED`);
   srv.close(); await pg.stop(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(errs.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

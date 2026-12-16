@@ -19,7 +19,7 @@ global.fetch = async (u, o = {}) => {
       return J(200, { data: [{ id: '281476', name: '4382', vin: '4V4NC9EH7MN283746', make: 'Volvo', model: 'VNL', year: '2021', gateway: { serial: 'G2AA-BBB-CCC', model: 'VG55NA' }, tags: [{ id: '1', name: 'ESL' }] }, { id: '281474', name: '1965', vin: '3akjhhdr2nsna6660' }, ...(DUP ? [{ id: '281479', name: '1965' }] : [])], pagination: { endCursor: '', hasNextPage: false } });
     }
     if (p.pathname === '/fleet/vehicles/stats') { if (auth === 'Bearer ' + SCOPELESS) return J(403, { message: 'forbidden' });
-      return J(200, { data: [...(DUP ? [{ id: '281479', name: '1965', obdOdometerMeters: { time: '2026-08-14T20:39:00Z', value: 1609.344 * 100 }, gps: { latitude: 31.2, longitude: -89.1, time: '2026-08-14T20:39:00Z' } }] : []), { id: '281474', name: '1965', obdOdometerMeters: { time: new Date(Date.now() - 3 * 36e5).toISOString(), value: ODO }, gps: { latitude: 41.52, longitude: -88.08, time: new Date(Date.now() - 3 * 36e5).toISOString(), reverseGeo: { formattedLocation: 'Joliet, IL' } } }, { id: '281476', name: '4382', gpsOdometerMeters: { time: new Date(Date.now() - 3 * 36e5).toISOString(), value: 321868800 } }], pagination: { endCursor: '', hasNextPage: false } }); }
+      return J(200, { data: [...(DUP ? [{ id: '281479', name: '1965', obdOdometerMeters: { time: '2026-08-14T20:39:00Z', value: 1609.344 * 100 }, gps: { latitude: 31.2, longitude: -89.1, time: '2026-08-14T20:39:00Z' } }] : []), { id: '281474', name: '1965', obdOdometerMeters: { time: new Date(Date.now() - 3 * 36e5).toISOString(), value: ODO }, gps: { latitude: 41.52, longitude: -88.08, time: new Date(Date.now() - 3 * 36e5).toISOString(), speedMilesPerHour: 61.6, reverseGeo: { formattedLocation: 'Joliet, IL' } } }, { id: '281476', name: '4382', gpsOdometerMeters: { time: new Date(Date.now() - 3 * 36e5).toISOString(), value: 321868800 } }], pagination: { endCursor: '', hasNextPage: false } }); }
     if (p.pathname === '/fleet/safety-events' && Date.parse(p.searchParams.get('startTime') || '') > Date.now() - 10 * 864e5) { SEV++;   // the last days: two recent events
       return J(200, { data: [{ id: 'ev2', time: new Date(Date.now() - 864e5).toISOString(), vehicle: { id: '281474', name: '1965' }, driver: { id: 'd1', name: 'Ali Karimov' }, behaviorLabels: [{ name: 'Mobile Usage' }] },
         { id: 'ev3', time: new Date(Date.now() - 2 * 864e5).toISOString(), vehicle: { id: '281474', name: '1965' }, driver: { id: 'd2', name: 'Bo Lee' }, behaviorLabels: [{ name: 'Following Distance' }] }], pagination: { endCursor: '', hasNextPage: false } }); }
@@ -78,6 +78,13 @@ global.fetch = async (u, o = {}) => {
   ODO += 16093.44 * 10; r = await J(A, 'POST', '/api/telem/sync-miles', {});
   s2 = await J(A, 'GET', '/api/state'); t1 = s2.j.DB.trucks.find(x => x.id === 't1');
   ok(t1.miles === '100100' && t1.mh.filter(m => m.src === 'samsara').length === 1, 'the same day keeps one Samsara reading (replaced, not piled up)');
+  ok(t1.gps && t1.gps.lat === 41.52 && t1.gps.lng === -88.08 && t1.gps.sp === 62, 'the hourly sync keeps the position with its speed');
+  // ---- live positions (truck cards and Trucks → Map): one Samsara pull for everybody ----
+  { const nS = () => CALLS.filter(c => c.url.includes('/fleet/vehicles/stats')).length, n0 = nS();
+    r = await J(A, 'GET', '/api/telem/live');
+    ok(r.s === 200 && r.j.accounts === 1 && r.j.trucks.length === 1 && r.j.trucks[0].id === 't1' && r.j.trucks[0].lat === 41.52 && r.j.trucks[0].lng === -88.08 && r.j.trucks[0].sp === 62 && r.j.trucks[0].loc === 'Joliet, IL' && !!r.j.trucks[0].at && !r.j.errors.length, 'live positions: the matched truck with place, speed and time');
+    ok(nS() === n0 + 1, 'live positions: one Samsara request for the whole account');
+    r = await J(A, 'GET', '/api/telem/live'); ok(r.s === 200 && r.j.trucks.length === 1 && nS() === n0 + 1, 'live positions: the next call within 30 s is shared (Samsara not asked again)'); }
 
   // ---- safety events ----
   r = await J(A, 'GET', '/api/telem/violations?from=2026-11-24T00:00:00Z&to=2026-11-25T00:00:00Z');
@@ -118,6 +125,10 @@ global.fetch = async (u, o = {}) => {
   r = await J(M, 'GET', T_V7); ok(r.s === 200 && r.j.accounts === 0 && !(r.j.events || []).length, 'store: a member of another company sees no events');
   r = await J(M, 'GET', '/api/telem/violations-top'); ok(r.s === 200 && !r.j.total, '… and no Today top list');
   r = await J(N, 'GET', T_V7); ok(r.s === 200 && r.j.events.length === 2, 'store: a member of that company sees them');
+  r = await J(M, 'GET', '/api/telem/live'); ok(r.s === 200 && r.j.accounts === 0 && !r.j.trucks.length, 'live positions: a member of another company sees nothing');
+  r = await J(N, 'GET', '/api/telem/live'); ok(r.s === 200 && r.j.trucks.length === 1 && r.j.trucks[0].id === 't1', 'live positions: a member of that company sees the truck');
+  r = await J(M, 'GET', '/api/sam/truck-info?truck=t1'); ok(r.s === 404, 'truck info: another company\'s truck is not found');
+  r = await J(N, 'GET', '/api/sam/truck-info?truck=t1'); ok(r.s === 200 && r.j.truck === 't1' && r.j.name === '1965' && r.j.acc === accId && r.j.gps && Math.round(r.j.gps.mph) === 62, 'truck info: a member of that company opens it straight from the truck');
 
   // ---- the site ----
   A.ev('PG.users=null;go("profile")'); await sleep(900);

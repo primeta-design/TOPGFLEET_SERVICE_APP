@@ -81,7 +81,7 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   // new invoice goes to the invoice group
   r = await call('POST', '/api/sync', { kv: { tg: { work: '-100888', topic: '', times: [], tz: 'America/Chicago' } } }); ok(r.s === 200, 'set telegram settings');
   // ---- parking lists to the workers group + schedule + trailer statuses ----
-  { const D1 = d => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
+  { const D1 = d => { const c = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }), t0 = new Date(c + 'T12:00:00Z'); t0.setUTCDate(t0.getUTCDate() + d); return t0.toISOString().slice(0, 10); }; // days are counted in the same time zone the test sets for the bot (America/Chicago), not in UTC
     r = await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 'pk1', d: { id: 'pk1', num: 'P-1', company: 'c1', status: 's1' } }, { c: 'trailers', id: 'pk2', d: { id: 'pk2', num: 'P-9', company: 'c1', status: 'active' } }, { c: 'trailers', id: 'pk3', d: { id: 'pk3', num: 'P-5', company: 'c1', status: 'active' } },
       { c: 'park', id: 'a1', d: { id: 'a1', kind: 'truck', uid: 'pk1', loc: 'Dallas lot', driver: 'Ali K', phone: '+1555', from: D1(-3), to: D1(1) } }, { c: 'park', id: 'a2', d: { id: 'a2', kind: 'trailer', uid: 'pk2', loc: 'Far yard', from: D1(0), to: D1(9) } }, { c: 'park', id: 'a3', d: { id: 'a3', kind: 'trailer', uid: 'pk3', loc: 'Old yard', from: D1(-9), to: D1(-1) } }] }); ok(r.s === 200, 'parking records saved');
     SENT.length = 0; r = await call('POST', '/api/park/send', { kind: 'due', scope: 'all' }); await sleep(300); let m = last();
@@ -112,6 +112,18 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   ok(SENT.some(x => x.m === 'editMessageText' && /Amount: \$160\.00/.test(x.b.text) && /Responsible: Company pays/.test(x.b.text)), 'but the message already in the group is edited to the new text');
   SENT.length = 0; await call('POST', '/api/sync', { upserts: [{ c: 'inv', id: 'vP', d: { truck: 't1', trailerT: '5522105', drv: 'Jatavious & Ashley', amt: 60, reason: 'parking', method: 'zelle', who: 'vn', date: '2026-11-27', pfrom: '2026-11-27', pto: '2026-12-01', ploc: 'Yard', pphone: '1', num: 'PPIVX39H' } }] }); await sleep(300);
   { const m = SENT.find(x => x.m === 'sendMessage' && /5522105/.test(x.b.text)); ok(m && /Driver name: Jatavious &amp; Ashley\nReason: parking\nBooked: 11-27-2026 → 12-01-2026\nAmount: \$60\.00\nPayment method: Zelle\nBooking number: PPIVX39H\nResponsible: Vendor pays\nDate: 2026-11-27/.test(m.b.text), 'parking caption: Booked from / to right after the reason, and Booking number instead of Invoice number'); }
+  { // ---- 2E: a team truck (two drivers) — the invoice message names both drivers
+    const co = (await call('GET', '/api/state')).j.DB.trucks.find(x => x.id === 't1').company;
+    r = await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 'tE1', d: { num: '9191', status: 's1', company: co, team: true } }, { c: 'drivers', id: 'dE1', d: { name: 'Ann Team', truck: 'tE1', duty: 'on' } }, { c: 'drivers', id: 'dE2', d: { name: 'Bo Team', truck: 'tE1', duty: 'on' } }] });
+    ok(r.s === 200, '2E: a team truck and its two drivers are saved');
+    SENT.length = 0; await call('POST', '/api/sync', { upserts: [{ c: 'inv', id: 'vE1', d: { truck: 'tE1', amt: 20, reason: 'truck', method: 'efs', who: 'co', desc: 'wipers', num: 'E1', date: '2026-11-18' } }] }); await sleep(500);
+    const m1 = SENT.find(x => x.m === 'sendMessage' && /Truck: 9191/.test(x.b.text)); ok(m1 && /Driver name: Ann Team &amp; Bo Team\n/.test(m1.b.text), '2E: the invoice message of a team truck names both drivers (' + (m1 ? m1.b.text.split('\n')[2] : 'no message') + ')');
+    SENT.length = 0; await call('POST', '/api/sync', { upserts: [{ c: 'inv', id: 'vE2', d: { truck: 'tE1', drv: 'Cy Visitor', amt: 21, reason: 'truck', method: 'efs', who: 'co', desc: 'mirror', num: 'E2', date: '2026-11-18' } }] }); await sleep(400);
+    const m2 = SENT.find(x => x.m === 'sendMessage' && /Truck: 9191/.test(x.b.text)); ok(m2 && /Driver name: Cy Visitor\n/.test(m2.b.text), '2E: a driver typed on the invoice is still the one named');
+    SENT.length = 0; await call('POST', '/api/sync', { upserts: [{ c: 'drivers', id: 'dE2', d: { name: 'Bo Team', truck: '', duty: 'on' } }, { c: 'inv', id: 'vE3', d: { truck: 'tE1', amt: 22, reason: 'truck', method: 'efs', who: 'co', desc: 'horn', num: 'E3', date: '2026-11-18' } }] }); await sleep(400);
+    const m3 = SENT.find(x => x.m === 'sendMessage' && /Truck: 9191/.test(x.b.text)); ok(m3 && /Driver name: Ann Team\n/.test(m3.b.text), '2E: one driver left on the truck → one name, as before');
+    const st2 = (await call('GET', '/api/state')).j; ok(st2.DB.trucks.find(x => x.id === 'tE1').team === true, '2E: the team mark is a plain field of the truck and is kept by the server');
+  }
   // per-company invoice chat
   r = await call('POST', '/api/sync', { kv: { comps: [{ id: 'cM', n: 'Main', c: '#000', inv: '-100999', mgr: '-100777' }, { id: 'cA', n: 'Alpha', c: '#111', inv: '-100555' }, { id: 'cB', n: 'Beta', c: '#222' }] }, upserts: [{ c: 'trucks', id: 't7', d: { num: '7777', status: 's1', company: 'cA' } }, { c: 'trucks', id: 't8', d: { num: '8888', status: 's1', company: 'cB' } }] }); ok(r.s === 200, 'company chat set');
   SENT.length = 0; await call('POST', '/api/sync', { upserts: [{ c: 'inv', id: 'vA', d: { truck: 't7', amt: 10, reason: 'truck', method: 'efs', who: 'co', date: '2026-11-17' } }, { c: 'inv', id: 'vB', d: { truck: 't8', amt: 20, reason: 'truck', method: 'efs', who: 'co', date: '2026-11-17' } }] }); await sleep(700);
@@ -274,6 +286,74 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
     r = await call('POST', '/api/access/section', { section: 'bogus', allow: [] }); ok(r.s === 400, 'per-section: unknown section refused');
     await LI('owner'); r = await call('POST', '/api/access', { user: memId, deny: [] });
     await LI('mem'); r = await call('POST', '/api/sync', { upserts: [{ c: 'plans', id: 'pX', d: { truck: 't1', name: 'oil' } }] }); ok(r.s === 200, 'after opening, writes work again');
+  }
+
+  { // ---- Settings -> Data & backup: "Download all data" and the weekly copy in Telegram (owner only)
+    const zlib = require('zlib'), BKM = require('../lib/backup.js'), TGM = require('../lib/telegram.js');
+    const bin = (method, url) => new Promise(rs => { const rq = http.request({ port, method, path: url, headers: { Host: 'localhost:' + port, 'X-Requested-With': 'tf', ...(jar ? { Cookie: 'tf_sid=' + jar } : {}) } }, res => { const ch = []; res.on('data', d => ch.push(d)); res.on('end', () => rs({ s: res.statusCode, h: res.headers, b: Buffer.concat(ch) })); }); rq.end(); });
+    const unzip = buf => { let e = buf.length - 22; while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--; const cnt = buf.readUInt16LE(e + 10); let p = buf.readUInt32LE(e + 16); const out = {};
+      for (let i = 0; i < cnt; i++) { const m = buf.readUInt16LE(p + 10), crc = buf.readUInt32LE(p + 16), cs = buf.readUInt32LE(p + 20), nl = buf.readUInt16LE(p + 28), el = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), lo = buf.readUInt32LE(p + 42), name = buf.slice(p + 46, p + 46 + nl).toString('utf8'); p += 46 + nl + el + cl;
+        const d = buf.slice(lo + 30 + buf.readUInt16LE(lo + 26) + buf.readUInt16LE(lo + 28), lo + 30 + buf.readUInt16LE(lo + 26) + buf.readUInt16LE(lo + 28) + cs), raw = m === 8 ? zlib.inflateRawSync(d) : d; out[name] = { raw, ok: BKM.crc32(raw) === crc }; } return out; };
+    const owner = async () => { jar = ''; return call('POST', '/api/login', { email: 'boss@example.com', password: 'Correct-Horse-9!' }); };
+
+    // nobody signed in, and a member: no way in
+    jar = ''; let z = await bin('GET', '/api/backup/download'); ok(z.s === 401, 'backup: not signed in -> 401 (' + z.s + ')');
+    jar = ''; await call('POST', '/api/login', { email: 'mem@example.com', password: 'Purple-Anchor-42' });
+    z = await bin('GET', '/api/backup/download'); ok(z.s === 403 && !/zip/.test(z.h['content-type'] || ''), 'backup: a member cannot download all data (403)');
+    r = await call('GET', '/api/backup/status'); ok(r.s === 403, 'backup: a member cannot read the backup settings');
+    r = await call('POST', '/api/backup/weekly', { on: true }); ok(r.s === 403, 'backup: a member cannot switch the weekly copy on');
+    r = await call('POST', '/api/backup/send-now'); ok(r.s === 403, 'backup: a member cannot ask for a copy in Telegram');
+
+    // the owner downloads
+    await owner(); SENT.length = 0;
+    const todayD = TGM.nowIn((((await call('GET', '/api/state')).j.S || {}).tg || {}).tz).date;   // the company's time zone, like the site's "today"
+    z = await bin('GET', '/api/backup/download');
+    ok(z.s === 200 && /^application\/zip/.test(z.h['content-type']) && z.h['content-disposition'] === `attachment; filename="topgfleet-data-${todayD}.zip"` && /no-store/.test(z.h['cache-control']) && !z.h['content-encoding'], 'backup: the owner gets a zip, named with the date, not cached, not re-compressed');
+    const U = unzip(z.b), tx = k => U[k].raw.toString('utf8');
+    ok(Object.keys(U).length === 13 && Object.values(U).every(f => f.ok) && ['README.txt', 'trucks.csv', 'trailers.csv', 'drivers.csv', 'invoices.csv', 'parking.csv', 'documents.csv', 'inspections.csv', 'issues.csv', 'pm_plans.csv', 'service_history.csv', 'shops.csv', 'data.json'].every(k => U[k]), 'backup: 13 intact files (' + Object.keys(U).length + ')');
+    const st0 = (await call('GET', '/api/state')).j, T0 = st0.DB.trucks;
+    ok(T0.length >= 1 && T0.every(t => tx('trucks.csv').includes(String(t.num))), 'backup: every truck on the site is in trucks.csv (' + T0.length + ')');
+    ok(JSON.parse(tx('data.json')).collections.trucks.length === T0.length && JSON.parse(tx('data.json')).collections.trailers.length === st0.DB.trailers.length, 'backup: data.json has every truck and trailer');
+    ok(!/sk-test|hooksecret|Correct-Horse|Purple-Anchor/.test(Object.values(U).map(f => f.raw.toString('utf8')).join('\n')), 'backup: no password, key or webhook secret anywhere in the copy');
+    await sleep(250);   // the log line is written in the background
+    r = await call('GET', '/api/audit'); ok(r.s === 200 && r.j.rows.some(x => x.action === 'backup.download'), 'backup: the download is in the activity log (' + r.s + ' ' + (r.j && r.j.rows ? r.j.rows.slice(0, 6).map(x => x.action).join(',') : JSON.stringify(r.j)) + ')');
+
+    // status, the weekly switch and the Telegram link
+    r = await call('GET', '/api/backup/status'); const linked0 = r.j.linked; ok(r.s === 200 && r.j.weekly === false && r.j.enabled === true && r.j.last === null, 'backup: status — weekly off, bot on (' + JSON.stringify(r.j) + ')');
+    if (linked0) { await hook('/stop'); await sleep(200); }
+    r = await call('GET', '/api/backup/status'); ok(r.j.linked === false, 'backup: status — owner not linked to Telegram');
+    r = await call('POST', '/api/backup/weekly', { on: true }); ok(r.s === 409 && r.j.error === 'not_linked', 'backup: weekly cannot be switched on before Telegram is linked');
+    r = await call('POST', '/api/backup/send-now'); ok(r.s === 409 && r.j.error === 'not_linked', 'backup: send-now says "not linked"');
+    r = await call('POST', '/api/tg/code'); await hook('/start ' + r.j.code); await sleep(300);
+    r = await call('GET', '/api/backup/status'); ok(r.j.linked === true, 'backup: status — linked after /start');
+    SENT.length = 0; r = await call('POST', '/api/backup/send-now'); await sleep(200);
+    { const d = SENT.filter(x => x.m === 'sendDocument'); ok(r.s === 200 && r.j.ok === true && d.length === 1 && String(d[0].b.chat_id) === '555' && d[0].b.files.length === 1 && d[0].b.files[0] === `topgfleet-data-${todayD}.zip` && /Copy of your fleet data/.test(d[0].b.caption), 'backup: send-now sends the zip as a document to the owner\'s private chat, with a caption (' + JSON.stringify(d.map(x => x.b)) + ')'); }
+    r = await call('POST', '/api/backup/weekly', { on: true }); ok(r.s === 200 && r.j.weekly === true, 'backup: weekly switched on');
+    r = await call('GET', '/api/backup/status'); ok(r.j.weekly === true && r.j.last === null, 'backup: status — weekly on, nothing sent yet');
+    // the weekly job itself
+    const X = await TGM.botFor('main'); SENT.length = 0;
+    const w = await TGM.weeklyBackup(X, '2026-12-14'); const d1 = SENT.filter(x => x.m === 'sendDocument');
+    ok(w.sent === 1 && d1.length === 1 && String(d1[0].b.chat_id) === '555' && /2026-12-14/.test(d1[0].b.caption) && d1[0].b.files[0] === 'topgfleet-data-2026-12-14.zip', 'backup: the weekly job sends the copy to the owner (' + JSON.stringify(w) + ')');
+    r = await call('GET', '/api/backup/status'); ok(typeof r.j.last === 'number' && Date.now() - r.j.last < 60e3 && r.j.lastOk === true, 'backup: the weekly job remembers when it last ran');
+    // when it is due: Monday, the morning-summary hour, once a day
+    const H = +process.env.DIGEST_HOUR || 8;
+    ok(TGM.backupDue({ h: H, date: '2026-12-14' }, {}) === true, 'due: Monday at the morning hour');
+    ok(TGM.backupDue({ h: H, date: '2026-12-14' }, { backup: '2026-12-14' }) === false, 'due: not twice on the same Monday');
+    ok(TGM.backupDue({ h: H, date: '2026-12-14' }, { backup: '2026-12-07' }) === true, 'due: again the next Monday');
+    ok(TGM.backupDue({ h: H, date: '2026-12-15' }, {}) === false && TGM.backupDue({ h: H, date: '2026-12-20' }, {}) === false, 'due: not on a Tuesday or a Sunday');
+    ok(TGM.backupDue({ h: (H + 5) % 24, date: '2026-12-14' }, {}) === false && TGM.backupDue(null, {}) === false, 'due: not at another hour');
+    // a failing send is reported, not hidden
+    { const real = global.fetch; global.fetch = async (u, o) => String(u).endsWith('/sendDocument') ? { json: async () => ({ ok: false, description: 'chat not found' }) } : real(u, o);
+      r = await call('POST', '/api/backup/send-now'); ok(r.s === 502 && r.j.ok === false && r.j.error === 'failed', 'backup: when Telegram refuses, send-now says it failed (502)');
+      const w2 = await TGM.weeklyBackup(X, '2026-12-21'); ok(w2.sent === 0 && w2.failed === 1, 'backup: the weekly job counts the failure');
+      r = await call('GET', '/api/backup/status'); ok(r.j.lastOk === false, 'backup: status shows the last weekly copy did not arrive');
+      global.fetch = real; }
+    // switched off: nothing is sent
+    r = await call('POST', '/api/backup/weekly', { on: false }); ok(r.s === 200 && r.j.weekly === false, 'backup: weekly switched off');
+    SENT.length = 0; const w3 = await TGM.weeklyBackup(X, '2026-12-28'); ok(w3.skipped === 'off' && !SENT.some(x => x.m === 'sendDocument'), 'backup: off means nothing is sent');
+    await sleep(250);
+    r = await call('GET', '/api/audit'); ok(['backup.weekly', 'backup.send'].every(a => r.j.rows.some(x => x.action === a)), 'backup: the switch and the manual send are in the activity log');
+    await hook('/stop'); await sleep(200);
   }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} TG CHECKS PASSED`);
   srv.close(); await pg.stop(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(errs.length ? 1 : 0);

@@ -16,7 +16,11 @@
     "test:sam": "node test/sam.js",
     "test:ws": "node test/ws.js",
     "test:i18n": "node test/i18n.js",
-    "test:attn": "node test/attn.js"
+    "test:attn": "node test/attn.js",
+    "test:backup": "node test/backup.js",
+    "test:tg": "node test/tg.js",
+    "test:ui2": "node test/ui2.js",
+    "test:telem": "node test/telem.js"
   },
   "dependencies": {
     "express": "^4.21.2",
