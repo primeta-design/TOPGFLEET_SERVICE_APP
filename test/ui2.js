@@ -2045,7 +2045,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     A.ev('closeDr()');
     // fault history
     A.ev(`(()=>{const iso=d=>new Date(Date.now()-d*864e5).toISOString();window.api=async()=>({s:404,j:{}});go("vlib");const s=vlS();s.tab="info";s.sel={kind:"vehicle",sid:"9",acc:"a",name:"1",num:"1"};s.info={kind:"vehicle",sid:"9",acc:"a",name:"1",faults:{at:iso(0),codes:[{src:"J1939",code:"SPN 1 · FMI 1",desc:"x",n:2}]}};s.fh={days:30,sid:"9",t:Date.now(),dd:30,data:{days:30,from:iso(30),to:iso(0),snaps:3,codes:[{src:"J1939",code:"SPN 1 · FMI 1",desc:"x",first:iso(9),last:iso(0),since:iso(9),active:true,episodes:2,n:2,cleared:null},{src:"J1939",code:"SPN 7 · FMI 2",desc:"y",first:iso(20),last:iso(15),since:iso(20),active:false,episodes:1,n:1,cleared:iso(15)}]}};page()})()`); await sleep(400);
-    ok(qa('#c .vlfh .vlfc').length === 2 && !q('#c .vlfh table'), 'fault history is short by default: one line per code, no big table');
+    ok(qa('#c .vlfh .vlfc').length === 0 && !q('#c .vlfh table') && /2 active|2 codes/.test(q('#c .vlfh').textContent), 'fault history is closed by default: only the title line with the counts');
     A.click('#c .vlfh [data-a=vlFhTog]'); await sleep(150);
     ok(qa('#c .vlfh tr').length === 3 && /Active/.test(q('#c .vlfh').textContent) && /Cleared/.test(q('#c .vlfh').textContent), 'fault history opens to the full table: active and cleared codes');
     A.click('#c .vlfh [data-a=vlFhTog]'); await sleep(100);
@@ -2077,6 +2077,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     A.ev(i2 + '.loc="Dallas, TX"');
     ok(A.ev('vnTkHas(' + i2 + ')') === true && A.ev('vnTkTip(' + i2 + ')') === 'Dallas, TX', 'a unit without Samsara uses the typed location');
     A.ev(`(()=>{DB.issues=DB.issues.filter(x=>!x.id.startsWith("j_i"));DB.trucks=DB.trucks.filter(x=>!x.id.startsWith("j_t"));S.comps=S.comps.filter(c=>c.id!="j_c1");S.ptiCfg={};setCur("all");PG={};go("today")})()`); await sleep(200);
+  }
+  // ---- Add issue: a Samsara unit is not asked for a location
+  {
+    A.ev('USER.owner=true;setCur("all");DB.trucks.push({id:"k_t1",num:"K-901",company:S.comps[0].id,status:S.stat[0].id,miles:"1",tsid:"9"},{id:"k_t2",num:"K-902",company:S.comps[0].id,status:S.stat[0].id,miles:"1"});go("issues");issueForm()'); await sleep(350);
+    const q = s => A.d.querySelector(s), set = v => { const e = q('#dr #f_title'); e.value = v; e.dispatchEvent(new A.w.Event('input', { bubbles: true })); };
+    set('K-901'); await sleep(80);
+    ok(q('#dr #f_loc').closest('.fd').style.display === 'none' && /Samsara/.test(q('#f_locsam').textContent), 'Add issue: a unit on Samsara is not asked for a location');
+    set('K-902'); await sleep(80);
+    ok(q('#dr #f_loc').closest('.fd').style.display === '', 'Add issue: a unit without Samsara still has the location field');
+    A.ev('closeDr();DB.trucks=DB.trucks.filter(x=>!x.id.startsWith("k_t"));go("today")'); await sleep(150);
   }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} UI2 CHECKS PASSED`);
   srv.close(); await pg.stop(); process.exit(errs.length ? 1 : 0);

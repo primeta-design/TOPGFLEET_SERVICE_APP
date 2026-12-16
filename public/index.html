@@ -2741,7 +2741,8 @@ Object.assign(D,{
  pt_per_n:["{0}× a week", "haftasiga {0} marta", "{0} раз в неделю"],
  pt_per_own:["own", "alohida", "своё"],
  pt_r_part:["{0} of {1} this week — next one still due", "Bu hafta {0} / {1} — keyingisi kutilmoqda", "На этой неделе {0} из {1} — ждём следующее"],
- tk_sam_none:["Samsara has no position for this unit yet.", "Samsara bu unit uchun hali joy bermadi.", "Samsara пока не дал позицию этого юнита."]
+ tk_sam_none:["Samsara has no position for this unit yet.", "Samsara bu unit uchun hali joy bermadi.", "Samsara пока не дал позицию этого юнита."],
+ is_loc_sam:["Unit {0} is on Samsara: its position comes by itself on the Shops Map — no location needed.", "{0} unit Samsara’da: Shops Map’da joyi o‘zi chiqadi — joylashuv kiritish shart emas.", "Юнит {0} в Samsara: его позиция на карте магазинов появится сама — местоположение не нужно."]
 });
 /* ----- plain-language errors: every server code gets a sentence, an unknown one gets a general message ----- */
 Object.assign(D,{
@@ -5713,7 +5714,7 @@ function vlFhH(I){if(!I||!I.sid)return "";const h=vlFh();
   st=c=>c.active?`<b style="color:var(--rd)">${t("vl_fh_act")}</b><div class="mu" style="font-size:calc(11.5px*var(--fz,1))">${t("vl_fh_since2",esc(vlDT(c.since)),esc(vlAgo(c.since)))}</div>`:`<b style="color:var(--gn)">${t("vl_fh_clr")}</b><div class="mu" style="font-size:calc(11.5px*var(--fz,1))">${esc(vlDT(c.cleared))}</div>`,
   head=`<div class="row" style="gap:10px;margin-bottom:6px;flex-wrap:wrap"><button class="vlfh-t" data-a="vlFhTog" aria-expanded="${!!h.open}"><span style="display:inline-block;transition:transform .15s;transform:rotate(${h.open?180:0}deg)">${ic("down",14)}</span> ${t("vl_fh")}<span class="mu" style="font-weight:500"> · ${esc(sm||t("vl_fh_none",d.days))}</span></button><span class="sp"></span>${seg}</div>`;
  if(!L.length)return `<div class="vlfh" style="margin-top:16px;border-top:1px solid var(--ln);padding-top:12px">${head}</div>`;
- if(!h.open){const S3=L.slice(0,3);return `<div class="vlfh" style="margin-top:16px;border-top:1px solid var(--ln);padding-top:12px">${head}${S3.map(c=>`<div class="vlfc"><b>${esc(c.code)}</b><span class="mu vlfd" title="${esc(c.desc||"")}">${esc(c.desc||"–")}</span><span class="vlfs">${sub(c)}</span><span class="mu">${c.episodes}×</span></div>`).join("")}${L.length>3?`<button class="b bs" data-a="vlFhTog" style="margin-top:8px">${t("vl_fh_all",L.length)}</button>`:""}</div>`}
+ if(!h.open)return `<div class="vlfh" style="margin-top:16px;border-top:1px solid var(--ln);padding-top:12px">${head}</div>`;
  return `<div class="vlfh" style="margin-top:16px;border-top:1px solid var(--ln);padding-top:12px">${head}<div class="tw"><table class="vlf"><tr><th>${t("vl_fh_c_code")}</th><th>${t("vl_fh_c_desc")}</th><th>${t("vl_fh_c_st")}</th><th>${t("vl_fh_c_first")}</th><th style="text-align:right">${t("vl_fh_c_times")}</th><th style="text-align:right">${t("vl_fh_c_ecu")}</th></tr>${L.map(c=>`<tr><td><b>${esc(c.code)}</b><div class="mu" style="font-size:calc(11.5px*var(--fz,1))">${esc(c.src)}${c.ecu?" · "+esc(c.ecu):""}</div></td><td style="white-space:normal">${esc(c.desc||"–")}</td><td>${st(c)}</td><td style="white-space:nowrap">${esc(vlDT(c.first))}</td><td style="text-align:right">${c.episodes}×</td><td style="text-align:right">${c.n||""}</td></tr>`).join("")}</table></div><div class="mu" style="margin-top:8px;font-size:calc(11.5px*var(--fz,1))">${t("vl_fh_help")}</div><button class="b bs" data-a="vlFhTog" style="margin-top:8px">${t("vl_fh_less")}</button></div>`}
 A.vlFhTog=()=>{const h=vlFh();h.open=!h.open;sv("tf2_fho",h.open?"1":"0");if((V=="vlib"&&vlS().tab=="info")||V=="truck")page()};
 
@@ -5729,6 +5730,13 @@ A.ptiPerAll=()=>{if(!canInt())return;const c=PCFG(),co=ptCo();if(co&&c.co&&c.co[
 
 
 setInterval(()=>{if($("#vtk")&&document.visibilityState=="visible")liveLoad()},30e3);
+
+
+{const _isf=issueForm;issueForm=function(id,pre){const r=_isf.apply(this,arguments);setTimeout(issLocWire,60);return r}}
+function issLocWire(){const ti=$("#dr #f_title"),lo=$("#dr #f_loc");if(!ti||!lo)return;const box=lo.closest(".fd")||lo.parentElement;let nt=$("#f_locsam");
+ if(!nt){nt=document.createElement("div");nt.id="f_locsam";nt.className="mu";nt.style.cssText="font-size:calc(13px*var(--fz,1));margin:2px 0 4px;color:var(--gn)";box.insertAdjacentElement("afterend",nt)}
+ const upd=()=>{const u=typeof vnTkUnit=="function"?vnTkUnit({title:ti.value}):null,sam=!!(u&&u.tsid);box.style.display=sam?"none":"";nt.style.display=sam?"":"none";if(sam)nt.textContent=t("is_loc_sam",u.num)};
+ ["input","change"].forEach(e=>ti.addEventListener(e,upd));upd()}
 
 document.head.insertAdjacentHTML("beforeend",`<style id="p5css">.vlfh-t{background:none;border:0;color:var(--tx);font:700 calc(12px*var(--fz,1))/1.3 inherit;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;padding:4px 0;display:inline-flex;align-items:center;gap:6px}
 .vlfc{display:flex;gap:12px;align-items:center;padding:7px 0;border-top:1px solid var(--ln);font-size:calc(12.5px*var(--fz,1))}.vlfc b{min-width:150px;white-space:nowrap}.vlfc .vlfd{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vlfc .vlfs{white-space:nowrap}</style>`);
