@@ -366,7 +366,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   global.fetch = _f;
   // ---- address search falls back when OSM lacks the suite / house number ----
   { const _g = global.fetch, seen = [];
-    global.fetch = async (u, o) => { if (/nominatim/.test(String(u)) && !/postalcode/.test(String(u))) { const q = decodeURIComponent(String(u).split('&q=')[1] || ''); seen.push(q); return { ok: true, json: async () => (/12517/.test(q) ? [] : [{ lat: '32.9', lon: '-97.3', display_name: 'N Saginaw Blvd, Fort Worth' }]) }; } return _g(u, o); };
+    global.fetch = async (u, o) => { if (/geocode\.arcgis\.com/.test(String(u))) return { ok: true, json: async () => ({ candidates: [] }) };   // the rooftop geocoder finds nothing here: the same answer with or without internet (on a machine with internet it would find the real address)
+      if (/nominatim/.test(String(u)) && !/postalcode/.test(String(u))) { const q = decodeURIComponent(String(u).split('&q=')[1] || ''); seen.push(q); return { ok: true, json: async () => (/12517/.test(q) ? [] : [{ lat: '32.9', lon: '-97.3', display_name: 'N Saginaw Blvd, Fort Worth' }]) }; } return _g(u, o); };
     const gj = await A.ev('(async()=>{const r=await api("GET","/api/geo?q="+encodeURIComponent("12517 N Saginaw Blvd Ste 301, Fort Worth, TX 76179, United States"));return JSON.stringify(r.j)})()'); const g = JSON.parse(gj);
     ok(g.lat === 32.9 && g.approx === 1 && seen[0].includes('Ste 301') && seen.some(q => q === '12517 N Saginaw Blvd, Fort Worth, TX 76179') && !seen.some(q => /Ste/.test(q) && q !== seen[0] && q !== seen[1]), 'address without OSM house number still found (tries simpler forms): ' + gj.slice(0, 100));
     global.fetch = _g; }
