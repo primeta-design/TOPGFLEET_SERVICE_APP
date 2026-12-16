@@ -148,7 +148,7 @@ global.fetch = async (u, o = {}) => {
   A.ev('(()=>{const s=document.querySelector("#sv_tag");s.value="";s.dispatchEvent(new Event("change"))})()'); setv(A, '#sv_q', '777'); await sleep(50);
   ok(A.d.querySelectorAll('#sv_b tr').length === 1 && /777/.test(A.d.querySelector('#sv_b').textContent), 'search by unit number');
   const cb = A.d.querySelector('#sv_b [data-sv]'); cb.checked = true; cb.dispatchEvent(new A.w.Event('change', { bubbles: true })); await sleep(50);
-  ok(/1 selected/.test(A.d.querySelector('#sv_cnt').textContent) && /Add 1 trucks/.test(A.d.querySelector('#sv_go').textContent), 'the counter follows the selection');
+  ok(/1 selected/.test(A.d.querySelector('#sv_cnt').textContent) && /Add 1 trucks?/.test(A.d.querySelector('#sv_go').textContent), 'the counter follows the selection');
   A.d.querySelector('#sv_go').click(); await sleep(1500);
   s2 = await J(A, 'GET', '/api/state'); const t7 = s2.j.DB.trucks.find(x => x.num === '777');
   ok(t7 && t7.vin === '1XKYD49X0LJ999999' && t7.company === c0 && t7.tsid === '281475', 'the new truck is added with its Samsara data and company');

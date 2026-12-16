@@ -9,6 +9,8 @@ const C = require('./lib/crypto');
 const TG = require('./lib/telegram');
 const MAIL = require('./lib/mail');
 const TELEM = require('./lib/telematics');
+const TRASH = require('./lib/trash');
+const { diffOf } = TRASH;
 
 const PROD = process.env.NODE_ENV === 'production';
 const PORT = +process.env.PORT || 3000;
@@ -18,7 +20,10 @@ const LOGIN_MAX = +process.env.RATE_LOGIN_MAX || 12;
 const SESSION_HOURS = 12, PW_STAGE_MIN = 10, LOCK_AFTER = 5, LOCK_MIN = 15;
 const COLLS = new Set(['trucks', 'trailers', 'drivers', 'issues', 'plans', 'svc', 'docs', 'inv', 'vend', 'links', 'hist', 'insp', 'park']);
 const KV_FLEET = new Set(['pti', 'ck', 'ph']);          // fleet-wide documents (members may write)
-const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg', 'pmTrig', 'dvirTrig', 'pmCfg', 'pmWarn', 'mods', 'apprv', 'docReq'];   // admin-only
+const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg', 'pmTrig', 'dvirTrig', 'pmCfg', 'pmWarn', 'mods', 'apprv', 'docReq', 'budget', 'fuel'];   // admin-only
+// Telegram language and quiet hours (for the whole bot, and per company): 'en' | 'ru' | 'uz'; { on, from: 'HH:MM', to: 'HH:MM' }
+const langOk = v => v === undefined || v === '' || ['en', 'ru', 'uz'].includes(v);
+const quietOk = q => q === undefined || (q && typeof q === 'object' && !Array.isArray(q) && (q.on === undefined || typeof q.on === 'boolean') && ['from', 'to'].every(f => q[f] === undefined || q[f] === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(q[f])));
 const ROLES = new Set(['admin', 'member', 'driver']);
 
 const app = express();
@@ -29,7 +34,7 @@ app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.setHeader('Content-Security-Policy',
     "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
-    "font-src 'self'; img-src 'self' data: blob: https://server.arcgisonline.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://*.googleapis.com https://*.gstatic.com https://*.ggpht.com https://*.googleusercontent.com https://*.google.com; connect-src 'self'; media-src 'self' blob:; worker-src blob:; frame-src 'none'; child-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
+    "font-src 'self'; img-src 'self' data: blob: https://server.arcgisonline.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://*.googleapis.com https://*.gstatic.com https://*.ggpht.com https://*.googleusercontent.com https://*.google.com; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; frame-src 'none'; child-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -183,10 +188,11 @@ async function notifyOwner(u, what, req) {
     const rows = (await q("SELECT c.chat_id FROM tg_chats c JOIN users o ON o.id=c.user_id WHERE o.is_owner AND NOT o.disabled")).rows; if (!rows.length) return;
     const esc = x => String(x || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]), ua = String(req.headers['user-agent'] || '');
     const dev = (/iPhone|iPad/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'device') + (/Edg\//.test(ua) ? ' · Edge' : /Chrome\//.test(ua) ? ' · Chrome' : /Firefox\//.test(ua) ? ' · Firefox' : /Safari\//.test(ua) ? ' · Safari' : '');
-    for (const r of rows) await TG.send(r.chat_id, `${what === 'signed in' ? '🟢' : '⚪️'} <b>${esc(u.name)}</b> ${what}\n${esc(dev)} · ${esc(req.ip)}`);
+    for (const r of rows) await TG.send(r.chat_id, `${what === 'signed in' ? '🟢' : /recovery|reset/.test(what) ? '🔑' : '⚪️'} <b>${esc(u.name)}</b> ${what}\n${esc(dev)} · ${esc(req.ip)}`);
   } catch (e) { console.error('notifyOwner', e.message); }
 }
 
+const SEC = require('./lib/secure').make({ q, TG, audit, auth, wrap, limit, C, newSession, publicUser, viaOwner, notifyOwner, LOCK_AFTER, LOCK_MIN });   // recovery codes, "lost my phone", signed-in devices, usage counters, page error reports
 // ---------- login ----------
 app.post('/api/login', limit('login', LOGIN_MAX, 10 * 60e3), wrap(async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase().slice(0, 200), pw = String(req.body.password || '').slice(0, 300);
@@ -205,7 +211,7 @@ app.post('/api/login', limit('login', LOGIN_MAX, 10 * 60e3), wrap(async (req, re
   }
   await q('UPDATE users SET failed=0, locked_until=NULL WHERE id=$1', [u.id]);
   if (u.totp_on || viaOwner(u)) { await newSession(req, res, u.id, 'pw'); return res.json({ next: 'totp', owner: viaOwner(u) }); }
-  await newSession(req, res, u.id, 'full');
+  await newSession(req, res, u.id, 'full'); await SEC.newDevice(u, req, res);
   audit(u.id, 'login.ok', u.email, { totp: false }, req.ip); if (!u.is_owner) notifyOwner(u, 'signed in', req);
   res.json({ user: publicUser(u) });
 }));
@@ -215,18 +221,21 @@ app.post('/api/login/totp', limit('totp', LOGIN_MAX, 10 * 60e3), auth('pw'), wra
   if (u.locked_until && new Date(u.locked_until) > new Date()) return res.status(429).json({ error: 'locked' });
   let secret = u.totp_secret;
   if (viaOwner(u)) { const o = (await q('SELECT totp_secret FROM users WHERE is_owner AND totp_on AND NOT disabled LIMIT 1')).rows[0]; if (!o) return res.status(409).json({ error: 'noowner' }); secret = o.totp_secret; }
-  const step = C.totpCheck(C.unseal(secret), req.body.code, +u.totp_last);
-  if (!step) {
+  const asRecovery = SEC.looksLikeCode((req.body || {}).code, u);   // a one-time recovery code (10 letters / digits) instead of the 6 digits from the phone
+  const rec = asRecovery ? await SEC.use(u.id, req.body.code) : false, step = asRecovery ? 0 : C.totpCheck(C.unseal(secret), (req.body || {}).code, +u.totp_last);
+  if (!step && !rec) {
     const f = u.failed + 1;
     await q('UPDATE users SET failed=$2::int, locked_until=CASE WHEN $2::int>=$3::int THEN now()+make_interval(mins => $4::int) ELSE locked_until END WHERE id=$1', [u.id, f, LOCK_AFTER, LOCK_MIN]);
     audit(u.id, 'login.totp_fail', u.email, null, req.ip);
     return res.status(401).json({ error: 'code' });
   }
-  await q('UPDATE users SET totp_last=$2, failed=0 WHERE id=$1', [u.id, step]);
+  if (rec) await q('UPDATE users SET failed=0 WHERE id=$1', [u.id]); else await q('UPDATE users SET totp_last=$2, failed=0 WHERE id=$1', [u.id, step]);
   await q('DELETE FROM sessions WHERE token_hash=$1', [req.sh]);       // new token after the second step
-  await newSession(req, res, u.id, 'full');
-  audit(u.id, 'login.ok', u.email, { totp: true, viaOwner: viaOwner(u) }, req.ip); if (!u.is_owner) notifyOwner(u, 'signed in', req);
-  res.json({ user: publicUser(u) });
+  await newSession(req, res, u.id, 'full'); await SEC.newDevice(u, req, res);
+  audit(u.id, 'login.ok', u.email, { totp: !rec, recovery: rec, viaOwner: viaOwner(u) }, req.ip);
+  const rleft = rec ? await SEC.left(u.id) : undefined;
+  if (rec) notifyOwner(u, `signed in with a recovery code (${rleft} left)`, req); else if (!u.is_owner) notifyOwner(u, 'signed in', req);
+  res.json({ user: publicUser(u), recoveryLeft: rleft });
 }));
 
 app.post('/api/logout', wrap(async (req, res) => {
@@ -292,7 +301,7 @@ app.post('/api/2fa/enable', limit('totp', LOGIN_MAX, 10 * 60e3), auth(), wrap(as
   const step = C.totpCheck(C.unseal(req.u.totp_secret), req.body.code, 0);
   if (!step) return res.status(401).json({ error: 'code' });
   await q('UPDATE users SET totp_on=TRUE, totp_last=$2 WHERE id=$1', [req.u.id, step]);
-  audit(req.u.id, '2fa.enable', req.u.email, null, req.ip); res.json({ ok: true });
+  audit(req.u.id, '2fa.enable', req.u.email, null, req.ip); res.json({ ok: true, codes: await SEC.make10(req.u.id) });   // the 10 one-time recovery codes are shown once
 }));
 app.get('/api/2fa/policy', auth(), (req, res) => res.json({ on: REQ2FA }));
 app.post('/api/2fa/policy', limit('login', LOGIN_MAX, 10 * 60e3), auth(), wrap(async (req, res) => {
@@ -306,7 +315,7 @@ app.post('/api/2fa/disable', limit('login', LOGIN_MAX, 10 * 60e3), auth(), wrap(
   if (!(await C.verifyPassword(String(req.body.password || ''), req.u.pass_hash))) return res.status(401).json({ error: 'creds' });
   const step = req.u.totp_on ? C.totpCheck(C.unseal(req.u.totp_secret), req.body.code, +req.u.totp_last) : 1;
   if (!step) return res.status(401).json({ error: 'code' });
-  await q('UPDATE users SET totp_on=FALSE, totp_secret=NULL WHERE id=$1', [req.u.id]);
+  await q('UPDATE users SET totp_on=FALSE, totp_secret=NULL WHERE id=$1', [req.u.id]); await q('DELETE FROM recovery_codes WHERE user_id=$1', [req.u.id]);
   audit(req.u.id, '2fa.disable', req.u.email, null, req.ip); res.json({ ok: true });
 }));
 app.post('/api/password', limit('login', LOGIN_MAX, 10 * 60e3), auth(), wrap(async (req, res) => {
@@ -380,6 +389,7 @@ app.post('/api/users/:id/reset', auth(), admin, wrap(async (req, res) => {
   if (!canManage(req.u, t)) return res.status(403).json({ error: 'role' });
   const bad = C.passwordProblem(req.body.password, t); if (bad) return res.status(400).json({ error: 'weak', why: bad });
   await q('UPDATE users SET pass_hash=$2, must_change=TRUE, failed=0, locked_until=NULL, totp_on=FALSE, totp_secret=NULL WHERE id=$1', [t.id, await C.hashPassword(req.body.password)]);
+  await q('DELETE FROM recovery_codes WHERE user_id=$1', [t.id]);
   await q('DELETE FROM sessions WHERE user_id=$1', [t.id]);
   wsAudit(req, 'user.reset', t.email); res.json({ ok: true });
 }));
@@ -482,7 +492,7 @@ app.get('/api/state', auth(), staff, wrap(async (req, res) => {
   const tm = (await q("SELECT id,name,username,email,role,is_owner,color,companies,is_test,avatar,tg_user FROM users WHERE ws=$1 AND role<>'driver' AND NOT disabled ORDER BY created_at", [req.ws])).rows;
   const team = tm.map(u => ({ id: u.id, n: u.name, u: u.username, m: (req.u.is_owner || (req.u.role === 'admin' && (u.role === 'member' || u.id === req.u.id)) || u.id === req.u.id) ? u.email : '', r: u.role, owner: u.is_owner, c: u.color, av: avUrl(u), tg: u.tg_user || '', co: u.role === 'admin' ? null : (u.companies || null), test: u.is_test }));
   const telemV = await kvGet(req.ws, 'telem'); const samsara = Array.isArray(telemV) ? telemV.length : 0;
-  res.json({ DB, S, team, ws: await wsContext(req), brand: await wsBrand(req), samsara, user: { ...publicUser(req.u), ai: await TG.ai().info(req.u), deny, ro: await roOf(req.u), mainWs: req.ws === 'main' } });
+  res.json({ DB, S, team, ws: await wsContext(req), brand: await wsBrand(req), samsara, staging: TG.STAGING || undefined, user: { ...publicUser(req.u), ai: await TG.ai().info(req.u), deny, ro: await roOf(req.u), mainWs: req.ws === 'main' } });
 }));
 // white-label: the owner (or the super-owner inside a workspace) sets the name and logo shown in the top-left
 app.post('/api/brand', limit('brand', 30, 10 * 60e3), auth(), ownerOnly, wrap(async (req, res) => {
@@ -560,12 +570,14 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
       if (k === 'tg' || k === 'tmAcc') {
         okk = await canInt(req.u);
         if (k === 'tg') { const g = kv[k], idOk = v => v === undefined || v === '' || (typeof v === 'string' && /^-?\d{5,20}$/.test(v)), tzOk = v => { try { new Intl.DateTimeFormat('en', { timeZone: v }); return typeof v === 'string' && v.length < 60; } catch { return false; } };
-          if (!(g && typeof g === 'object' && !Array.isArray(g) && idOk(g.work) && (g.topic === undefined || g.topic === '' || /^\d{1,12}$/.test(String(g.topic))) && (g.tz === undefined || g.tz === '' || tzOk(g.tz)) && (g.times === undefined || (Array.isArray(g.times) && g.times.length <= 24 && g.times.every(x => /^\d\d:\d\d$/.test(x)))) && idOk(g.ptiGrp) && (g.ptiTime === undefined || g.ptiTime === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(g.ptiTime)) && (g.ptiOn === undefined || typeof g.ptiOn === 'boolean'))) return res.status(400).json({ error: 'bad', key: k }); }
+          if (!(g && typeof g === 'object' && !Array.isArray(g) && idOk(g.work) && (g.topic === undefined || g.topic === '' || /^\d{1,12}$/.test(String(g.topic))) && (g.tz === undefined || g.tz === '' || tzOk(g.tz)) && (g.times === undefined || (Array.isArray(g.times) && g.times.length <= 24 && g.times.every(x => /^\d\d:\d\d$/.test(x)))) && idOk(g.ptiGrp) && (g.ptiTime === undefined || g.ptiTime === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(g.ptiTime)) && (g.ptiOn === undefined || typeof g.ptiOn === 'boolean') && langOk(g.lang) && quietOk(g.quiet) && (g.faultLvl === undefined || ['off', 'stop', 'warn', 'any'].includes(g.faultLvl)) && (g.lowPct === undefined || (Number.isInteger(g.lowPct) && g.lowPct >= 0 && g.lowPct <= 40)) && (g.wkRep === undefined || typeof g.wkRep === 'boolean') && (g.moRep === undefined || typeof g.moRep === 'boolean'))) return res.status(400).json({ error: 'bad', key: k }); }
       }
       if (k === 'hideF') { const h = kv[k], okL = L => L === undefined || (Array.isArray(L) && L.length <= 20 && L.every(x => typeof x === 'string' && /^[a-z]{1,12}$/.test(x))); if (!(h && typeof h === 'object' && !Array.isArray(h) && okL(h.tr) && okL(h.tl))) return res.status(400).json({ error: 'bad', key: k }); okk = !!req.u.is_owner; }   // hidden truck / trailer fields: the owner only
-      if (k === 'comps' && !(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(c => c && okId(c.id) && typeof c.n === 'string' && c.n.length <= 120 && ['inv', 'mgr'].every(f => c[f] === undefined || c[f] === '' || (typeof c[f] === 'string' && /^-?\d{5,20}$/.test(c[f])))))) return res.status(400).json({ error: 'bad', key: k });
+      if (k === 'comps' && !(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(c => c && okId(c.id) && typeof c.n === 'string' && c.n.length <= 120 && ['inv', 'mgr'].every(f => c[f] === undefined || c[f] === '' || (typeof c[f] === 'string' && /^-?\d{5,20}$/.test(c[f]))) && langOk(c.lang) && quietOk(c.quiet)))) return res.status(400).json({ error: 'bad', key: k });
       if (k === 'pmWarn') { const w = kv[k]; if (!(w && typeof w === 'object' && !Array.isArray(w) && Number.isInteger(w.mi) && w.mi >= 100 && w.mi <= 100000 && Number.isInteger(w.days) && w.days >= 1 && w.days <= 365)) return res.status(400).json({ error: 'bad', key: k }); }   // when PM shows "due soon"
       if (k === 'docReq') { const d = kv[k]; if (!(d && typeof d === 'object' && !Array.isArray(d) && Object.keys(d).every(x => x === 'truck' || x === 'trailer') && Object.values(d).every(L => Array.isArray(L) && L.length <= 4 && L.every(y => ['reg', 'ins', 'ann', 'perm'].includes(y))))) return res.status(400).json({ error: 'bad', key: k }); }   // the documents every truck / trailer must have
+      if (k === 'budget') { const b = kv[k]; if (!(b && typeof b === 'object' && !Array.isArray(b) && Object.keys(b).length <= 200 && Object.entries(b).every(([c, v]) => (c === 'all' || okId(c)) && typeof v === 'number' && isFinite(v) && v >= 0 && v <= 1e9))) return res.status(400).json({ error: 'bad', key: k }); }   // the monthly spending limit: the whole fleet ("all") and each company
+      if (k === 'fuel') { const f = kv[k], hm = v => v === undefined || /^([01]\d|2[0-3]):[0-5]\d$/.test(v); if (!(f && typeof f === 'object' && !Array.isArray(f) && (f.tank === undefined || (typeof f.tank === 'number' && f.tank >= 20 && f.tank <= 1000)) && hm(f.nightFrom) && hm(f.nightTo))) return res.status(400).json({ error: 'bad', key: k }); }   // fuel cards: the tank size over which a purchase is flagged, the night hours
       if (k === 'apprv') { okk = !!req.u.is_owner; const a = kv[k]; if (!(a && typeof a === 'object' && !Array.isArray(a) && (a.over === undefined || (Number.isInteger(a.over) && a.over > 0 && a.over <= 10000000)))) return res.status(400).json({ error: 'bad', key: k }); }   // invoices over this wait for the owner
       if (k === 'mods') { const m = kv[k], MODS = ['park', 'inv', 'shops', 'pm', 'docs', 'insp', 'pti', 'sam']; if (!(m && typeof m === 'object' && !Array.isArray(m) && Object.keys(m).every(x => MODS.includes(x) && m[x] === false))) return res.status(400).json({ error: 'bad', key: k }); }   // modules switched off
       if (k === 'myMap') { okk = !!req.u.is_owner; if (!(kv[k] === '' || (typeof kv[k] === 'string' && /^[A-Za-z0-9_-]{10,80}$/.test(kv[k])))) return res.status(400).json({ error: 'bad', key: k }); }
@@ -625,6 +637,8 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
   const wrow = await wsOf(req.ws), lockSet = !!(wrow && wrow.lock_set) && !isSuper(req.u);
   const setKv = lockSet ? kvKeys.filter(k => SETTING_KEYS.includes(k)) : [];
   const applyKv = kvKeys.filter(k => !setKv.includes(k));
+  const oldAll = new Map();   // the records as they were, so the history can say which fields changed
+  if (upserts.length && upserts.length <= 60) (await q('SELECT coll,id,data FROM records WHERE ws=$1 AND id=ANY($2)', [req.ws, upserts.map(x => x.id)])).rows.forEach(r => oldAll.set(r.coll + ':' + r.id, r.data));
   const cl = await pool.connect();
   try {
     await cl.query('BEGIN');
@@ -641,24 +655,32 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
       }
       await cl.query(`INSERT INTO records(ws,coll,id,data,updated_by) VALUES($5,$1,$2,$3,$4) ON CONFLICT (ws,coll,id) DO UPDATE SET data=EXCLUDED.data, updated_at=now(), updated_by=EXCLUDED.updated_by`, [x.c, x.id, JSON.stringify(x.d), req.u.id, req.ws]);
     }
-    for (const x of deletes) await cl.query('DELETE FROM records WHERE ws=$3 AND coll=$1 AND id=$2', [x.c, x.id, req.ws]);
+    for (const x of deletes) {   // a deleted record is kept in the Trash for 30 days, so it can be put back
+      await cl.query("INSERT INTO trash(ws,coll,rid,data,deleted_by,via) SELECT ws,coll,id,data,$4,'site' FROM records WHERE ws=$3 AND coll=$1 AND id=$2", [x.c, x.id, req.ws, req.u.id]);
+      await cl.query('DELETE FROM records WHERE ws=$3 AND coll=$1 AND id=$2', [x.c, x.id, req.ws]);
+    }
     for (const k of applyKv) await cl.query(`INSERT INTO kv(ws,key,value,updated_by) VALUES($4,$1,$2,$3) ON CONFLICT (ws,key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by`, [k, JSON.stringify(kv[k]), req.u.id, req.ws]);
     for (const k of setKv) await cl.query(`INSERT INTO pending_settings(ws,key,value,by_user) VALUES($1,$2,$3,$4) ON CONFLICT (ws,key) DO UPDATE SET value=EXCLUDED.value, by_user=EXCLUDED.by_user, at=now()`, [req.ws, k, JSON.stringify(kv[k]), req.u.id]);
     await cl.query('COMMIT');
   } catch (e) { await cl.query('ROLLBACK').catch(() => {}); throw e; } finally { cl.release(); }
-  if (upserts.length || deletes.length || kvKeys.length)
-    wsAudit(req, 'sync', null, { up: upserts.slice(0, 50).map(x => x.c + '/' + x.id), upN: upserts.length, del: deletes.slice(0, 50).map(x => x.c + '/' + x.id), delN: deletes.length, kv: applyKv, pend: setKv });
+  if (upserts.length || deletes.length || kvKeys.length) {
+    const chg = {}; if (upserts.length <= 60) for (const x of upserts.slice(0, 50)) { const d = diffOf(oldAll.get(x.c + ':' + x.id), x.d); if (d === 'new' || d.length) chg[x.c + '/' + x.id] = d; }
+    wsAudit(req, 'sync', null, { up: upserts.slice(0, 50).map(x => x.c + '/' + x.id), upN: upserts.length, del: deletes.slice(0, 50).map(x => x.c + '/' + x.id), delN: deletes.length, kv: applyKv, pend: setKv, chg });
+  }
   {   // the Telegram bot of this workspace posts new issues / invoices to its groups
-    const fresh = issueUps.filter(x => !had.has(x.id)).map(x => x.d), freshInv = [...invUps.filter(x => !hadInv.has(x.id) && !x.d.pend), ...invUps.filter(x => hadInv.has(x.id) && (oldInv.get(x.id) || {}).pend && !x.d.pend)].map(x => x.d);   // a waiting invoice goes to Telegram once approved
-    const edited = invUps.filter(x => { const o = oldInv.get(x.id); return o && x.d.tgm; });
-    if (fresh.length || freshInv.length || edited.length) TG.botFor(req.ws).then(X => {
+    const fresh = issueUps.filter(x => !had.has(x.id)).map(x => x.d), freshInv = [...invUps.filter(x => !hadInv.has(x.id) && !x.d.pend && !x.d.noTg), ...invUps.filter(x => hadInv.has(x.id) && (oldInv.get(x.id) || {}).pend && !x.d.pend && !x.d.noTg)].map(x => x.d);   // a waiting invoice goes to Telegram once approved
+    const edited = invUps.filter(x => { const o = oldInv.get(x.id); return o && x.d.tgm; }), waiting = invUps.filter(x => !hadInv.has(x.id) && x.d.pend).map(x => x.d);   // a new invoice over the approval amount: the owner is asked on Telegram
+    if (fresh.length || freshInv.length || edited.length || waiting.length) TG.botFor(req.ws).then(X => {
       if (fresh.length) TG.notifyNewIssues(fresh, X);
       if (freshInv.length) TG.notifyNewInvoices(freshInv, 'https://' + req.get('host'), X);
+      if (waiting.length) TG.notifyPendingInvoices(waiting, 'https://' + req.get('host'), X);
       for (const x of edited) { const o = oldInv.get(x.id); TG.updateInvoice(x.d, 'https://' + req.get('host'), o, X).catch(() => {}); }
     }).catch(() => {});
   }
   res.json({ ok: true, pendingSettings: setKv.length ? setKv : undefined });
 }));
+TRASH.mount(app, { q, pool, auth, staff, wrap, limit, okId, COLLS, SECTION_COLLS, denyOf, allowedOf, loadAll, scopeState, wsAudit });   // /api/history, /api/trash
+SEC.mount(app);   // /api/2fa/codes, /api/login/recover/*, /api/me/sessions, /api/usage, /api/client-error(s)
 
 // ---------- workspaces: the super-owner creates company copies, enters them silently, and approves their settings ----------
 const superOnly = (req, res, next) => isSuper(req.u) ? next() : res.status(403).json({ error: 'role' });
@@ -851,6 +873,11 @@ const geoVariants = qs => {
   if (m) out.push({ q: m[1].trim(), approx: 1 });
   return out;
 };
+// a short Google Maps link -> its long address (name + position), followed on the server
+app.get('/api/geo/resolve', limit('geoR', 30, 60e3), auth(), staff, wrap(async (req, res) => {
+  const url = await require('./lib/shortlink').resolve(String(req.query.u || '').slice(0, 300), (u, o) => fetch(u, o));
+  url ? res.json({ url }) : res.status(422).json({ error: 'link' });
+}));
 app.get('/api/geo', limit('geo', 60, 60e3), auth(), staff, wrap(async (req, res) => {
   const qs = String(req.query.q || '').trim().slice(0, 200); if (!qs) return res.json({});
   const ck = qs.toLowerCase(), c = GEO_CACHE.get(ck); if (c) return res.json(c);
@@ -1087,8 +1114,32 @@ app.post('/api/backup/send-now', limit('bksend', 10, 10 * 60e3), auth(), ownerOn
   res.status(r.ok ? 200 : r.error === 'failed' ? 502 : 409).json({ ok: !!r.ok, error: r.error || null });
 }));
 
+// ---------- reports: the weekly summary preview and the monthly PDF (lib/reports.js, lib/monthly.js) ----------
+const okMonth = v => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
+const repGuard = wrap(async (req, res, next) => { if ((await denyOf(req.u)).includes('invoices')) return res.status(403).json({ error: 'section' }); next(); });
+const repArgs = async (req, src) => {   // the month and the company from the request; null when something is wrong
+  const ym = String(src.month || ''), co = String(src.co || ''), A = allowedOf(req.u), now = TG.nowIn(((await kvGet(req.ws, 'tg')) || {}).tz).date.slice(0, 7);
+  if (!okMonth(ym) || ym > now || (co && (!okId(co) || (A && !A.has(co))))) return null;
+  const lang = ['en', 'ru', 'uz'].includes(src.lang) ? src.lang : undefined;
+  return { ym, co, A, lang };
+};
+app.get('/api/reports/monthly.pdf', limit('rptpdf', 40, 10 * 60e3), auth(), staff, repGuard, wrap(async (req, res) => {
+  const a = await repArgs(req, req.query || {}); if (!a) return res.status(400).json({ error: 'bad' });
+  const r = await TG.monthlyPdf(req.ws, a.ym, a.co, a.A, a.lang); wsAudit(req, 'report.monthly', a.ym, { co: a.co || 'all', bytes: r.buf.length });
+  res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${r.name}"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).end(r.buf);
+}));
+app.post('/api/reports/monthly/send', limit('rptsend', 20, 10 * 60e3), auth(), staff, repGuard, wrap(async (req, res) => {
+  const a = await repArgs(req, req.body || {}); if (!a) return res.status(400).json({ error: 'bad' });
+  const r = await TG.monthlyNow(req.ws, req.u.id, a.ym, a.co); wsAudit(req, 'report.monthly.send', a.ym, { ok: !!r.ok });
+  res.status(r.ok ? 200 : r.error === 'failed' ? 502 : 409).json({ ok: !!r.ok, error: r.error || null });
+}));
+app.post('/api/reports/weekly/preview', limit('rptwk', 20, 10 * 60e3), auth(), staff, wrap(async (req, res) => {
+  const r = await TG.weeklyNow(req.ws, req.u.id); wsAudit(req, 'report.weekly.preview', null, { ok: !!r.ok });
+  res.status(r.ok ? 200 : r.error === 'failed' ? 502 : 409).json({ ok: !!r.ok, error: r.error || null, sent: r.sent || 0 });
+}));
+
 // ---------- PTI: weekly pre-trip videos through the drivers' Telegram groups (lib/pti.js) ----------
-const TGD = { q, loadAll, scopeState, allowedOf, audit, dataDir: DATA_DIR };
+const TGD = { q, loadAll, scopeState, allowedOf, audit, auditWs, dataDir: DATA_DIR };
 // resolve this request's bot (its workspace) and expose its PTI pipeline as req.pti
 const tgX = wrap(async (req, res, next) => { req.X = await TG.botFor(req.ws); req.pti = req.X.pti; next(); });
 const ptiGuard = ro => wrap(async (req, res, next) => { const lim = [...await denyOf(req.u), ...(ro ? await roOf(req.u) : [])]; if (lim.includes('pti')) return res.status(403).json({ error: 'section' }); req.X = await TG.botFor(req.ws); req.pti = req.X.pti; if (!req.pti) return res.status(503).json({ error: 'off' }); next(); });
@@ -1191,6 +1242,8 @@ app.post('/api/invoices/:id/telegram', limit('tginv', 30, 10 * 60e3), auth(), st
 // ---------- AI page: who may use the bot, who sees the costs, what it costs ----------
 app.get('/api/access', auth(), ownerOnly, wrap(async (req, res) => { const r = (await q("SELECT value FROM kv WHERE ws=$1 AND key='pageDeny'", [req.ws])).rows[0]; const rr = (await q("SELECT value FROM kv WHERE ws=$1 AND key='pageRead'", [req.ws])).rows[0]; res.json({ deny: (r && r.value) || {}, read: (rr && rr.value) || {}, sections: SECTIONS }); }));
 const saveKv = (ws, key, v, uid) => q("INSERT INTO kv(ws,key,value,updated_by) VALUES($1,$2,$3,$4) ON CONFLICT (ws,key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by", [ws, key, JSON.stringify(v), uid]);
+const OPS = require('./lib/ops').make({ q, pool, DATA_DIR, TG, loadAll, usersMap, kvGet, saveKv, auditWs, wsAudit, auth, ownerOnly, wrap, limit, okId, COLLS, SETTING_KEYS, KV_FLEET });   // daily copy, restore, nightly housekeeping
+OPS.mount(app);
 const kvObj = async (ws, key) => { const r = (await q('SELECT value FROM kv WHERE ws=$1 AND key=$2', [ws, key])).rows[0]; return Object.assign({}, r && r.value); };
 app.post('/api/access', limit('access', 120, 60e3), auth(), ownerOnly, wrap(async (req, res) => {
   const { user, deny, read } = req.body || {}; if (!okId(user) || !Array.isArray(deny) || deny.length > 40 || !deny.every(k => SECTIONS.includes(k)) || (read !== undefined && !(Array.isArray(read) && read.every(k => SECTIONS.includes(k))))) return res.status(400).json({ error: 'bad' });
@@ -1218,6 +1271,14 @@ app.get('/api/ai/admin', auth(), ownerOnly, wrap(async (req, res) => res.json(aw
 app.post('/api/ai/config', limit('aicfg', 60, 60e3), auth(), ownerOnly, wrap(async (req, res) => {
   let c; try { c = await (await TG.aiFor(req.ws)).saveCfg(req.body || {}, req.u.id); } catch (e) { return res.status(400).json({ error: 'bad' }); }
   audit(req.u.id, 'ai.config', null, { keys: Object.keys(req.body || {}) }, req.ip); res.json({ ok: true, cfg: c });
+}));
+// "Fill from picture" on the Add invoice form: one uploaded picture / PDF (by file id) -> the fields printed on it. Off when the owner switched picture reading off.
+app.post('/api/ai/scan', limit('aiscan', 60, 60e3), auth(), staff, mainOnly, wrap(async (req, res) => {
+  const id = String((req.body || {}).id || ''); if (!okId(id)) return res.status(400).json({ error: 'bad' });
+  if ((await roOf(req.u)).includes('invoices') || (await denyOf(req.u)).includes('invoices')) return res.status(403).json({ error: 'section' });
+  const r = await TG.ai().scanInvoice(req.u, id);
+  if (r.error) return res.status(r.status || 400).json({ error: r.error });
+  res.json(r);
 }));
 app.get('/api/ai/costs', auth(), staff, mainOnly, wrap(async (req, res) => { const ai = TG.ai(); if (!(await ai.costOk(req.u))) return res.status(403).json({ error: 'role' }); res.json(await ai.costData(!!req.u.is_owner)); }));
 app.get('/api/ai/log', limit('ailog', 30, 60e3), auth(), ownerOnly, mainOnly, wrap(async (req, res) => {
@@ -1270,6 +1331,8 @@ app.get('/api/roadside/:tok/f/:fid', limit('rsf', 240, 600e3), wrap(async (req, 
 const TM = TELEM.make({ q, C, audit, loadAll, loadColls, allowedOf });
 TM.routes(app, { auth, staff, intOk, wrap, limit, okId, denyOf, roOf, mainOnly });
 const SL = require('./lib/samlive').make(TM.h, { q, audit, loadAll, loadColls, allowedOf, dataDir: DATA_DIR }); SL.routes(app, { auth, staff, wrap, limit, denyOf, roOf, mainOnly });
+// Reports page: costs, budget, driver settlement, shop ratings, safety ranking, fuel-card statements (lib/rpapi.js)
+require('./lib/rpapi').mount(app, { q, auth, staff, wrap, limit, okId, loadAll, scopeState, allowedOf, denyOf, roOf, kvGet, saveKv, wsAudit, TG, geo: geoOne, TM, express, geoGap: process.env.FUEL_GEO_GAP === undefined ? undefined : +process.env.FUEL_GEO_GAP });
 app.use('/api', (req, res) => res.status(404).json({ error: 'none' }));
 // text files that are sent often (the page, Leaflet, fonts.css) are read and compressed ONCE (gzip now, brotli as soon as it is ready) and answered from memory with a strong ETag
 const FCACHE = new Map();
@@ -1302,9 +1365,11 @@ app.get('/vendor/*', (req, res, next) => {
 });
 app.use('/vendor', express.static(VENDOR, { maxAge: '7d' }));   // pictures and font files (already compressed)
 app.use(express.static(path.join(__dirname, 'public'), { index: false, maxAge: 0, setHeaders: r => r.setHeader('Cache-Control', 'no-cache') }));
-const PAGES = new Set(['dashboard', 'alerts', 'fleet', 'trailers', 'hook-drop', 'drivers', 'maintenance', 'pti', 'inspections', 'documents', 'violation-report', 'invoices', 'vendors', 'parking', 'ai', 'ai-expenses', 'profile', 'companies', 'pti-groups', 'pti-report', 'pm-service', 'pm-resources', 'video-library', 'workspaces', 'issues']);
+const PAGES = new Set(['dashboard', 'alerts', 'fleet', 'trailers', 'hook-drop', 'drivers', 'maintenance', 'pti', 'inspections', 'documents', 'violation-report', 'invoices', 'vendors', 'parking', 'ai', 'ai-expenses', 'profile', 'companies', 'pti-groups', 'pti-report', 'pm-service', 'pm-resources', 'video-library', 'workspaces', 'issues', 'reports']);
 app.get('/invite/:t', sendIndex);
 app.get('/fleet/:id', (req, res, next) => okId(req.params.id) ? sendIndex(req, res) : next());
+app.get('/trailer/:id', (req, res, next) => okId(req.params.id) ? sendIndex(req, res) : next());
+app.get('/driver/:id', (req, res, next) => okId(req.params.id) ? sendIndex(req, res) : next());
 app.get('/r/:tok', (req, res, next) => okTok(req.params.tok) ? (res.setHeader('Referrer-Policy', 'no-referrer'), sendIndex(req, res)) : next());
 app.get('/:page', (req, res, next) => PAGES.has(req.params.page) ? sendIndex(req, res) : next());
 app.use((req, res) => res.status(404).type('text').send('Not found'));
@@ -1313,7 +1378,7 @@ app.use((req, res) => res.status(404).type('text').send('Not found'));
 async function bootstrap() {
   await migrate();
   try { const r = await q("SELECT value FROM kv WHERE ws='main' AND key='req2fa'"); REQ2FA = !!(r.rows[0] && r.rows[0].value === true); } catch (e) {}
-  TM.start(); SL.start();
+  TM.start(); SL.start(); OPS.start();
   TG.init(TGD, process.env.PUBLIC_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : ''));
   const n = +(await q('SELECT count(*) FROM users')).rows[0].count;
   if (!n) {
@@ -1331,4 +1396,4 @@ if (require.main === module) {
   C.seal('x'); // fail fast when APP_SECRET is missing
   bootstrap().then(() => app.listen(PORT, () => console.log('TOPGFLEET listening on', PORT))).catch(e => { console.error(e); process.exit(1); });
 }
-module.exports = { app, bootstrap, parseKml };
+module.exports = { app, bootstrap, parseKml, OPS, TM };

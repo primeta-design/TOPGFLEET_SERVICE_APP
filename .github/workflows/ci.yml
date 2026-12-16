@@ -1,0 +1,21 @@
+# Runs every test on each push to main and on each pull request, so a broken change is seen before it is live.
+# (To make Railway wait for it: Railway -> the service -> Settings -> "Wait for CI".)
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # the tests start their own throw-away Postgres and a fake browser; they are not part of the live site's dependencies
+      - run: npm install --no-save embedded-postgres@19.0.0-beta.20 jsdom@31.0.1
+      - run: npm run test:all

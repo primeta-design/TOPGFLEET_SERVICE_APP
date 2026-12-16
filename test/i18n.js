@@ -24,7 +24,7 @@ ok(defs.size > 1500, 'dictionary found (' + defs.size + ' keys)');
 // 2. action handlers
 const UPGRADED = new Set(['lang', 'eye', 'drSave', 'gopen', 'openTruck', 'openTruck2', 'syncV', 'syncM', 'trFind', 'nsSave', 'openTrailer', 'openDriver2',
   'vpSet', 'ivUnitClr', 'ivPick', 'ivTab', 'ivExport', 'ivReport', 'setTheme', 'tgSave', 'tplSend2', 'tmAdd', 'tmInvite', 'tmUser', 'tmTest',
-  'acSave', 'acPw', 'coPick', 'vnPpSave', 'vnPpShare', 'vnPlSave', 'vnFull', 'pkToggle', 'pkOpen', 'ptMark', 'ptNow', 'pfGo', 'auditOpen']);
+  'acSave', 'acPw', 'coPick', 'vnPpSave', 'vnPpShare', 'vnPlSave', 'vnFull', 'pkToggle', 'pkOpen', 'ptMark', 'ptNow', 'pfGo', 'auditOpen', 'tlAdd']);
 const acts = new Map();
 for (const m of src.matchAll(/(?<![A-Za-z0-9_$])A\.([A-Za-z0-9_]+)\s*=(?!=)/g)) acts.set(m[1], (acts.get(m[1]) || 0) + 1);
 const twice = [...acts].filter(([k, c]) => c > 1 && !UPGRADED.has(k)).map(([k]) => k);

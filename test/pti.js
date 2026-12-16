@@ -209,6 +209,10 @@ global.fetch = async (u, o) => {
   ok(r.s === 200 && r.j.total < bc.length, 'only those who already sent: fewer groups');
   r = await call('POST', '/api/pti/broadcast', { kind: 'pti', stk: '', text: '', aud: 'all' }); ok(r.s === 400, 'nothing to send: refused');
   r = await call('POST', '/api/pti/broadcast', { kind: 'pm', stk: '', text: 'Send your mileage', aud: 'manual' }); ok(r.s === 200 && r.j.ok, 'PM broadcast to the manual trucks');
+  // one sticker library: PM bot messages use a sticker saved in the shared (PTI) list
+  await call('POST', '/api/sync', { kv: { ptiCfg: { tagPos: 'start', stickers: [{ id: 'sx9', cap: 'Send a photo of your dashboard' }], days: {} } } });
+  SENT.length = 0; r = await call('POST', '/api/pti/broadcast', { kind: 'pm', stk: 'sx9', text: '', aud: 'all' }); await sleep(300);
+  ok(r.s === 200 && r.j.ok && r.j.sent >= 1 && SENT.some(x => x.m === 'sendMessage' && /photo of your dashboard/.test(x.b.text || '')), 'PM bot messages can send a sticker from the shared library (' + JSON.stringify(r.j).slice(0, 120) + ')');
   r = await call('POST', '/tg/hook', {}, {}); ok(r.s === 403, 'webhook still needs the secret');
 
   // ================= DVIR: a driver writes it in the truck's group (Phase 3A) =================

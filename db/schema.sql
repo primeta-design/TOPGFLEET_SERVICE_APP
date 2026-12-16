@@ -171,3 +171,84 @@ CREATE TABLE IF NOT EXISTS pending_settings (
 
 -- the platform super-owner is the owner of the main workspace
 UPDATE users SET super=TRUE WHERE is_owner=TRUE AND ws='main' AND super=FALSE;
+
+-- ===== v6: safety net =====
+-- Deleted records are kept 30 days so they can be put back (Settings -> Trash); a daily job removes the old ones.
+CREATE TABLE IF NOT EXISTS trash (
+  id          BIGSERIAL PRIMARY KEY,
+  ws          TEXT NOT NULL DEFAULT 'main',
+  coll        TEXT NOT NULL,
+  rid         TEXT NOT NULL,
+  data        JSONB NOT NULL,
+  deleted_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_by  TEXT,
+  via         TEXT
+);
+CREATE INDEX IF NOT EXISTS trash_ws_at ON trash(ws, deleted_at DESC);
+-- the history of one record is read from the audit rows that name it
+CREATE INDEX IF NOT EXISTS audit_up_gin ON audit USING gin ((detail->'up'));
+CREATE INDEX IF NOT EXISTS audit_del_gin ON audit USING gin ((detail->'del'));
+CREATE INDEX IF NOT EXISTS audit_ws_target ON audit(ws, target);
+-- anonymous usage counters: how often each page / button is used (no names, no content)
+CREATE TABLE IF NOT EXISTS usage_stats (
+  ws   TEXT NOT NULL,
+  day  DATE NOT NULL,
+  key  TEXT NOT NULL,
+  n    INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (ws, day, key)
+);
+-- errors the web page itself reports (a script error, a failed save), newest first
+CREATE TABLE IF NOT EXISTS client_errors (
+  id       BIGSERIAL PRIMARY KEY,
+  ws       TEXT NOT NULL DEFAULT 'main',
+  at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  user_id  TEXT,
+  msg      TEXT NOT NULL,
+  src      TEXT,
+  page     TEXT,
+  ua       TEXT,
+  n        INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS client_errors_at ON client_errors(ws, at DESC);
+-- the browsers an account has signed in from (a random id kept in a cookie on that browser; only its hash is stored): a sign-in from one not in this list is told to the person on Telegram
+CREATE TABLE IF NOT EXISTS login_devices (
+  user_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  dev_hash TEXT NOT NULL,
+  dev      TEXT,
+  ip       TEXT,
+  first_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, dev_hash)
+);
+-- one-time recovery codes for 2-step sign-in (only a hash is kept)
+CREATE TABLE IF NOT EXISTS recovery_codes (
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash  TEXT NOT NULL,
+  used_at    TIMESTAMPTZ,
+  PRIMARY KEY (user_id, code_hash)
+);
+-- fuel-card statements (EFS, Comdata, WEX …): one row per purchase; the same purchase imported twice is kept once
+CREATE TABLE IF NOT EXISTS fuel_tx (
+  ws        TEXT NOT NULL DEFAULT 'main',
+  id        TEXT NOT NULL,
+  batch     TEXT NOT NULL,
+  d         TEXT NOT NULL,                 -- the day on the statement (YYYY-MM-DD)
+  tm        TEXT NOT NULL DEFAULT '',      -- the time on the statement (HH:MM), when it has one
+  tid       TEXT NOT NULL DEFAULT '',      -- the site's truck ('' = the unit on the card matches no truck)
+  unit      TEXT NOT NULL DEFAULT '',
+  driver    TEXT NOT NULL DEFAULT '',
+  card      TEXT NOT NULL DEFAULT '',
+  merchant  TEXT NOT NULL DEFAULT '',
+  city      TEXT NOT NULL DEFAULT '',
+  st        TEXT NOT NULL DEFAULT '',
+  product   TEXT NOT NULL DEFAULT '',
+  kind      TEXT NOT NULL DEFAULT 'fuel',  -- fuel | reefer | def | other
+  gal       DOUBLE PRECISION,
+  ppg       DOUBLE PRECISION,
+  amt       DOUBLE PRECISION NOT NULL DEFAULT 0,
+  odo       DOUBLE PRECISION,
+  far       DOUBLE PRECISION,              -- miles between the merchant's city and the truck's GPS around that time (null = not checked)
+  PRIMARY KEY (ws, id)
+);
+CREATE INDEX IF NOT EXISTS fuel_tx_d ON fuel_tx(ws, d);
+CREATE INDEX IF NOT EXISTS fuel_tx_batch ON fuel_tx(ws, batch);

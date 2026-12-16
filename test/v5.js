@@ -39,9 +39,11 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   // ---- side panel instead of the edit form ----
   A.ev('go("trucks")'); await sleep(300);
   ok(/--sc:/.test(A.d.querySelector('.tc').getAttribute('style') || ''), 'truck card is tinted by its status colour');
-  A.click('.tc[data-id=t1]'); await sleep(200);
+  A.click('.tc[data-id=t1]'); await sleep(250);
   const dr = () => A.d.querySelector('#dr');
-  ok(!!dr().querySelector('.kvt') && !dr().querySelector('[name=num]'), 'clicking a card opens the read-only panel, not the form');
+  ok(A.ev('V') === 'truck' && A.ev('TRK') === 't1' && !dr().querySelector('[name=num]'), 'clicking a card opens the truck page, not the form');
+  A.ev('go("trucks");page();truckView("t1")'); await sleep(200);
+  ok(!!dr().querySelector('.kvt') && !dr().querySelector('[name=num]'), 'the truck panel (from a map or a search) is read-only, not the form');
   ok(/3AKJHHDR2NSNA6660/.test(dr().textContent) && !/Cruz Kenelson/.test(dr().textContent) && /Oil change/.test(dr().textContent), 'panel shows VIN and the next PM; owner name hidden by default');
   ok(!/Cab card/.test(dr().textContent) && !/License plate/.test(dr().textContent), 'cab card and plate hidden by default');
   A.ev('S.hideF={tr:[],tl:[]};truckView("t1")'); await sleep(150);
@@ -116,11 +118,15 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   ok(A.ev('(()=>{try{return irPdf(PG.irMk()).length>500}catch(e){return String(e)}})()') === true, 'the PDF builds with the company diagram');
   A.ev('closeMd();DB.inv=DB.inv.filter(x=>x.id!="rq1"&&x.id!="rq2")');
   A.ev('closeDr();DB.trailers.push({id:"tlv1",num:"26V149",year:"2027",model:"Cadence",plate:"1012545ST",vin:"1DW1A5327TSB99131",type:"dry",company:DB.trucks[0].company});DB.drivers.push({id:"dv1",name:"Ronrico Test",phone:"510-963-7655",duty:"on",lic:"2027-03-10"});go("trailers");page()'); await sleep(150);
-  A.click('[data-a=openTrailer][data-id=tlv1]'); await sleep(150);
-  { const tx = A.d.querySelector('#dr').textContent; ok(/Cadence/.test(tx) && /1012545ST/.test(tx) && /1DW1A5327TSB99131/.test(tx) && !!A.d.querySelector('#dr [data-a=tlvEdit]') && !A.d.querySelector('#dr [name=num]'), 'a trailer row opens its info panel (plate, VIN, model) with Edit'); }
+  A.click('[data-a=openTrailer][data-id=tlv1]'); await sleep(250);
+  { const tx = A.d.querySelector('#c').textContent; ok(A.ev('V') === 'trailer' && /Cadence/.test(tx) && /1012545ST/.test(tx) && /1DW1A5327TSB99131/.test(tx) && !!A.d.querySelector('#c [data-a=tlvEdit]') && !A.d.querySelector('#dr [name=num]'), 'a trailer row opens the trailer page (plate, VIN, model) with Edit'); }
+  A.ev('trailerView("tlv1")'); await sleep(150);
+  { const tx = A.d.querySelector('#dr').textContent; ok(/Cadence/.test(tx) && /1012545ST/.test(tx) && /1DW1A5327TSB99131/.test(tx) && !!A.d.querySelector('#dr [data-a=tlvEdit]') && !!A.d.querySelector('#dr [data-a=tlPage][data-id=tlv1]'), 'the trailer info panel (from a map or a search) has Edit and an Open page button'); }
   A.click('#dr [data-a=tlvEdit]'); await sleep(150); ok(!!A.d.querySelector('#dr [name=num]'), 'Edit opens the trailer form');
-  A.ev('closeDr();go("drivers");page()'); await sleep(150); A.click('[data-a=openDriver2][data-id=dv1]'); await sleep(150);
-  { const tx = A.d.querySelector('#dr').textContent; ok(/510-963-7655/.test(tx) && /Mar 10, 2027/.test(tx) && !!A.d.querySelector('#dr [data-a=dvEdit]'), 'a driver row opens its info panel with Edit'); }
+  A.ev('closeDr();go("drivers");page()'); await sleep(150); A.click('[data-a=openDriver2][data-id=dv1]'); await sleep(250);
+  { const tx = A.d.querySelector('#c').textContent; ok(A.ev('V') === 'driver' && /510-963-7655/.test(tx) && /Mar 10, 2027/.test(tx) && !!A.d.querySelector('#c [data-a=dvEdit]'), 'a driver row opens the driver page with Edit'); }
+  A.ev('driverView("dv1")'); await sleep(150);
+  { const tx = A.d.querySelector('#dr').textContent; ok(/510-963-7655/.test(tx) && /Mar 10, 2027/.test(tx) && !!A.d.querySelector('#dr [data-a=dvEdit]') && !!A.d.querySelector('#dr [data-a=drPage][data-id=dv1]'), 'the driver info panel has Edit and an Open page button'); }
   A.ev('closeDr();DB.trailers=DB.trailers.filter(x=>x.id!="tlv1");DB.drivers=DB.drivers.filter(x=>x.id!="dv1")');
   A.ev('VM.pl=[{name:"Fleet Pro Truck Repair",lat:39.95,lng:-83.06,note:"3781 Sullivant Ave, Columbus, OH"}];window.__v0=DB.vend.length');
   A.ev('(async()=>{const f1=new File(["Title,Note,URL,Comment\\nFleet Pro Truck Repair,good tires,https://www.google.com/maps/place/Fleet+Pro/data=!4m2,\\nNew Shop X,,\\"https://www.google.com/maps/place/New+Shop+X/@35.1,-97.2,17z/data=!3d35.1001!4d-97.2002\\",\\n"],"Favorites.csv",{type:"text/csv"});await C.vnFile({files:[f1]});window.__done=1})().catch(e=>window.__err=String(e.stack||e))'); await sleep(4000);
@@ -180,8 +186,10 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   ok(!!A.d.querySelector('[data-a=tlView][data-v=board].on') && !!A.d.querySelector('#c .grid .tc[data-a=openTrailer][data-id=tlB1]') && /Wabash/.test(A.d.querySelector('#c .tc[data-id=tlB1]').textContent), 'Trailers: Board view with a card per trailer, grouped by status');
   A.click('[data-a=tlView][data-v=table]'); await sleep(150);
   ok(!A.d.querySelector('#c .grid .tc[data-id=tlB1]') && !!A.d.querySelector('#c tr.rw td[data-id=tlB1]'), 'Table view switches back to the table');
-  A.click('[data-a=tlView][data-v=board]'); await sleep(100); A.click('#c .tc[data-id=tlB1]'); await sleep(150);
-  ok(/BRD-1/.test(A.d.querySelector('#dr').textContent) && !!A.d.querySelector('#dr [data-a=tlvEdit]'), 'a board card opens the trailer info panel');
+  A.click('[data-a=tlView][data-v=board]'); await sleep(100); A.click('#c .tc[data-id=tlB1]'); await sleep(250);
+  ok(A.ev('V') === 'trailer' && /BRD-1/.test(A.d.querySelector('#c').textContent) && !!A.d.querySelector('#c [data-a=tlvEdit]'), 'a board card opens the trailer page');
+  A.ev('go("trailers");page();trailerView("tlB1")'); await sleep(150);
+  ok(/BRD-1/.test(A.d.querySelector('#dr').textContent) && !!A.d.querySelector('#dr [data-a=tlvEdit]'), 'the trailer info panel opens with Edit');
   A.ev('closeDr();DB.trailers=DB.trailers.filter(y=>y.id!="tlB1")');
   A.ev('DB.drivers=DB.drivers.filter(d=>!/^(Zahirullah|Malyar|Clay Jayshon|Ali Driver)$/i.test(d.name));DB.inv.push({id:"ivD1",date:today(),reason:"parking",amt:10,drv:"Clay Jayshon",truck:DB.trucks[0].id});DB.park.push({id:"pkD1",kind:"truck",uid:DB.trucks[0].id,loc:"X",to:today(),driver:"Zahirullah / Malyar"});save()'); await sleep(300);
   ok(A.ev('["Clay Jayshon","Zahirullah","Malyar"].every(n=>DB.drivers.some(d=>d.name==n))') && A.ev('DB.drivers.find(d=>d.name=="Malyar").company') === A.ev('DB.trucks[0].company'), 'driver names typed in invoices and parking are added to the Drivers page (team names split, company from the truck)');
@@ -245,12 +253,13 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   A.click('[data-a=pgEdit][data-c2="-1007001"]'); await sleep(120); ok(!!A.d.querySelector('[data-a=pgLeave]'), 'Edit a group: Remove the bot from this group'); A.ev('closeDr()');
   A.ev('closeDr();go("ptirep")'); A.ev(ptData); A.ev('window.__pdf=null;window.__sb=saveBlob;saveBlob=(n,b)=>{window.__pdf={n,len:b.length,head:String.fromCharCode(...b.slice(0,8))}};A.rpPdf();saveBlob=window.__sb'); await sleep(100);
   ok(A.ev('window.__pdf&&window.__pdf.head') === '%PDF-1.4' && A.ev('window.__pdf.len') > 2000, 'Report → Download PDF makes a real PDF (like the invoice report)');
-  A.ev('go("profile");page()'); await sleep(150); ok(!!A.d.querySelector('input[data-c=ptTrig]') && A.d.querySelector('input[data-c=ptTrig]').value === 'pti ok', 'Profile → Integrations: the PTI trigger word');
+  A.ev('go("profile");PG.pft="int";page()'); await sleep(150); ok(/pti ok/.test((A.d.querySelector('.sftw') || {}).textContent || '') && !A.d.querySelector('#c input[data-c=ptTrig]'), 'Profile → Integrations: the PTI trigger word is listed with the other Telegram words');
+  A.click('[data-a=tgWords]'); await sleep(120); ok(!!A.d.querySelector('#md input[data-c=ptTrig]') && A.d.querySelector('#md input[data-c=ptTrig]').value === 'pti ok' && !!A.d.querySelector('#md input[data-c=dvTrig]') && !!A.d.querySelector('#md input[data-c=pmTrig]'), 'Change words: one window with the PTI, DVIR and mileage words'); A.ev('closeMd()');
   A.ev('DB.trucks.forEach(t=>delete t.tg);PG.ptw=null;S.ptiTrig="";S.ptiCfg={};save()');
   // PM Service: manual (no Samsara) / auto (Samsara), company by company, GOOD / URGENT / OVERDUE
   A.ev(`(()=>{closeDr();const co=DB.trucks[0].company,T=[{id:"pmA",num:"PMA",company:co,miles:"100000"},{id:"pmB",num:"PMB",company:co,miles:"122500"},{id:"pmC",num:"PMC",company:co,miles:"130000",tsid:"sam1"}];DB.trucks.push(...T);DB.plans=DB.plans.filter(p=>!p.pm);
    DB.plans.push({id:"pm0",truck:T[0].id,name:"PM service",pm:1,everyMi:25000,lastMi:90000,lastDate:"2026-11-01"},{id:"pm1",truck:T[1].id,name:"PM service",pm:1,everyMi:25000,lastMi:100000,lastDate:"2026-10-01"},{id:"pm2",truck:T[2].id,name:"PM service",pm:1,everyMi:25000,lastMi:100000,lastDate:"2026-09-01"});go("pm");PG.pm=null;page()})()`); await sleep(200);
-  { const tx = A.d.querySelector('#c').textContent; ok(/Manual PM/.test(tx) && /Auto PM/.test(tx) && !!A.d.querySelector('.pmco') && /OK/.test(tx) && /Due soon/.test(tx), 'PM Service: Manual tab, company header rows, OK / Due soon badges'); }
+  { const tx = A.d.querySelector('#c').textContent; ok(/Without Samsara/.test(tx) && /With Samsara/.test(tx) && !!A.d.querySelector('.pmco') && /OK/.test(tx) && /Due soon/.test(tx), 'PM Service: “Without / With Samsara” tabs, company header rows, OK / Due soon badges'); }
   ok(A.ev('pmRow(byId(DB.trucks,"pmA")).st') === 'ok' && A.ev('pmRow(byId(DB.trucks,"pmB")).st') === 'urg' && A.ev('pmRow(byId(DB.trucks,"pmC")).st') === 'over' && A.ev('pmRow(byId(DB.trucks,"pmB")).left') === 2500, 'next PM = last + 25,000; ≤3,000 left = URGENT, past it = OVERDUE');
   A.click('[data-a=pmTab][data-v=auto]'); await sleep(120); ok(/Overdue/.test(A.d.querySelector('#c').textContent) && A.d.querySelectorAll('.pmt tr.rw').length === 1, 'Auto PM: the Samsara truck, Overdue');
   A.click('[data-a=pmTab][data-v=manual]'); await sleep(80);
@@ -269,7 +278,7 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   A.ev('(()=>{const o={src:"dash",dash:"",last:"960000",date:"2026-12-01",int:"25000",note:""};ok=!DR.cfg.check(o);if(ok)DR.cfg.onSave(o)})()'); await sleep(80); ok(A.ev('pmPlan(byId(DB.trucks,"pmC")).off') === 850000, 'saved again without the dash mileage: the difference stays');
   A.ev('pmPlan(byId(DB.trucks,"pmC")).src="samsara"'); A.ev('pmForm("pmC")'); await sleep(120); ok(!A.d.querySelector('#f_cur') && /Samsara/.test(A.d.querySelector('#dr').textContent), 'PM form (auto): no current mileage field (it comes from Samsara)'); A.ev('closeDr()');
   A.ev('window.__sb=saveBlob;saveBlob=(n,b)=>{window.__pm={n,head:String.fromCharCode(...b.slice(0,8)),len:b.length}};A.pmPdf();saveBlob=window.__sb'); ok(A.ev('window.__pm.head') === '%PDF-1.4' && A.ev('window.__pm.len') > 1500, 'PM report PDF');
-  A.ev('go("pmres");page()'); await sleep(150); ok(!!A.d.querySelector('input[data-c=pmTrig]') && !!A.d.querySelector('[data-a=stkAdd]') && !!A.d.querySelector('[data-a=pmNow]'), 'PM Resources: stickers, the mileage keyword, Send now');
+  A.ev('go("pmres");page()'); await sleep(150); ok(!A.d.querySelector('#c input[data-c=pmTrig]') && !!A.d.querySelector('#c [data-a=tgWords]') && !!A.d.querySelector('[data-a=stkAdd]') && !!A.d.querySelector('[data-a=pmNow]'), 'PM Resources: stickers, the mileage keyword (changed in the words window), Send now');
   A.click('[data-a=pmNow]'); await sleep(80); ok(!!A.d.querySelector('#md input[name=sn_aud][value=manual]') && !!A.d.querySelector('#md input[name=sn_aud][value=due]'), 'Send now (PM): to the manual trucks / PM due / all'); A.ev('closeMd()');
   A.ev('go("pti");page()'); await sleep(100); A.click('[data-a=ptNow]'); await sleep(80);
   ok(!!A.d.querySelector('#md #sn_stk option[value="@today"]') && !!A.d.querySelector('#md input[name=sn_aud][value=not]') && !!A.d.querySelector('#md input[name=sn_aud][value=done]'), 'Send now (PTI): today’s plan or any sticker; to those who did not send / all / those who sent'); A.ev('closeMd()');
@@ -302,8 +311,10 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   A.ev('(()=>{const l=DB.trailers.find(y=>y.num=="26V149");DB.park=DB.park.filter(p=>p.uid!=l.id);DB.trailers=DB.trailers.filter(y=>y!==l)})()');
   A.ev('(()=>{const t=DB.trucks.find(y=>y.num=="5512");DB.park=DB.park.filter(p=>p.uid!=t.id);DB.trucks=DB.trucks.filter(y=>y!==t);closeDr()})()');
   A.ev('DB.trucks=DB.trucks.filter(y=>y.num!="7788");DB.inv=DB.inv.filter(x=>!["A1","A2","A3"].includes(x.num));DB.vend=DB.vend.filter(v=>v.id!="vx");S.hideF={tr:["plate","cab","owner"],tl:["ins","notes"]};closeDr();save()'); await sleep(300);
-  A.ev('S.hideF={tr:["plate","cab","owner"],tl:["ins","notes"]};save();go("trucks");PG.tr.view="board";page()'); await sleep(150); A.click('.tc[data-id=t1]'); await sleep(200);
-  ok(!!dr().querySelector('[data-a=tpOpen]') && !!dr().querySelector('[data-a=tpHist]') && !!dr().querySelector('[data-a=tpEdit]'), 'panel buttons: service history, edit, open page');
+  A.ev('S.hideF={tr:["plate","cab","owner"],tl:["ins","notes"]};save();go("trucks");PG.tr.view="board";page()'); await sleep(150); A.click('.tc[data-id=t1]'); await sleep(250);
+  ok(A.ev('V') === 'truck' && A.ev('TRK') === 't1', 'a truck card opens the truck page');
+  A.ev('go("trucks");PG.tr.view="board";page();truckView("t1")'); await sleep(200);
+  ok(!!dr().querySelector('[data-a=tpOpen]') && !dr().querySelector('[data-a=tpHist]') && !!dr().querySelector('[data-a=tpEdit]'), 'panel buttons: edit and open page (the page itself carries the history)');
   A.click('#dr [data-a=tvIns][data-v=unc]'); await sleep(200);
   ok(A.ev('byId(DB.trucks,"t1").ins') === 'unc' && dr().querySelector('[data-a=tvIns].on').dataset.v === 'unc', 'insurance can be set from the panel');
   A.click('#dr [data-a=tpEdit]'); await sleep(200);

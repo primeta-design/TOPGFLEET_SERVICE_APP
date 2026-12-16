@@ -173,7 +173,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   A.ev('go("profile")'); await sleep(900);
   ok(!A.d.querySelector('[data-a=tmTest]'), 'no "Add test account" button');
   ok(!!A.d.querySelector('[data-a=tmInvite]') && !!A.d.querySelector('[data-a=tmUser]'), 'owner has Invite and Add user');
-  ok(!!A.d.querySelector('[data-a=auditOpen]'), 'owner sees the Activity log');
+  ok(!!A.d.querySelector('[data-a=pfGo][data-v=log]') && !A.d.querySelector('#pf_acc [data-a=auditOpen]'), 'owner reaches the Activity log from the settings list (no second button in Account)');
   A.click('[data-a=acEdit][data-k=email]'); await sleep(200);
   ok(!!A.d.querySelector('#ae_v') && !A.d.querySelector('#ae_p'), 'email change no longer asks for the current password');
   A.ev('closeMd()');
@@ -315,11 +315,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     A.ev('DB.inv.splice(-2);DB.vend=DB.vend.filter(v=>v.name!="Parking")'); }
   // ---- trailers: editable status chips (owner) + parking ----
   A.ev('go("trucks")'); await sleep(300);
-  ok(!!A.d.querySelector('.chips [data-a=stNew]') && !!A.d.querySelector('.chips [data-a=stManage]'), 'owner sees add / edit on truck statuses');
+  ok(!A.d.querySelector('.chips [data-a=stNew]') && !!A.d.querySelector('.chips [data-a=stManage]'), 'owner sees the Statuses button (New status lives inside that window)');
   if (typeof Mp !== 'undefined') { Mp.ev('go("trucks")'); await sleep(400); ok(!Mp.d.querySelector('.chips [data-a=stNew]') && !Mp.d.querySelector('.chips [data-a=stManage]'), 'member does not get truck status add / edit'); }
   A.ev('go("trailers")'); await sleep(300);
   const nst = A.ev('S.tstat.length'), chips = () => A.d.querySelectorAll('.chips .sc').length;
-  ok(chips() === nst + 1 && !!A.d.querySelector('.chips [data-a=tsNew]') && !!A.d.querySelector('.chips [data-a=tsManage]'), 'trailer chips: All + each status, with + and edit for the owner');
+  ok(chips() === nst + 1 && !A.d.querySelector('.chips [data-a=tsNew]') && !!A.d.querySelector('.chips [data-a=tsManage]'), 'trailer chips: All + each status, with the Statuses button for the owner');
   ok(A.ev('tlSt({status:"loaded"})') === 'active' && A.ev('tlSt({status:"shop"})') === 'shop', 'old trailer statuses map onto the new ones');
   A.ev('A.tsNew()'); await sleep(80); setv(A, '#nsn', 'Parked'); A.click('[data-a=nsSave]'); await sleep(200);
   ok(A.ev('S.tstat.length') === nst + 1 && A.ev('S.tstat.some(x=>x.n=="Parked")') && A.ev('S.stat.some(x=>x.n=="Parked")') === false, 'owner adds a trailer status (trucks untouched)');
@@ -1717,7 +1717,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // ---- the line about how drivers send it
     let note = A.d.querySelector('#dvnote');
     ok(note && /Drivers can send a DVIR from their truck’s Telegram group/.test(note.textContent) && note.querySelector('b').textContent === 'DVIR', 'Pending review says how drivers send a DVIR, with the word to start with');
-    ok(note.querySelector('input[data-c=dvTrig]') && note.querySelector('input[data-c=dvTrig]').value === 'DVIR', 'the owner can see and change the word (it is DVIR until changed)');
+    ok(note.querySelector('[data-a=tgWords]') && !note.querySelector('input'), 'the owner gets a Change words button (the word is edited in the shared Telegram words window)');
+    A.click('#dvnote [data-a=tgWords]'); await sleep(120);
+    ok(!!A.d.querySelector('#md input[data-c=dvTrig]') && A.d.querySelector('#md input[data-c=dvTrig]').value === 'DVIR', 'the window shows the word (it is DVIR until changed)'); A.ev('closeMd()');
 
     // ---- the detail window
     A.click('#c .inr[data-id=f_i1] .mu'); await sleep(150);
@@ -1751,22 +1753,23 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
     // ---- the word the drivers write
     A.click('#c [data-a=inTab][data-v=pend]'); await sleep(150);
-    chg('#c input[data-c=dvTrig]', 'DVIR, ДВИР'); await sleep(200);
-    ok(A.ev('S.dvirTrig') === 'DVIR, ДВИР' && A.d.querySelector('#dvnote b').textContent === 'DVIR' && A.d.querySelector('#c input[data-c=dvTrig]').value === 'DVIR, ДВИР', 'the word can be changed: two words, the first one is shown in the sentence');
+    A.click('#dvnote [data-a=tgWords]'); await sleep(120);
+    chg('#md input[data-c=dvTrig]', 'DVIR, ДВИР'); await sleep(200);
+    ok(A.ev('S.dvirTrig') === 'DVIR, ДВИР' && A.d.querySelector('#dvnote b').textContent === 'DVIR' && A.d.querySelector('#md input[data-c=dvTrig]').value === 'DVIR, ДВИР', 'the word can be changed: two words, the first one is shown in the sentence');
     await sleep(900);
     ok((await srvS()).dvirTrig === 'DVIR, ДВИР', 'the word is saved on the server');
-    chg('#c input[data-c=dvTrig]', ''); await sleep(200);
+    chg('#md input[data-c=dvTrig]', ''); await sleep(200);
     ok(A.ev('S.dvirTrig') === '' && /DVIR from Telegram is off/.test(A.d.querySelector('#dvnote').textContent), 'an empty word switches it off, and the page says so');
     await sleep(900);
     ok((await srvS()).dvirTrig === '', 'the switch-off is saved on the server');
-    chg('#c input[data-c=dvTrig]', 'DVIR'); await sleep(1000);
-    ok((await srvS()).dvirTrig === 'DVIR', 'back to DVIR');
+    chg('#md input[data-c=dvTrig]', 'DVIR'); await sleep(1000);
+    ok((await srvS()).dvirTrig === 'DVIR', 'back to DVIR'); A.ev('closeMd()');
 
     // ---- only people who may change the PTI / PM words may change this one
     A.ev('USER.owner=false;S.ptiTrigEd=[];page()'); await sleep(150);
     ok(!!A.d.querySelector('#dvnote') && !A.d.querySelector('#dvnote input'), 'a person who may not change the words sees the sentence but no field');
     A.ev('S.ptiTrigEd=[USER.id];page()'); await sleep(150);
-    ok(!!A.d.querySelector('#dvnote input[data-c=dvTrig]'), 'a person the owner allowed (PTI keyword editors) gets the field');
+    ok(!!A.d.querySelector('#dvnote [data-a=tgWords]'), 'a person the owner allowed (PTI keyword editors) gets the Change words button');
     A.ev('USER.owner=true;S.ptiTrigEd=[];page()'); await sleep(100);
   }
   // ---- Phase 3B: cost per mile on Invoices (truck costs ÷ miles from Mileage history, counted over the days that were measured) ----

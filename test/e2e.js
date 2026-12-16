@@ -46,6 +46,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok(Array.isArray(st.S.prio) && st.S.prio.length === 3 && st.S.comps.length === 14 && st.S.seed14 === 1, '14 companies seeded on the server');
   // add a trailer inline, an issue, change statuses
   A.ev('go("trailers")'); const inp = A.d.querySelector('#tla'); inp.value = 'T-900'; inp.dispatchEvent(new A.w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await sleep(300);   // with several companies the site asks which company the trailer belongs to: the full form opens with the number filled in
+  { const c = A.d.querySelector('#dr [name=company]'); if (c) c.value = A.ev('S.comps[0].id'); const n = A.d.querySelector('#dr [name=num]'); if (n && !n.value) n.value = 'T-900'; A.click('[data-a=drSave]'); }
   A.ev('DB.issues.push({id:uid(),created:Date.now(),status:"open",title:"4382",desc:"Check engine",pr:S.prio[0].id,owner:"",sched:""});refresh()');
   await sleep(1400);
   let st2 = await (await A.w.fetch('/api/state')).json();
