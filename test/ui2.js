@@ -1994,6 +1994,61 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await sleep(300);
     ok(A.ev('!DB.docs.some(x=>String(x.id).startsWith("hd"))&&!S.comps.some(c=>c.id=="h_c1")&&!DB.trucks.some(x=>x.id=="h_t1")'), 'test data removed again');
   }
+  // ---- Phase 4: Violation Report opens on today; fleet report switches; Shops Map open parking; company next to a unit; PDFs; back to invoice; fault history ----
+  {
+    A.ev('USER.owner=true;USER.ro=[];USER.deny=[];S.mods={}');
+    const q = s => A.d.querySelector(s), qa = s => [...A.d.querySelectorAll(s)];
+    A.ev(`(()=>{const st=S.stat[0].id,d=n=>addDays(today(),n);
+      S.comps.push({id:"i_c1",n:"Iota Lines",c:"#0ea5e9"},{id:"i_c2",n:"Kappa Haul",c:"#f59e0b"});
+      DB.trucks.push({id:"i_t1",num:"I-401",company:"i_c1",status:st,miles:"1000",tg:"-1004010"},{id:"i_t2",num:"I-402",company:"i_c2",status:st,miles:"1000",tg:"-1004020"});
+      DB.trailers.push({id:"i_l1",num:"I-TL9",company:"i_c2",type:"Dry Van"});
+      DB.park.push({id:"ip1",kind:"truck",uid:"i_t1",loc:"Yard",from:d(-9),to:d(-4),status:"open"},{id:"ip2",kind:"truck",uid:"i_t1",loc:"Yard",from:d(-4),to:d(3),status:"open"},{id:"ip3",kind:"trailer",uid:"i_l1",loc:"Yard 2",from:d(-2),to:d(1),status:"open"},{id:"ip4",kind:"truck",uid:"i_t2",loc:"Old",from:d(-30),to:d(-20),status:"closed"});
+      setCur("all")})()`);
+    ok(A.ev('vnPkOpen().filter(p=>p.id.startsWith("ip")).map(p=>p.id).join()') === 'ip2,ip3', 'Shops Map: one open booking per unit (the newest), no closed ones (' + A.ev('vnPkOpen().filter(p=>p.id.startsWith("ip")).map(p=>p.id).join()') + ')');
+    A.ev('setCur("i_c2")');
+    ok(A.ev('vnPkOpen().filter(p=>p.id.startsWith("ip")).map(p=>p.id).join()') === 'ip3', 'Shops Map follows the company picked at the top');
+    A.ev('setCur("all")');
+    // company beside a unit
+    A.ev('go("issues");DB.issues.push({id:"i_is1",title:"I-401",desc:"x",prio:S.prio[0].id,status:"open",created:Date.now()});page()'); await sleep(250);
+    ok(qa('#c .ir .t > b').some(b => b.textContent === 'I-401' && b.nextElementSibling && /Iota Lines/.test(b.nextElementSibling.textContent)), 'All companies: the company name stands beside the unit on an issue');
+    A.ev('setCur("i_c1");page()'); await sleep(200);
+    ok(!q('#c .uco'), 'one company picked: no extra company labels');
+    A.ev('setCur("all")');
+    ok(A.ev('(()=>{const d=document.createElement("div");d.innerHTML=unitList();return [...d.querySelectorAll("option")].some(o=>o.value=="I-TL9"&&o.getAttribute("label")=="Kappa Haul")})()'), 'unit pickers carry the company name');
+    // Violation Report opens on today
+    A.ev('delete PG.vp;go("violations")'); await sleep(250);
+    ok(A.ev('PG.vp') === 'today', 'Violation Report opens on one day (today): ' + A.ev('PG.vp'));
+    // PDF beside CSV
+    const DLn = []; const pb = A.w.Blob;
+    for (const [v, a] of [['trailers', 'tlPdf'], ['drivers', 'drPdf'], ['parking', 'pkPdf'], ['documents', 'dcPdf']]) {
+      A.ev('go("' + v + '")'); await sleep(200);
+      ok(!!q('#c [data-a=' + a + ']'), v + ' page has a PDF button');
+    }
+    ok(A.ev('typeof csvRows=="function"&&JSON.stringify(csvRows("a,b\\n\\"x,1\\",\\"y\\"\\"z\\""))') === '[["a","b"],["x,1","y\\"z"]]', 'csvRows reads quoted cells');
+    // fleet report: two clear switches
+    A.ev('go("trucks")'); await sleep(200); A.ev('A.trReport()'); await sleep(250);
+    const on = () => qa('#md .sg button.on').map(b => b.dataset.v).join();
+    ok(on() === 'board,status', 'fleet report: On the board + Sort by status are selected first (' + on() + ')');
+    A.click('#md [data-a=trRpScope][data-v=all]'); await sleep(120);
+    A.click('#md [data-a=trRpSort][data-v=unit]'); await sleep(120);
+    ok(on() === 'all,unit', 'fleet report: All trucks and Sort by unit can be chosen (' + on() + ')');
+    A.ev('closeMd()');
+    // Invoices: no second Book parking button; Back to invoice
+    A.ev('go("invoices")'); await sleep(250);
+    ok(!q('#c [data-a=pkAdd]'), 'Invoices toolbar has no Book parking button');
+    A.ev('invForm()'); await sleep(200);
+    A.ev('{const e=document.querySelector("#f_tn");e.value="I-401";e.dispatchEvent(new Event("input",{bubbles:true}));const a=document.querySelector("#f_amt");a.value="55";const r=document.querySelector("#f_reason");r.value="Parking";r.dispatchEvent(new Event("input",{bubbles:true}));r.dispatchEvent(new Event("change",{bubbles:true}))}'); await sleep(500);
+    ok(!!q('#dr [data-a=pkBackInv]'), 'Book parking opened from Add invoice has a Back to invoice button');
+    if (q('#dr [data-a=pkBackInv]')) { A.click('#dr [data-a=pkBackInv]'); await sleep(500);
+      ok(!!q('#f_reason') && (q('#f_tn') || {}).value === 'I-401' && (q('#f_amt') || {}).value === '55', 'back on the invoice with the unit and amount kept (' + ((q('#f_tn') || {}).value) + ' / ' + ((q('#f_amt') || {}).value) + ')'); }
+    A.ev('closeDr()');
+    // fault history
+    A.ev(`(()=>{const iso=d=>new Date(Date.now()-d*864e5).toISOString();window.api=async()=>({s:404,j:{}});go("vlib");const s=vlS();s.tab="info";s.sel={kind:"vehicle",sid:"9",acc:"a",name:"1",num:"1"};s.info={kind:"vehicle",sid:"9",acc:"a",name:"1",faults:{at:iso(0),codes:[{src:"J1939",code:"SPN 1 · FMI 1",desc:"x",n:2}]}};s.fh={days:30,sid:"9",t:Date.now(),dd:30,data:{days:30,from:iso(30),to:iso(0),snaps:3,codes:[{src:"J1939",code:"SPN 1 · FMI 1",desc:"x",first:iso(9),last:iso(0),since:iso(9),active:true,episodes:2,n:2,cleared:null},{src:"J1939",code:"SPN 7 · FMI 2",desc:"y",first:iso(20),last:iso(15),since:iso(20),active:false,episodes:1,n:1,cleared:iso(15)}]}};page()})()`); await sleep(400);
+    ok(qa('#c .vlfh tr').length === 3 && /Active/.test(q('#c .vlfh').textContent) && /Cleared/.test(q('#c .vlfh').textContent), 'fault history lists active and cleared codes');
+    ok(/Active since/i.test(q('#c').textContent), 'the active fault table shows since when');
+    // tidy up
+    A.ev(`(()=>{DB.park=DB.park.filter(p=>!p.id.startsWith("ip"));DB.trucks=DB.trucks.filter(x=>!x.id.startsWith("i_"));DB.trailers=DB.trailers.filter(x=>x.id!="i_l1");DB.issues=DB.issues.filter(x=>x.id!="i_is1");S.comps=S.comps.filter(c=>!c.id.startsWith("i_c"));setCur("all");PG={};go("today")})()`); await sleep(200);
+  }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} UI2 CHECKS PASSED`);
   srv.close(); await pg.stop(); process.exit(errs.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

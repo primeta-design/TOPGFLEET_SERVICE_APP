@@ -6,7 +6,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpgs-')); try { fs.chmodSync
 const FF = require('ffmpeg-static'), work = fs.mkdtempSync(path.join(os.tmpdir(), 'samv-'));
 execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=15', '-f', 'lavfi', '-i', 'sine=f=440', '-t', '4', '-shortest', '-y', path.join(work, 'road.mp4')]);
 execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=15', '-t', '4', '-y', path.join(work, 'cab.mp4')]);
-const CALLS = []; const realFetch = global.fetch; let mediaState = 'pending', scopeFail = false;
+const CALLS = [], HIST_CALLS = []; const realFetch = global.fetch; let mediaState = 'pending', scopeFail = false;
 global.fetch = async (u, o = {}) => {
   const url = String(u);
   if (url.startsWith('https://media.example/')) { const b = fs.readFileSync(path.join(work, url.endsWith('cab') ? 'cab.mp4' : 'road.mp4')); return { ok: true, status: 200, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; }
@@ -26,6 +26,9 @@ global.fetch = async (u, o = {}) => {
   if (p === '/cameras/media/retrieval') { const st = new Date(Date.now() - 600e3).toISOString(); return J({ data: { media: [
     { input: 'dashcamRoadFacing', mediaType: 'videoHighRes', status: mediaState, startTime: st, endTime: st, vehicleId: '281474', ...(mediaState === 'available' ? { urlInfo: { url: 'https://media.example/road', urlExpiryTime: st } } : {}) },
     { input: 'dashcamDriverFacing', mediaType: 'videoHighRes', status: mediaState, startTime: st, endTime: st, vehicleId: '281474', ...(mediaState === 'available' ? { urlInfo: { url: 'https://media.example/cab', urlExpiryTime: st } } : {}) }] } }); }
+  if (p === '/fleet/vehicles/stats/history' && U.searchParams.get('types') === 'faultCodes') { HIST_CALLS.push(U.search); const at = d => new Date(Date.now() - d * 864e5).toISOString(), snap = (d, L) => ({ time: at(d), canBusType: 'J1939', j1939: { diagnosticTroubleCodes: L } });
+    const A = n => ({ spnId: 3226, spnDescription: 'Aftertreatment NOx', fmiId: 2, fmiDescription: 'Data erratic', occurrenceCount: n, sourceAddressName: 'Engine #1' }), B = { spnId: 100, spnDescription: 'Engine oil pressure', fmiId: 1, fmiDescription: 'Low', occurrenceCount: 1 };
+    return J({ data: [{ id: '281474', faultCodes: [snap(5, [A(1), B]), snap(4, [A(2)]), snap(3, []), snap(2, [A(3)])] }], pagination: { hasNextPage: false } }); }
   if (p === '/fleet/vehicles/stats/history') return J({ data: [{ id: '281474', gps: [0, 1, 2, 3, 4].map(i => ({ time: new Date(Date.now() - 600e3 + i * 1000).toISOString(), speedMilesPerHour: 55 + i })) }] });
   return J({ message: 'unknown ' + p }, 404);
 };
@@ -89,12 +92,24 @@ global.fetch = async (u, o = {}) => {
   r = await call('GET', `/api/sam/videos/${id2}/file?i=0`); ok(r.s === 302 && r.h.location === 'https://media.example/road', 'download goes to a fresh Samsara link');
   r = await call('GET', '/api/sam/videos'); ok(r.j.jobs.length === 2, 'both requests listed');
   r = await call('DELETE', '/api/sam/videos/' + id2); r = await call('GET', '/api/sam/videos'); ok(r.j.jobs.length === 1, 'removed from the list');
+  // fault code history: how many times, since when it is active, when it went away
+  r = await call('GET', `/api/sam/faults?acc=${veh.acc}&sid=${veh.sid}&days=30`);
+  { const A = r.j.codes && r.j.codes.find(c => c.code === 'SPN 3226 · FMI 2'), B = r.j.codes && r.j.codes.find(c => c.code === 'SPN 100 · FMI 1');
+    ok(r.s === 200 && r.j.days === 30 && r.j.snaps === 4 && r.j.codes.length === 2, 'fault history: two different codes in 30 days');
+    ok(A && A.active && A.episodes === 2 && A.n === 3 && Math.abs(Date.parse(A.since) - (Date.now() - 2 * 864e5)) < 60e3 && Math.abs(Date.parse(A.first) - (Date.now() - 5 * 864e5)) < 60e3, 'fault history: A came back — 2 times, active again since 2 days ago, first seen 5 days ago, ECU counter 3');
+    ok(B && !B.active && B.episodes === 1 && Math.abs(Date.parse(B.cleared) - (Date.now() - 4 * 864e5)) < 60e3, 'fault history: B went away 4 days ago (cleared time)');
+    ok(r.j.codes[0].code === 'SPN 3226 · FMI 2', 'fault history: the active code is listed first'); }
+  ok(HIST_CALLS.length === 1 && /types=faultCodes/.test(HIST_CALLS[0]) && /vehicleIds=281474/.test(HIST_CALLS[0]) && /startTime=/.test(HIST_CALLS[0]) && /endTime=/.test(HIST_CALLS[0]), 'fault history: asks Samsara for the faultCodes history of that vehicle with a time range');
+  r = await call('GET', `/api/sam/faults?acc=${veh.acc}&sid=${veh.sid}&days=9999`); ok(r.s === 200 && r.j.days === 90, 'fault history: the range is capped at 90 days');
+  r = await call('GET', '/api/sam/faults?acc=' + veh.acc + '&sid=' + encodeURIComponent('a b')); ok(r.s === 400, 'fault history: a bad id is refused');
+  r = await call('GET', '/api/sam/faults?acc=nope&sid=' + veh.sid); ok(r.s === 404, 'fault history: an unknown account → 404');
   // section access
   r = await call('POST', '/api/users', { name: 'Mem', username: 'mem', email: 'mem@example.com', role: 'member', password: 'Purple-Anchor-42' }); const mem = r.j && (r.j.user ? r.j.user.id : r.j.id);
   r = await call('POST', '/api/access', { user: mem, deny: ['vlib'] }); ok(r.s === 200, 'owner blocks the Video Library for a member');
   jar = ''; r = await call('POST', '/api/login', { email: 'mem@example.com', password: 'Purple-Anchor-42' });
   r = await call('GET', '/api/sam/find?q=149'); ok(r.s === 403, 'blocked: cannot look up trucks');
   r = await call('GET', '/api/sam/truck-info?truck=t1'); ok(r.s === 403, 'blocked: cannot open live info either');
+  r = await call('GET', `/api/sam/faults?acc=${veh.acc}&sid=${veh.sid}`); ok(r.s === 403, 'blocked: cannot read the fault code history either');
   r = await call('POST', '/api/sam/videos', { acc: veh.acc, sid: veh.sid, start: new Date(Date.now() - 600e3).toISOString(), sec: 10 }); ok(r.s === 403, 'blocked: cannot request video');
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} SAMSARA CHECKS PASSED`);
   srv.close(); await pg.stop(); fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(work, { recursive: true, force: true }); process.exit(errs.length ? 1 : 0);
