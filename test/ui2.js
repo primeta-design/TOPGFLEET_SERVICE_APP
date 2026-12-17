@@ -2142,7 +2142,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       api=function(m,u){if(String(u).indexOf("/api/sam/info")>=0){const sid=String(u).split("sid=")[1].split("&")[0];return new Promise(res=>{window.__held.push({sid,res})})}
         if(String(u).indexOf("/api/sam/faults")>=0)return Promise.resolve({s:404,j:{error:"none"},json:true});return window.__api0.apply(this,arguments)}})()`);
     const answer = async (sid, nn, st = 200) => { A.ev(`(()=>{const i=window.__held.findIndex(h=>h.sid=="${sid}");if(i<0)return;const h=window.__held.splice(i,1)[0];h.res(${st == 200 ? `{s:200,j:window.__inf("${sid}",${nn}),json:true}` : `{s:${st},j:{error:"busy"},json:true}`})})()`); await sleep(60); };
-    const X1 = '{kind:"vehicle",sid:"1001",acc:"acc1001",accN:"TOPG",name:"Unit 7238",num:"7238",truck:"ta",vin:"VINAAAAAA111111",seen:null}', X3 = '{kind:"vehicle",sid:"2003",acc:"acc2003",accN:"TOPG",name:"Unit 7238",vin:"VINBBBBBB222222",seen:null}';
+    const X1 = '{kind:"vehicle",sid:"1001",acc:"acc1001",accN:"TOPG",name:"Unit 7238",num:"7238",truck:"ta",vin:"VINAAAAAA111111",seen:new Date(Date.now()-3600e3).toISOString()}', X3 = '{kind:"vehicle",sid:"2003",acc:"acc2003",accN:"TOPG",name:"Unit 7238",vin:"VINBBBBBB222222",seen:new Date(Date.now()-3600e3).toISOString()}';
     A.ev('go("vlib")'); await sleep(80);
     A.ev(`vlPick(${X1})`); await sleep(40);
     ok(A.ev('window.__held.length') === 1 && A.ev('vlS().info') === '…', 'Truck info: the first pick (the dead record) waits for Samsara');
@@ -2164,18 +2164,111 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // two searches: the one asked last gives the results
     A.ev('A.vlClear();window.__qs=[];window.__apiHeld=api;api=function(m,u){if(String(u).indexOf("/api/sam/find")>=0){const q=decodeURIComponent(String(u).split("q=")[1].split("&")[0]);return new Promise(res=>{window.__qs.push({q,res})})}return window.__apiHeld.apply(this,arguments)}');
     A.ev('vlS().q="7238";vlFindRun("all")'); await sleep(30); A.ev('vlS().q="7238x";vlFindRun("all")'); await sleep(30);
-    const R = n => `{accounts:1,errors:[],list:[${[X1, X3, '{kind:"vehicle",sid:"1002",acc:"acc1002",accN:"TOPG",name:"Unit 723884",seen:null}'].slice(0, n).join(',')}]}`;
+    const R = n => `{accounts:1,errors:[],list:[${[X1, X3, '{kind:"vehicle",sid:"1002",acc:"acc1002",accN:"TOPG",name:"Unit 723884",seen:new Date(Date.now()-3600e3).toISOString()}'].slice(0, n).join(',')}]}`;
     A.ev(`(()=>{const h=window.__qs.find(z=>z.q=="7238x");h.res({s:200,j:${R(2)},json:true})})()`); await sleep(60);
     A.ev(`(()=>{const h=window.__qs.find(z=>z.q=="7238");h.res({s:200,j:${R(3)},json:true})})()`); await sleep(60);
     ok(A.ev('vlS().res.length') === 2, 'Truck info: the search asked first, answered last, does not replace the results of the search asked last');
     A.ev('api=window.__apiHeld');
     // the results: the open one is marked, two with the same name get their VIN tail
-    A.ev(`vlS().sel=${X3};vlS().info=window.__inf("2003",0);vlS().res=[${X1},${X3},{kind:"vehicle",sid:"1002",acc:"acc1002",accN:"TOPG",name:"Unit 723884",seen:null}];page()`);
+    A.ev(`vlS().sel=${X3};vlS().info=window.__inf("2003",0);vlS().res=[${X1},${X3},{kind:"vehicle",sid:"1002",acc:"acc1002",accN:"TOPG",name:"Unit 723884",seen:new Date(Date.now()-3600e3).toISOString()}];page()`);
     const H = A.ev('vlRes(vlS().res,0)');
     ok(/VIN …111111/.test(H) && /VIN …222222/.test(H) && (H.match(/VIN …/g) || []).length === 2, 'Truck info: the two results called Unit 7238 carry their VIN tail, the third does not');
     ok((H.match(/class="b on"/g) || []).length === 1 && /aria-pressed="true"/.test(H) && H.indexOf('class="b on"') > H.indexOf('data-i="0"'), 'Truck info: the result whose card is open is marked');
     ok(/ID 2003 · VIN VIN2003/.test(txt()), 'Truck info: the open card says which Samsara record it is (ID, VIN)');
     A.ev('api=window.__api0;PG.vl=undefined;go("today")'); await sleep(100);
+  }
+  // ---- Truck info: trucks silent for a week are not offered; the trail of a truck (the bar under the map, its numbers, its stops, the old answers)
+  {
+    const q = s => A.d.querySelector(s), txt = () => (q('#c') || { textContent: '' }).textContent, ago = d => `new Date(Date.now()-${d}*864e5).toISOString()`;
+    A.ev('closeDr();closeMd();go("today")'); await sleep(80);
+    ok(A.ev('vlStale({kind:"vehicle",seen:null})') === true && A.ev(`vlStale({kind:"vehicle",seen:${ago(6)}})`) === false && A.ev(`vlStale({kind:"vehicle",seen:${ago(8)}})`) === true && A.ev('vlStale({kind:"trailer",seen:null})') === false && A.ev('vlStale({kind:"vehicle",seen:null,lk:1})') === false,
+      'silent trucks: 7+ days or never reported is silent; a trailer and a failed lookup are not');
+    // the results list
+    const U = (sid, name, seen, more = '') => `{kind:"vehicle",sid:"${sid}",acc:"acc${sid}",accN:"TOPG",name:"${name}",seen:${seen}${more}}`;
+    A.ev('go("vlib")'); await sleep(80);
+    A.ev(`(()=>{const s=vlS();s.sel=null;s.info=null;s.showOld=0;s.res=[${U('1', 'Unit 7238', ago(0.04))},${U('2', 'Unit 7238 OLD', ago(17))},${U('3', 'Unit 7238 NEVER', 'null')},{kind:"trailer",sid:"4",acc:"acc4",accN:"TOPG",name:"7238-TRL",seen:${ago(40)}}];page()})()`);
+    let H = A.ev('vlRes(vlS().res,0)');
+    ok(/Unit 7238</.test(H) && /7238-TRL/.test(H) && !/OLD/.test(H) && !/NEVER/.test(H) && /Show 2 inactive/.test(H), 'search results: the truck seen an hour ago and the trailer are listed; the 17-day and the never-reported trucks are behind "Show 2 inactive"');
+    ok(/data-i="0"/.test(H) && /data-i="3"/.test(H) && !/data-i="1"/.test(H) && !/data-i="2"/.test(H), 'search results: every button keeps its place in the full list (a click opens the right unit)');
+    ok(/Show 2 inactive/.test(txt()) && !/OLD/.test(txt()), 'search results: the page shows the same');
+    A.ev('A.vlOld()'); await sleep(40); H = A.ev('vlRes(vlS().res,0)');
+    ok(/Unit 7238 OLD/.test(H) && /Unit 7238 NEVER/.test(H) && /Hide inactive/.test(H) && /data-i="1"/.test(H), 'search results: "Show inactive" brings them back');
+    A.ev('A.vlOld()'); await sleep(40);
+    A.ev(`vlS().res=[${U('2', 'Unit 7238 OLD', ago(17))}];page()`); H = A.ev('vlRes(vlS().res,0)');
+    ok(/Nothing active found/.test(H) && /Show 1 inactive/.test(H) && !/data-a="vlPick"/.test(H), 'search results: only silent trucks → a note and the button, no list');
+    A.ev('vlS().res=[];page()'); ok(/Nothing found in Samsara/.test(A.ev('vlRes(vlS().res,0)')), 'search results: nothing at all → the old "nothing found"');
+    // a search: the one active result opens at once, the silent ones do not count
+    A.ev(`(()=>{window.__api2=window.__api2||api;window.__find=[];window.__trq=[];window.__trH=[];
+      api=function(m,u){u=String(u);
+        if(u.indexOf("/api/sam/find")>=0)return Promise.resolve({s:200,j:{accounts:1,errors:[],list:window.__find},json:true});
+        if(u.indexOf("/api/sam/info")>=0){const sid=u.split("sid=")[1].split("&")[0];return Promise.resolve({s:200,j:window.__inf(sid,0),json:true})}
+        if(u.indexOf("/api/sam/faults")>=0)return Promise.resolve({s:404,j:{error:"none"},json:true});
+        if(u.indexOf("/api/sam/trail")>=0){const g=k=>decodeURIComponent(u.split(k+"=")[1].split("&")[0]);window.__trq.push({sid:g("sid"),acc:g("acc"),from:g("from"),to:g("to")});return new Promise(res=>{window.__trH.push({sid:g("sid"),res})})}
+        return window.__api2.apply(this,arguments)}})()`);
+    const trAnswer = async (sid, st, body) => { A.ev(`(()=>{let i=-1;window.__trH.forEach((h,k)=>{if(h.sid=="${sid}")i=k});if(i<0)return;const h=window.__trH.splice(i,1)[0];h.res({s:${st},j:${JSON.stringify(body)},json:true})})()`); await sleep(70); };
+    A.ev('A.vlClear();vlS().vsel=null;localStorage.removeItem("tf2_vltr");vlS().trR="off"'); await sleep(30);
+    A.ev(`window.__find=[${U('2003', 'Unit 7238', ago(0.04))},${U('1001', 'Unit 7238 OLD', ago(17))},${U('1002', 'Unit 7238 NEVER', 'null')}];vlS().q="7238";vlFindRun("all")`); await sleep(120);
+    ok(A.ev('vlS().sel&&vlS().sel.sid') === '2003' && A.ev('vlS().res') === null, 'search: one active result among silent ones → its card opens at once');
+    A.ev(`window.__find=[${U('2003', 'Unit 7238', ago(0.04))},${U('2004', 'Unit 7238B', ago(0.5))},${U('1001', 'Unit 7238 OLD', ago(17))}];A.vlClear();vlS().q="7238";vlFindRun("all")`); await sleep(120);
+    ok(A.ev('vlS().sel') === null && A.ev('vlS().res.length') === 3 && /Unit 7238B/.test(txt()) && /Show 1 inactive/.test(txt()) && !/OLD/.test(txt()), 'search: two active results → the list (the silent one behind the button)');
+    A.ev(`window.__find=[${U('1001', 'Unit 7238 OLD', ago(17))}];A.vlClear();vlS().q="7238";vlFindRun("all")`); await sleep(120);
+    ok(A.ev('vlS().sel') === null && /Nothing active found/.test(txt()), 'search: the only result is silent → it is not opened, the page says so');
+    A.ev(`window.__find=[${U('1001', 'Unit 7238 OLD', ago(17))}];A.vlClear();vlS().q="7238";vlS().want={sid:"1001",id:"t1"};vlFindRun("all")`); await sleep(120);
+    ok(A.ev('vlS().sel&&vlS().sel.sid') === '1001', 'truck page: the Samsara vehicle linked to the site truck is opened even when it is silent');
+    // the other Samsara records of the open unit: silent ones are not listed
+    A.ev(`(()=>{const s=vlS();s.showOld=0;s.sel=Object.assign(${U('2003', 'Unit 7238', ago(0.04))},{dups:4,others:[${U('2004', 'Unit 7238B', ago(0.5))},${U('1001', 'Unit 7238 OLD', ago(17))},${U('1002', 'Unit 7238 NEVER', 'null')}]});s.info=window.__inf("2003",0);page()})()`);
+    ok(/Samsara has 4 records/.test(txt()) && /Unit 7238B/.test(txt()) && !/OLD/.test(txt()) && !/NEVER/.test(txt()) && /Show 2 inactive/.test(txt()) && A.d.querySelectorAll('[data-a=vlOther]').length === 1 && A.d.querySelector('[data-a=vlOther]').dataset.i === '0', 'the open card: the other records — only the active one, "Show 2 inactive" for the rest');
+    A.ev('A.vlOld()'); await sleep(40);
+    ok(A.d.querySelectorAll('[data-a=vlOther]').length === 3 && /Hide inactive/.test(txt()) && A.d.querySelectorAll('[data-a=vlOther]')[2].dataset.i === '2', 'the open card: "Show inactive" lists all three');
+    A.ev('A.vlOld()'); await sleep(40);
+    A.ev(`(()=>{const s=vlS();s.sel.others=[${U('1001', 'Unit 7238 OLD', ago(17))}];s.sel.dups=2;page()})()`);
+    ok(!/Samsara has 2 records/.test(txt()) && /Show 1 inactive/.test(txt()) && A.d.querySelectorAll('[data-a=vlOther]').length === 0, 'the open card: every other record is silent → no note about them, only the button');
+    // ---- the trail
+    const NOW = Math.floor(Date.now() / 1000), TR = { sid: '2003', acc: 'acc2003', name: 'Unit 7238', from: '', to: '', more: false, pages: 1, n: 160, mi: 145.2, drive: 150, stop: 45, max: 60,
+      pts: [[NOW - 7200, 30, -90, 60], [NOW - 3600, 30, -89, 0], [NOW - 600, 30.5, -89, 55]], stops: [{ a: NOW - 3600, b: NOW - 900, la: 30, lo: -89, ad: 'Atlanta, GA', min: 45 }], last: { t: NOW - 600, la: 30.5, lo: -89, mph: 55 } };
+    A.ev('A.vlClear();vlS().showOld=0;vlS().trl=null;vlS().trE="";vlS().trR="24h"');
+    A.ev(`vlPick(${U('2003', 'Unit 7238', ago(0.04), ',truck:"ta",num:"7238"')})`); await sleep(120);
+    ok(A.ev('window.__trq.length') === 1 && A.ev('window.__trq[0].sid') === '2003' && A.ev('window.__trq[0].acc') === 'acc2003', 'trail: opening a truck asks for its trail (the Samsara vehicle and account of the card)');
+    { const f = Date.parse(A.ev('window.__trq[0].from')), t1 = Date.parse(A.ev('window.__trq[0].to')); ok(Math.abs(t1 - f - 864e5) < 2000 && Math.abs(t1 - Date.now()) < 5000, 'trail: the first period is the last 24 hours'); }
+    ok(/Loading the trail/.test(txt()) && !!q('#vl_map') && A.d.querySelectorAll('[data-a=vlTr]').length === 6 && q('[data-a=vlTr][data-k="24h"]').className.includes(' on'), 'trail: the bar under the map (5 periods + hide) with 24 h marked, "Loading…" until the answer');
+    await trAnswer('2003', 200, TR);
+    ok(/145\.2 mi · driving 2 h 30 min · stopped 45 min · top speed 60 mph/.test(txt()), 'trail: the numbers — ' + ((/[\d.]+ mi · driving[^A]*/.exec(txt()) || [''])[0]));
+    ok(A.d.querySelectorAll('.vlstop').length === 1 && /45 min/.test(q('.vlstop').textContent) && /Atlanta, GA/.test(q('.vlstop').textContent) && q('.vlstop b').textContent === '1', 'trail: the stop is listed — number, how long, where');
+    A.ev('A.vlRefresh()'); await sleep(120);
+    ok(A.ev('window.__trq.length') === 1 && /145\.2 mi/.test(txt()), 'trail: a refresh of the card right after does not ask for the trail again');
+    // another period
+    A.ev('A.vlTr({dataset:{k:"7d"}})'); await sleep(60);
+    ok(A.ev('window.__trq.length') === 2 && q('[data-a=vlTr][data-k="7d"]').className.includes(' on') && !q('[data-a=vlTr][data-k="24h"]').className.includes(' on') && /Loading the trail/.test(txt()) && A.ev('ld("tf2_vltr","")') === '7d', 'trail: the 7 days button asks again, is marked, and is remembered');
+    { const f = Date.parse(A.ev('window.__trq[1].from')), t1 = Date.parse(A.ev('window.__trq[1].to')); ok(Math.abs(t1 - f - 7 * 864e5) < 2000, 'trail: 7 days = 7 × 24 hours'); }
+    await trAnswer('2003', 200, Object.assign({}, TR, { mi: 999.5 })); ok(/999\.5 mi/.test(txt()), 'trail: the answer for the new period is shown');
+    A.ev('A.vlTr({dataset:{k:"yday"}})'); await sleep(60);
+    { const f = new Date(Date.parse(A.ev('window.__trq[2].from'))), t1 = new Date(Date.parse(A.ev('window.__trq[2].to'))); ok(f.getHours() === 0 && f.getMinutes() === 0 && t1.getHours() === 0 && t1.getMinutes() === 0 && Math.abs(t1 - f - 864e5) <= 3600e3 && t1 <= Date.now(), 'trail: Yesterday = midnight to midnight of the person’s own day'); }
+    await trAnswer('2003', 200, TR);
+    A.ev('A.vlTr({dataset:{k:"today"}})'); await sleep(60);
+    { const f = new Date(Date.parse(A.ev('window.__trq[3].from'))); ok(f.getHours() === 0 && f.getMinutes() === 0 && f.getDate() === new Date().getDate(), 'trail: Today = from midnight until now'); }
+    await trAnswer('2003', 200, TR);
+    // old answers never replace newer picks: pick another truck while this one waits
+    A.ev('A.vlTr({dataset:{k:"24h"}})'); await sleep(40);
+    A.ev(`vlPick(${U('1002', 'Unit 7238B', ago(0.04))})`); await sleep(100);
+    ok(A.ev('window.__trH.map(h=>h.sid).join()').includes('2003') && A.ev('window.__trH.map(h=>h.sid).join()').includes('1002'), 'trail: two requests are waiting (the first truck’s and the second’s)');
+    await trAnswer('1002', 200, Object.assign({}, TR, { sid: '1002', acc: 'acc1002', mi: 77.7 }));
+    await trAnswer('2003', 200, Object.assign({}, TR, { mi: 555.5 }));
+    ok(/77\.7 mi/.test(txt()) && !/555\.5 mi/.test(txt()), 'trail: the late answer of the first truck does not replace the trail of the second');
+    // errors
+    A.ev('A.vlTr({dataset:{k:"3d"}})'); await sleep(40); await trAnswer('1002', 502, { error: 'scope' }); ok(/Read Vehicle Statistics/.test(txt()), 'trail: a token without the right → says what to give');
+    A.ev('A.vlTr({dataset:{k:"3d"}})'); await sleep(40); await trAnswer('1002', 502, { error: 'busy' }); ok(/Samsara is busy/.test(txt()), 'trail: Samsara busy → says so');
+    A.ev('A.vlTr({dataset:{k:"3d"}})'); await sleep(40); await trAnswer('1002', 404, { error: 'none' }); ok(/not found in Samsara/.test(txt()), 'trail: vehicle not found → says so');
+    A.ev('A.vlTr({dataset:{k:"3d"}})'); await sleep(40); await trAnswer('1002', 200, Object.assign({}, TR, { sid: '1002', pts: [], stops: [], n: 0, mi: 0, drive: 0, stop: 0, max: 0, last: null })); ok(/No GPS points in this period/.test(txt()) && !/ mi · driving/.test(txt()), 'trail: no points → says so');
+    A.ev('A.vlTr({dataset:{k:"3d"}})'); await sleep(40); await trAnswer('1002', 200, Object.assign({}, TR, { sid: '1002', more: true })); ok(/Only a part of this period/.test(txt()), 'trail: a trail that could be read only in part says so');
+    // hide / show, and a trailer has no trail
+    A.ev('A.vlTr({dataset:{k:"off"}})'); await sleep(50); const n0 = A.ev('window.__trq.length');
+    ok(!/ mi · driving/.test(txt()) && A.d.querySelectorAll('.vlstop').length === 0 && A.ev('ld("tf2_vltr","")') === 'off' && !q('[data-a=vlTr][data-k=off]'), 'trail: hidden — no numbers, no stops, remembered, the hide button gone');
+    A.ev('A.vlRefresh()'); await sleep(100); A.ev(`vlPick(${U('2003', 'Unit 7238', ago(0.04))})`); await sleep(100);
+    ok(A.ev('window.__trq.length') === n0, 'trail: while hidden, opening trucks does not ask Samsara for trails');
+    A.ev('A.vlTr({dataset:{k:"24h"}})'); await sleep(60); await trAnswer('2003', 200, TR); ok(/145\.2 mi/.test(txt()) && A.ev('window.__trq.length') === n0 + 1, 'trail: shown again');
+    A.ev(`vlPick({kind:"trailer",sid:"9001",acc:"acc9001",accN:"TOPG",name:"26V149-TRL",seen:${ago(2)}})`); await sleep(100);
+    ok(!q('.vltr') && A.ev('window.__trq.length') === n0 + 1, 'trail: a trailer has no trail bar and Samsara is not asked');
+    A.ev('api=window.__api2;PG.vl=undefined;localStorage.removeItem("tf2_vltr");go("today")'); await sleep(100);
   }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} UI2 CHECKS PASSED`);
   srv.close(); await pg.stop(); process.exit(errs.length ? 1 : 0);

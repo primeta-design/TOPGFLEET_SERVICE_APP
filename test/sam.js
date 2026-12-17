@@ -6,7 +6,14 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpgs-')); try { fs.chmodSync
 const FF = require('ffmpeg-static'), work = fs.mkdtempSync(path.join(os.tmpdir(), 'samv-'));
 execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=15', '-f', 'lavfi', '-i', 'sine=f=440', '-t', '4', '-shortest', '-y', path.join(work, 'road.mp4')]);
 execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=15', '-t', '4', '-y', path.join(work, 'cab.mp4')]);
-const CALLS = [], HIST_CALLS = []; const realFetch = global.fetch; let mediaState = 'pending', scopeFail = false;
+const CALLS = [], HIST_CALLS = []; const realFetch = global.fetch; let mediaState = 'pending', scopeFail = false, trailFail = 0, trailFailAfter = null, trailEndless = false, statsFail = false;
+const TRAIL_CALLS = [], TRAIL_PTS = (() => { const base = Date.now() - 5 * 3600e3, P = [], at = m => new Date(base + m * 60e3).toISOString(), MI_LON = 0.016694, MI_LAT = 0.014554;   // one mile east at latitude 30 / one mile north, in degrees
+  const pt = (m, la, lo, mph, ad) => ({ time: at(m), latitude: la, longitude: lo, speedMilesPerHour: mph, ...(ad ? { reverseGeo: { formattedLocation: ad } } : {}) });
+  for (let m = 0; m <= 90; m++) P.push(pt(m, 30, -90 + m * MI_LON, 60));
+  for (let m = 95; m <= 135; m += 5) P.push(pt(m, 30 + (m % 10 ? 0.00003 : 0), -90 + 90 * MI_LON + (m % 10 ? 0.00003 : 0), 0, 'Atlanta, GA'));   // standing still (GPS jitter of 3 m)
+  for (let m = 136; m <= 195; m++) P.push(pt(m, 30 + (m - 135) * MI_LAT * 55 / 60, -90 + 90 * MI_LON, 55));
+  P.push({ time: 'nonsense', latitude: 1, longitude: 2 }, { time: at(5), latitude: null, longitude: null }, { time: at(300), latitude: 0, longitude: 0 }, pt(20, 30, -90 + 20 * MI_LON, 60));   // junk: a bad time, no place, "null island", the same point twice
+  return P; })();
 global.fetch = async (u, o = {}) => {
   const url = String(u);
   if (url.startsWith('https://media.example/')) { const b = fs.readFileSync(path.join(work, url.endsWith('cab') ? 'cab.mp4' : 'road.mp4')); return { ok: true, status: 200, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; }
@@ -15,6 +22,7 @@ global.fetch = async (u, o = {}) => {
   const J = (j, st = 200) => ({ ok: st < 300, status: st, json: async () => j });
   if (p === '/fleet/vehicles') return J({ data: [{ id: '281474', name: '149', vin: '3AKJHHDR9NSMR9807', make: 'FREIGHTLINER', model: 'Cascadia', year: '2022' }, { id: '281475', name: '150', vin: '3AKJHHDR9NSMR9808' }, { id: '281476', name: 'Unit 1203' }, { id: '281477', name: 'Unit 1203' }, { id: '281478', name: 'unit 1203', vin: '1FUJHHDR7MLME8149' }, { id: '281480', name: 'TRK-NEW', vin: '1FUJHHDR7MLME8149' }], pagination: { hasNextPage: false } });
   if (p === '/fleet/trailers') return scopeFail ? J({ message: 'no' }, 403) : J({ data: [{ id: '9001', name: '26V149-RAWDEAL LOGISTICS' }], pagination: { hasNextPage: false } });
+  if (statsFail && p === '/fleet/vehicles/stats' && U.searchParams.get('types') === 'gps' && /281476/.test(U.searchParams.get('vehicleIds'))) return J({ message: 'boom' }, 500);
   if (p === '/fleet/vehicles/stats' && /281476/.test(U.searchParams.get('vehicleIds'))) return J({ data: [{ id: '281476', gps: { time: '2026-08-14T20:39:00Z' } }, { id: '281477', gps: { time: new Date(Date.now() - 3600e3).toISOString() } }, { id: '281478', gps: { time: '2025-01-01T00:00:00Z' } }, { id: '281480', gps: { time: new Date(Date.now() - 60e3).toISOString() } }] });
   if (p === '/fleet/vehicles/stats') { const t = U.searchParams.get('types'), x = { id: '281474', name: '149' }, now = new Date().toISOString();
     if (t.includes('gps')) Object.assign(x, { gps: { time: now, latitude: 32.713378906, longitude: -96.303398132, speedMilesPerHour: 61, reverseGeo: { formattedLocation: 'I 20, Terrell, TX, 75160' } }, obdOdometerMeters: { time: now, value: 1609344 * 742 } });
@@ -29,6 +37,13 @@ global.fetch = async (u, o = {}) => {
   if (p === '/fleet/vehicles/stats/history' && U.searchParams.get('types') === 'faultCodes') { HIST_CALLS.push(U.search); const at = d => new Date(Date.now() - d * 864e5).toISOString(), snap = (d, L) => ({ time: at(d), canBusType: 'J1939', j1939: { diagnosticTroubleCodes: L } });
     const A = n => ({ spnId: 3226, spnDescription: 'Aftertreatment NOx', fmiId: 2, fmiDescription: 'Data erratic', occurrenceCount: n, sourceAddressName: 'Engine #1' }), B = { spnId: 100, spnDescription: 'Engine oil pressure', fmiId: 1, fmiDescription: 'Low', occurrenceCount: 1 };
     return J({ data: [{ id: '281474', faultCodes: [snap(5, [A(1), B]), snap(4, [A(2)]), snap(3, []), snap(2, [A(3)])] }], pagination: { hasNextPage: false } }); }
+  if (p === '/fleet/vehicles/stats/history' && U.searchParams.get('types') === 'gps' && U.searchParams.get('vehicleIds') === '281475') { TRAIL_CALLS.push(Object.fromEntries(U.searchParams));
+    if (trailFail) return J({ message: 'no' }, trailFail);
+    const after = U.searchParams.get('after') || '', no = after ? +after.slice(1) : 0;
+    if (trailFailAfter != null && no >= trailFailAfter) return J({ message: 'slow down' }, 429);
+    if (trailEndless) return J({ data: [{ id: '281475', gps: [] }], pagination: { endCursor: 'c' + (no + 1), hasNextPage: true } });
+    const part = TRAIL_PTS.slice(no * 60, no * 60 + 60), more = (no + 1) * 60 < TRAIL_PTS.length;
+    return J({ data: [{ id: '281475', name: '150', gps: part }], pagination: { endCursor: more ? 'c' + (no + 1) : '', hasNextPage: more } }); }
   if (p === '/fleet/vehicles/stats/history') return J({ data: [{ id: '281474', gps: [0, 1, 2, 3, 4].map(i => ({ time: new Date(Date.now() - 600e3 + i * 1000).toISOString(), speedMilesPerHour: 55 + i })) }] });
   return J({ message: 'unknown ' + p }, 404);
 };
@@ -54,6 +69,9 @@ global.fetch = async (u, o = {}) => {
   ok(r.j.faults && r.j.faults.cel && r.j.faults.codes[0].code === 'SPN 3226 · FMI 2' && /NOx/.test(r.j.faults.codes[0].desc), 'fault codes and the check-engine light');
   ok(CALLS.filter(c => c.p === '/fleet/vehicles/stats').every(c => c.q.types.split(',').length <= 3 && c.q.vehicleIds === '281474'), 'Samsara gets at most 3 types a request, only this truck');
   r = await call('GET', '/api/sam/find?q=1203'); ok(r.s === 200 && r.j.list.length === 1 && r.j.list[0].sid === '281480' && r.j.list[0].dups === 4, 'three Samsara records named Unit 1203 + one under another name with the same VIN: only the one online lately is shown');
+  statsFail = true; r = await call('GET', '/api/sam/find?q=1203'); statsFail = false;
+  ok(r.s === 200 && r.j.list.length === 1 && r.j.list[0].lk === 1 && r.j.list[0].others.length === 3 && r.j.list[0].others.every(o => o.lk === 1), 'a "last report" lookup that failed is marked (lk): the page must not take those units for silent ones');
+  r = await call('GET', '/api/sam/find?q=1203'); ok(r.j.list[0].lk !== 1 && r.j.list[0].sid === '281480' && r.j.list[0].others.every(o => o.lk === 0), 'the lookup works again: no mark');
   r = await call('GET', '/api/sam/find?q=1'); { const L = r.j.list, at = L.map(x => Date.parse(x.seen || '') || 0); ok(L.filter(x => x.kind === 'vehicle').every(x => 'seen' in x) && L.find(x => x.sid === '281480'), 'every result carries when it last reported'); }
   r = await call('GET', `/api/sam/info?acc=${trl.acc}&kind=trailer&sid=${trl.sid}`); ok(r.s === 200 && r.j.gps.addr === 'I 20, Terrell, TX, 75160' && r.j.odo.mi === 78582, 'trailer info: location and GPS odometer');
   // live positions of the trucks (cards + Trucks → Map) and the truck page's own live info: no search first
@@ -103,6 +121,42 @@ global.fetch = async (u, o = {}) => {
   r = await call('GET', `/api/sam/faults?acc=${veh.acc}&sid=${veh.sid}&days=9999`); ok(r.s === 200 && r.j.days === 90, 'fault history: the range is capped at 90 days');
   r = await call('GET', '/api/sam/faults?acc=' + veh.acc + '&sid=' + encodeURIComponent('a b')); ok(r.s === 400, 'fault history: a bad id is refused');
   r = await call('GET', '/api/sam/faults?acc=nope&sid=' + veh.sid); ok(r.s === 404, 'fault history: an unknown account → 404');
+  // the trail: where a truck drove (the GPS history of a period, thinned for the map, with its stops and miles)
+  { const { trailShape } = require('../lib/samlive.js'); const T0 = Date.parse('2026-12-16T12:00:00Z'), P0 = (m, la, lo, mph) => ({ time: new Date(T0 + m * 60e3).toISOString(), latitude: la, longitude: lo, speedMilesPerHour: mph });
+    let e = trailShape([]); ok(e.n === 0 && e.pts.length === 0 && e.stops.length === 0 && e.mi === 0 && e.last === null, 'trail: no points → an empty trail');
+    e = trailShape([null, undefined, {}, { time: 'x', latitude: 1, longitude: 1 }, { time: new Date(T0).toISOString(), latitude: 95, longitude: 1 }, { time: new Date(T0).toISOString(), latitude: 0, longitude: 0 }]); ok(e.n === 0, 'trail: broken points (no time, no place, off the globe, 0/0) are dropped');
+    const still = []; for (let m = 0; m <= 60; m += 5) still.push(P0(m, 30 + (m % 10 ? 0.00004 : 0), -90, 0)); e = trailShape(still);
+    ok(e.mi === 0 && e.drive === 0 && e.stops.length === 1 && e.stops[0].min === 60, 'trail: an hour of GPS jitter at one place is a 60 minute stop and no miles');
+    ok(trailShape(still.slice(0, 2)).stops.length === 0, 'trail: a 5 minute stop is not a stop');
+    { const drove = [P0(0, 30, -90, 60), P0(1, 30, -89.99, 60), P0(2, 30, -89.98, 0)], end = T0 + 180 * 60e3;   // drove 2 minutes, the last point stands still, Samsara sends nothing more for 3 hours
+      e = trailShape(drove, end); ok(e.stops.length === 1 && e.stops[0].min === 178 && e.stops[0].a === Math.round((T0 + 2 * 60e3) / 1000) && e.stops[0].b === Math.round(end / 1000) && e.stop === 178 && e.drive === 2, 'trail: the last point stands still and nothing came after it → the stop goes on until the end of the period (178 min)');
+      ok(trailShape(drove, end).stops.length === 1 && trailShape(drove).stops.length === 0, 'trail: without the end of the period nothing is added');
+      ok(trailShape([P0(0, 30, -90, 60), P0(1, 30, -89.99, 60), P0(2, 30, -89.98, 50)], end).stops.length === 0, 'trail: the last point was still moving → no stop is made up after it');
+      ok(trailShape(drove, T0 + 8 * 60e3).stops.length === 0, 'trail: less than 10 minutes after the last point is not a stop');
+      e = trailShape(still, T0 + 90 * 60e3); ok(e.stops.length === 1 && e.stops[0].min === 90 && e.stop === 90, 'trail: a stop that already reaches the last point is made longer, not doubled'); }
+    const big = []; for (let i = 0; i < 30000; i++) big.push(P0(i * 0.25, 35 + Math.sin(i / 300) * 0.3 + (i % 7) * 1e-5, -100 + i * 0.0009, 60)); e = trailShape(big);
+    ok(e.n === 30000 && e.pts.length <= 1200 && e.pts.length > 10 && e.mi > 1000, 'trail: 30 000 points are thinned to at most 1 200 for the map, the miles stay');
+    ok(JSON.stringify(trailShape(big.slice().reverse()).pts) === JSON.stringify(e.pts), 'trail: the points may arrive in any order'); }
+  { const from = new Date(Date.now() - 6 * 3600e3).toISOString(), to = new Date().toISOString(), q = (o = {}) => '/api/sam/trail?' + new URLSearchParams({ acc: veh.acc, sid: '281475', from, to, ...o }), ago = h => new Date(Date.now() - h * 3600e3).toISOString();
+    TRAIL_CALLS.length = 0; r = await call('GET', q());
+    ok(r.s === 200 && r.j.sid === '281475' && r.j.name === '150' && r.j.n === 160 && r.j.pages === 3 && r.j.more === false, 'trail: three pages of Samsara points are read; broken and doubled points are left out (160 left)');
+    ok(TRAIL_CALLS.length === 3 && TRAIL_CALLS[0].types === 'gps' && TRAIL_CALLS[0].vehicleIds === '281475' && TRAIL_CALLS[0].startTime === from && Date.parse(TRAIL_CALLS[0].endTime) <= Date.now() && !TRAIL_CALLS[0].after && TRAIL_CALLS[1].after === 'c1' && TRAIL_CALLS[2].after === 'c2', 'trail: asks Samsara for the GPS history of that vehicle and period, page by page (cursor)');
+    ok(Math.abs(r.j.mi - 145) < 2 && Math.abs(r.j.drive - 150) <= 2 && Math.abs(r.j.stop - 45) <= 2 && r.j.max === 60, `trail: about 145 miles in 150 minutes, 45 minutes standing, top speed 60 (${r.j.mi} mi, ${r.j.drive} + ${r.j.stop} min, max ${r.j.max})`);
+    ok(r.j.stops.length === 1 && r.j.stops[0].min === 45 && r.j.stops[0].ad === 'Atlanta, GA' && Math.abs(r.j.stops[0].la - 30) < 0.001, 'trail: one stop — 45 minutes, Atlanta, GA');
+    ok(r.j.pts.length >= 3 && r.j.pts.length <= 8 && r.j.pts.every(p => p.length === 4) && r.j.pts.every((p, i, a) => !i || p[0] > a[i - 1][0]) && r.j.last.mph === 55, `trail: two straight roads and a corner are a few points (${r.j.pts.length}), in time order`);
+    const n0 = TRAIL_CALLS.length; r = await call('GET', q()); ok(r.s === 200 && r.j.n === 160 && TRAIL_CALLS.length === n0, 'trail: the same period asked again is answered from memory (Samsara is not asked again)');
+    TRAIL_CALLS.length = 0; r = await call('GET', q({ from: new Date(Date.now() - 30 * 864e5).toISOString() })); ok(r.s === 200 && TRAIL_CALLS.length >= 1 && Date.parse(TRAIL_CALLS[0].endTime) - Date.parse(TRAIL_CALLS[0].startTime) === 7 * 864e5, 'trail: a period longer than 7 days is cut to the last 7 days');
+    TRAIL_CALLS.length = 0; r = await call('GET', q({ from: 'garbage', to: '' })); ok(r.s === 200 && TRAIL_CALLS.length >= 1 && Math.abs(Date.parse(TRAIL_CALLS[0].endTime) - Date.parse(TRAIL_CALLS[0].startTime) - 864e5) < 5, 'trail: no readable period → the last 24 hours');
+    TRAIL_CALLS.length = 0; r = await call('GET', q({ from: new Date(Date.now() + 3600e3).toISOString() })); ok(r.s === 400 && !TRAIL_CALLS.length, 'trail: a period that starts in the future is refused (Samsara not asked)');
+    r = await call('GET', q({ sid: 'a b' })); ok(r.s === 400, 'trail: a bad id is refused');
+    r = await call('GET', '/api/sam/trail?sid=281475'); ok(r.s === 400, 'trail: no account → 400');
+    r = await call('GET', q({ acc: 'nope' })); ok(r.s === 404, 'trail: an unknown account → 404');
+    TRAIL_CALLS.length = 0; r = await call('GET', q({ sid: '999999' })); ok(r.s === 404 && !TRAIL_CALLS.length, 'trail: a vehicle that is not in that account → 404 (Samsara not asked)');
+    trailFail = 403; r = await call('GET', q({ from: ago(3) })); ok(r.s === 502 && r.j.error === 'scope', 'trail: a token without the right → "scope"');
+    trailFail = 429; r = await call('GET', q({ from: ago(2.5) })); ok(r.s === 502 && r.j.error === 'busy', 'trail: Samsara busy → "busy"'); trailFail = 0;
+    trailFailAfter = 1; r = await call('GET', q({ from: ago(4) })); ok(r.s === 200 && r.j.more === true && r.j.n === 60 && r.j.pts.length >= 2, 'trail: the first page came, the second failed → what came is shown and marked as a part'); trailFailAfter = null;
+    trailEndless = true; TRAIL_CALLS.length = 0; r = await call('GET', q({ from: ago(2) })); ok(r.s === 200 && r.j.pages === 45 && r.j.more === true && TRAIL_CALLS.length === 45, 'trail: a period that never ends is stopped after 45 pages'); trailEndless = false;
+    r = await call('GET', q({ from: ago(1) })); ok(r.s === 200 && r.j.n === 160, 'trail: works again after the failures (errors are not kept in memory)'); }
   // section access
   r = await call('POST', '/api/users', { name: 'Mem', username: 'mem', email: 'mem@example.com', role: 'member', password: 'Purple-Anchor-42' }); const mem = r.j && (r.j.user ? r.j.user.id : r.j.id);
   r = await call('POST', '/api/access', { user: mem, deny: ['vlib'] }); ok(r.s === 200, 'owner blocks the Video Library for a member');
@@ -110,6 +164,7 @@ global.fetch = async (u, o = {}) => {
   r = await call('GET', '/api/sam/find?q=149'); ok(r.s === 403, 'blocked: cannot look up trucks');
   r = await call('GET', '/api/sam/truck-info?truck=t1'); ok(r.s === 403, 'blocked: cannot open live info either');
   r = await call('GET', `/api/sam/faults?acc=${veh.acc}&sid=${veh.sid}`); ok(r.s === 403, 'blocked: cannot read the fault code history either');
+  r = await call('GET', `/api/sam/trail?acc=${veh.acc}&sid=281475`); ok(r.s === 403, 'blocked: cannot read the trail either');
   r = await call('POST', '/api/sam/videos', { acc: veh.acc, sid: veh.sid, start: new Date(Date.now() - 600e3).toISOString(), sec: 10 }); ok(r.s === 403, 'blocked: cannot request video');
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} SAMSARA CHECKS PASSED`);
   srv.close(); await pg.stop(); fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(work, { recursive: true, force: true }); process.exit(errs.length ? 1 : 0);
