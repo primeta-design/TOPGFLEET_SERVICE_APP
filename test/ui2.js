@@ -2092,6 +2092,47 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(q('#dr #f_loc').closest('.fd').style.display === '', 'Add issue: a unit without Samsara still has the location field');
     A.ev('closeDr();DB.trucks=DB.trucks.filter(x=>!x.id.startsWith("k_t"));go("today")'); await sleep(150);
   }
+  // ---- Page memory: a page keeps what the person was doing while they are on another page
+  {
+    const q = s => A.d.querySelector(s), txt = () => (q('#c') || { textContent: '' }).textContent;
+    A.ev('closeDr();closeMd();setCur("all");go("today")'); await sleep(100);
+    // Truck info: the opened lookup (search words + card) stays when the menu takes the person to another page and back
+    A.ev(`go("vlib");(()=>{const s=vlS();s.q="171";s.sel={sid:"281",acc:"a1",kind:"vehicle",name:"171"};s.info={sid:"281",acc:"a1",kind:"vehicle",name:"171",errors:[],faults:{codes:[],cel:false,lights:[]},gps:{lat:32.7,lng:-96.3,at:new Date().toISOString(),mph:0,addr:"I 20, Terrell, TX"}};page()})()`); await sleep(100);
+    ok(/Terrell/.test(txt()) && q('#vl_q').value === '171', 'page memory: Truck info shows the opened truck');
+    ok(/vlmap xl/.test(q('#vl_map') ? q('#vl_map').className.replace(/\s+/g, ' ') : ''), 'Truck info: the map has the tall size class');
+    A.ev('A.nav({dataset:{v:"trucks"}})'); await sleep(100);
+    ok(A.ev('V') === 'trucks' && !/Terrell/.test(txt()) && !q('#vl_map'), 'page memory: on another page the card is gone from the screen');
+    A.ev('A.nav({dataset:{v:"vlib"}})');                                    // back, and look at once (the refresh has not answered yet)
+    ok(/Terrell/.test(txt()) && q('#vl_q').value === '171', 'page memory: back on Video Library the same card is there at once');
+    await sleep(700);                                                       // the quiet refresh got "no Samsara account" from the server: the card stays
+    ok(/Terrell/.test(txt()) && A.ev('vlS().info&&vlS().info.name') === '171', 'page memory: a refresh that fails keeps the last good card');
+    // the x closes it for good
+    A.ev('A.vlClear()'); A.ev('A.nav({dataset:{v:"trucks"}})'); await sleep(60); A.ev('A.nav({dataset:{v:"vlib"}})'); await sleep(100);
+    ok(!/Terrell/.test(txt()) && !q('#vl_map'), 'page memory: after the x the card stays closed');
+    // a search word typed in Truck info but not sent yet is kept
+    setv(A, '#vl_q', '4382'); A.ev('A.nav({dataset:{v:"trailers"}})'); await sleep(60); A.ev('A.nav({dataset:{v:"vlib"}})'); await sleep(100);
+    ok(q('#vl_q').value === '4382', 'page memory: a typed (not sent) Truck info search word is kept');
+    // a list page: search words, filters, and Back from a unit's own page
+    A.ev('go("trucks")'); await sleep(80); setv(A, '#trq', '906'); await sleep(60);
+    A.ev('trS().view="list";A.nav({dataset:{v:"today"}})'); await sleep(60); A.ev('A.nav({dataset:{v:"trucks"}})'); await sleep(100);
+    ok(q('#trq').value === '906' && A.ev('trS().view') === 'list', 'page memory: Trucks keeps its search and its view after another page');
+    A.ev('TRK="t2";go("truck")'); await sleep(100); A.ev('A.tpBack()'); await sleep(100);
+    ok(A.ev('V') === 'trucks' && q('#trq').value === '906', 'page memory: Back from a truck page gives the list as it was');
+    A.ev('go("invoices");ivS().unit="906";go("trucks")'); await sleep(100);
+    ok(q('#trq').value === '' && A.ev('trS().view') !== 'list', 'page memory: a page opened by a link inside the site (go) still starts clean');
+    A.ev('go("today");A.nav({dataset:{v:"invoices"}})'); await sleep(80);
+    ok(A.ev('ivS().unit') === '906', 'page memory: the menu brings back the invoices filter that was set');
+    // a unit's own page is not remembered; another person's memory is not used; signing out forgets
+    ok(A.ev('!MEM.truck&&!MEM.trailer&&!MEM.driver'), 'page memory: a unit page is always opened fresh');
+    A.ev('MEM_U="somebody-else|x";A.nav({dataset:{v:"trucks"}})'); await sleep(60);
+    ok(A.ev('Object.keys(MEM).every(k=>k=="invoices"||k=="trucks"||k=="today"||k=="vlib"||k=="trailers")') && q('#trq').value === '', 'page memory: what another person left is not given back');
+    A.ev('memSave()');
+    const raw = A.ev('sessionStorage.getItem("tf_mem")');
+    ok(!!raw && !/Terrell/.test(raw) && raw.length < 4000, 'page memory: a short plain copy goes to this tab (no truck data)');
+    A.ev('memClear()');
+    ok(A.ev('sessionStorage.getItem("tf_mem")') === null && A.ev('Object.keys(MEM).length') === 0, 'page memory: clearing it (sign out) leaves nothing');
+    A.ev('closeDr();closeMd();ivS().unit="";go("today")'); await sleep(100);
+  }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} UI2 CHECKS PASSED`);
   srv.close(); await pg.stop(); process.exit(errs.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
