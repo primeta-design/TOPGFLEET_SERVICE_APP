@@ -2133,6 +2133,50 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(A.ev('sessionStorage.getItem("tf_mem")') === null && A.ev('Object.keys(MEM).length') === 0, 'page memory: clearing it (sign out) leaves nothing');
     A.ev('closeDr();closeMd();ivS().unit="";go("today")'); await sleep(100);
   }
+  // ---- Truck info: two Samsara records are called Unit 7238 (one dead for 17 days, one reported an hour ago): the one picked LAST is the card that stays
+  {
+    const q = s => A.d.querySelector(s), txt = () => (q('#c') || { textContent: '' }).textContent;
+    A.ev('closeDr();closeMd();go("today")'); await sleep(80);
+    A.ev(`(()=>{window.__held=[];window.__api0=window.__api0||api;const ago=s=>new Date(Date.now()-s*1000).toISOString();
+      window.__inf=(sid,n)=>({kind:"vehicle",sid,acc:"acc"+sid,accN:"TOPG",fetched:ago(0),errors:[],name:"Unit 7238",vin:"VIN"+sid,make:"Freightliner",model:"Cascadia",year:"2024",plate:"",gps:{lat:33.6,lng:-84.3,at:ago(sid=="1001"?17*86400:3600),mph:0,addr:"addr "+sid},odo:{mi:1000+(n||0),src:"obd",at:ago(60)},fuel:null,def:null,coolF:null,batt:null,engine:null,faults:{at:ago(60),cel:false,lights:[],codes:[]}});
+      api=function(m,u){if(String(u).indexOf("/api/sam/info")>=0){const sid=String(u).split("sid=")[1].split("&")[0];return new Promise(res=>{window.__held.push({sid,res})})}
+        if(String(u).indexOf("/api/sam/faults")>=0)return Promise.resolve({s:404,j:{error:"none"},json:true});return window.__api0.apply(this,arguments)}})()`);
+    const answer = async (sid, nn, st = 200) => { A.ev(`(()=>{const i=window.__held.findIndex(h=>h.sid=="${sid}");if(i<0)return;const h=window.__held.splice(i,1)[0];h.res(${st == 200 ? `{s:200,j:window.__inf("${sid}",${nn}),json:true}` : `{s:${st},j:{error:"busy"},json:true}`})})()`); await sleep(60); };
+    const X1 = '{kind:"vehicle",sid:"1001",acc:"acc1001",accN:"TOPG",name:"Unit 7238",num:"7238",truck:"ta",vin:"VINAAAAAA111111",seen:null}', X3 = '{kind:"vehicle",sid:"2003",acc:"acc2003",accN:"TOPG",name:"Unit 7238",vin:"VINBBBBBB222222",seen:null}';
+    A.ev('go("vlib")'); await sleep(80);
+    A.ev(`vlPick(${X1})`); await sleep(40);
+    ok(A.ev('window.__held.length') === 1 && A.ev('vlS().info') === '…', 'Truck info: the first pick (the dead record) waits for Samsara');
+    A.ev(`vlPick(${X3})`); await sleep(40); await answer('2003', 1);
+    ok(A.ev('vlS().sel.sid') === '2003' && A.ev('vlS().info.sid') === '2003' && /addr 2003/.test(txt()), 'Truck info: the pick made last (1 hour ago) is on the screen');
+    await answer('1001', 1);
+    ok(A.ev('vlS().info.sid') === '2003' && /addr 2003/.test(txt()) && !/addr 1001/.test(txt()), 'Truck info: the late answer of the first pick does not replace the card of the last pick');
+    // two answers for the same unit: the older never lands on the newer
+    A.ev('A.vlRefresh()'); await sleep(30); A.ev('A.vlRefresh()'); await sleep(30);
+    ok(A.ev('window.__held.length') === 2, 'Truck info: two refreshes of the same unit are waiting');
+    A.ev('(()=>{const h=window.__held.splice(1,1)[0];h.res({s:200,j:window.__inf(h.sid,900),json:true})})()'); await sleep(60);
+    ok(/1,900 mi/.test(txt()), 'Truck info: the newer answer is shown');
+    await answer('2003', 100);
+    ok(/1,900 mi/.test(txt()) && !/1,100 mi/.test(txt()), 'Truck info: the older answer that comes later does not replace it');
+    A.ev('A.vlRefresh()'); await sleep(30); A.ev('A.vlRefresh()'); await sleep(30);
+    A.ev('(()=>{const h=window.__held.splice(1,1)[0];h.res({s:200,j:window.__inf(h.sid,950),json:true})})()'); await sleep(60);
+    await answer('2003', 0, 429);
+    ok(/1,950 mi/.test(txt()) && A.ev('!vlS().info.err'), 'Truck info: an old "busy" answer after a newer good one keeps the good card');
+    // two searches: the one asked last gives the results
+    A.ev('A.vlClear();window.__qs=[];window.__apiHeld=api;api=function(m,u){if(String(u).indexOf("/api/sam/find")>=0){const q=decodeURIComponent(String(u).split("q=")[1].split("&")[0]);return new Promise(res=>{window.__qs.push({q,res})})}return window.__apiHeld.apply(this,arguments)}');
+    A.ev('vlS().q="7238";vlFindRun("all")'); await sleep(30); A.ev('vlS().q="7238x";vlFindRun("all")'); await sleep(30);
+    const R = n => `{accounts:1,errors:[],list:[${[X1, X3, '{kind:"vehicle",sid:"1002",acc:"acc1002",accN:"TOPG",name:"Unit 723884",seen:null}'].slice(0, n).join(',')}]}`;
+    A.ev(`(()=>{const h=window.__qs.find(z=>z.q=="7238x");h.res({s:200,j:${R(2)},json:true})})()`); await sleep(60);
+    A.ev(`(()=>{const h=window.__qs.find(z=>z.q=="7238");h.res({s:200,j:${R(3)},json:true})})()`); await sleep(60);
+    ok(A.ev('vlS().res.length') === 2, 'Truck info: the search asked first, answered last, does not replace the results of the search asked last');
+    A.ev('api=window.__apiHeld');
+    // the results: the open one is marked, two with the same name get their VIN tail
+    A.ev(`vlS().sel=${X3};vlS().info=window.__inf("2003",0);vlS().res=[${X1},${X3},{kind:"vehicle",sid:"1002",acc:"acc1002",accN:"TOPG",name:"Unit 723884",seen:null}];page()`);
+    const H = A.ev('vlRes(vlS().res,0)');
+    ok(/VIN …111111/.test(H) && /VIN …222222/.test(H) && (H.match(/VIN …/g) || []).length === 2, 'Truck info: the two results called Unit 7238 carry their VIN tail, the third does not');
+    ok((H.match(/class="b on"/g) || []).length === 1 && /aria-pressed="true"/.test(H) && H.indexOf('class="b on"') > H.indexOf('data-i="0"'), 'Truck info: the result whose card is open is marked');
+    ok(/ID 2003 · VIN VIN2003/.test(txt()), 'Truck info: the open card says which Samsara record it is (ID, VIN)');
+    A.ev('api=window.__api0;PG.vl=undefined;go("today")'); await sleep(100);
+  }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} UI2 CHECKS PASSED`);
   srv.close(); await pg.stop(); process.exit(errs.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
