@@ -56,10 +56,14 @@ global.fetch = async (u, o) => {
   const press = (from, data, mid) => hook({ callback_query: { id: 'cq' + Math.random().toString(36).slice(2, 6), from: { id: +from }, data, message: { message_id: mid || 55, chat: { id: +from, type: 'private' }, text: 'draft' } } });
   const sent = (chat, m = 'sendMessage') => SENT.filter(x => x.m === m && String(x.b.chat_id) === String(chat));
   const invs = async () => (await H.q("SELECT data FROM records WHERE ws='main' AND coll='inv' ORDER BY updated_at")).rows.map(x => x.data);
-  const tokenOf = msg => { const b = msg.b.reply_markup.inline_keyboard[0][0].callback_data; return b.split(':')[2]; };
+  const tokenOf = msg => { const b = msg && msg.b.reply_markup ? msg.b.reply_markup.inline_keyboard[0][0].callback_data : ''; return b.split(':')[2]; };
+  // The bot works after the update is accepted (the hook answers 200 at once). Wait for what we expect to see, up to 15 s,
+  // instead of a fixed pause that a slow machine (a CI runner) can overrun.
+  const until = async (fn, ms = 15000) => { const t0 = Date.now(); for (;;) { let v = false; try { v = await fn(); } catch (e) { v = false; } if (v) return v; if (Date.now() - t0 > ms) return false; await sleep(25); } };
+  const answered = () => SENT.some(x => x.m === 'answerCallbackQuery');
 
   // 1) the owner sends a picture without a caption → a draft with two buttons
-  SENT.length = 0; r = await photo(5001); ok(r.s === 200, 'the update is accepted'); await sleep(400);
+  SENT.length = 0; r = await photo(5001); ok(r.s === 200, 'the update is accepted'); await until(() => sent(5001).length);
   { const m = sent(5001).pop(); ok(m && /Invoice draft/.test(m.b.text) && /Big Rig Tire/.test(m.b.text) && /\$1,234\.50/.test(m.b.text) && /4381/.test(m.b.text) && /Alpha Freight/.test(m.b.text) && /Tires/.test(m.b.text) && /Credit Card/.test(m.b.text), 'the bot answers with a draft: shop, total, unit (with its company), reason, payment');
     ok(m && /Unit: <b>4381<\/b> \(truck, Alpha Freight\)/.test(m.b.text) && /⚠️/.test(m.b.text), 'the unit found from “T-4381”; the field that was hard to read is marked ⚠️');
     const kb = m && m.b.reply_markup.inline_keyboard[0]; ok(kb && kb.length === 2 && /^r:ok:/.test(kb[0].callback_data) && /^r:no:/.test(kb[1].callback_data), 'two buttons: Create invoice / Cancel');
@@ -67,61 +71,61 @@ global.fetch = async (u, o) => {
     ok(ANTH.length === 1 && ANTH[0].tool_choice && ANTH[0].tool_choice.name === 'invoice_fields' && ANTH[0].messages[0].content[0].type === 'image', 'the picture goes to the model once, as an image, through the invoice_fields tool');
     const tok = tokenOf(m);
     // a stranger cannot use the buttons
-    r = await press(9999, 'r:ok:' + tok); await sleep(200); ok((await invs()).length === 0, 'a person who is not linked cannot press it');
-    r = await press(5003, 'r:ok:' + tok); await sleep(200); ok((await invs()).length === 0 && SENT.some(x => x.m === 'answerCallbackQuery' && x.b.show_alert), 'a read-only member cannot press it either');
-    SENT.length = 0; r = await press(5001, 'r:ok:' + tok); await sleep(500);
+    r = await press(9999, 'r:ok:' + tok); await until(answered); ok((await invs()).length === 0, 'a person who is not linked cannot press it');
+    r = await press(5003, 'r:ok:' + tok); await until(() => SENT.filter(x => x.m === 'answerCallbackQuery' && x.b.show_alert).length >= 2); ok((await invs()).length === 0 && SENT.some(x => x.m === 'answerCallbackQuery' && x.b.show_alert), 'a read-only member cannot press it either');
+    SENT.length = 0; r = await press(5001, 'r:ok:' + tok); await until(async () => (await invs()).length === 1 && SENT.some(x => x.m === 'editMessageText' && /Invoice saved/.test(x.b.text)) && SENT.some(x => x.m === 'sendDocument' || x.m === 'sendMediaGroup'));
     const L = await invs(); ok(L.length === 1, 'the owner presses Create invoice → one invoice');
     const v = L[0] || {}; ok(v.vendor === 'Big Rig Tire' && v.amt === 1234.5 && v.num === 'INV-77' && v.date === '2026-12-10' && v.truck === 't1' && v.co === 'c1' && v.reason === 'tires' && v.method === 'cc' && v.who === 'co' && v.notes === 'Replaced 4 steer tires', 'the invoice has what was on the picture, linked to the truck and its company');
     ok(Array.isArray(v.files) && v.files.length === 1 && /^[A-Za-z0-9_-]+$/.test(v.files[0].id) && v.files[0].mime === 'image/jpeg', 'the picture is attached to the invoice');
     ok(/Telegram/.test(v.by || '') && !v.pend, 'it says it came from Telegram (and was not held for approval: the owner)');
     ok(SENT.some(x => x.m === 'editMessageText' && /Invoice saved/.test(x.b.text) && !(x.b.reply_markup && x.b.reply_markup.inline_keyboard.length)), 'the message turns into “Invoice saved” without buttons');
     ok(SENT.some(x => x.m === 'sendDocument' || x.m === 'sendMediaGroup'), 'the company’s invoices group is told about the new invoice (with the picture), like any invoice');
-    SENT.length = 0; await press(5001, 'r:ok:' + tok); await sleep(300); ok((await invs()).length === 1 && SENT.some(x => x.m === 'answerCallbackQuery' && /not available/.test(x.b.text || '')), 'pressing again does not save a second one'); }
+    SENT.length = 0; await press(5001, 'r:ok:' + tok); await until(answered); ok((await invs()).length === 1 && SENT.some(x => x.m === 'answerCallbackQuery' && /not available/.test(x.b.text || '')), 'pressing again does not save a second one'); }
 
   // 2) the same picture again → the same invoice is caught
-  SENT.length = 0; await photo(5001); await sleep(400);
+  SENT.length = 0; await photo(5001); await until(() => sent(5001).length);
   { const m = sent(5001).pop(); ok(m && /already on the site/.test(m.b.text), 'the second draft warns that this invoice is already on the site');
-    SENT.length = 0; await press(5001, 'r:ok:' + tokenOf(m)); await sleep(400);
+    SENT.length = 0; await press(5001, 'r:ok:' + tokenOf(m)); await until(() => SENT.some(x => x.m === 'editMessageText' && /Not saved/.test(x.b.text)));
     const e = SENT.find(x => x.m === 'editMessageText'); ok((await invs()).length === 1 && e && /Not saved/.test(e.b.text) && e.b.reply_markup.inline_keyboard[0][0].callback_data.startsWith('r:dup:'), 'Create invoice stops at the duplicate and offers “Save anyway”');
-    SENT.length = 0; await press(5001, 'r:dup:' + tokenOf(m)); await sleep(400); ok((await invs()).length === 2, '“Save anyway” saves it'); }
+    SENT.length = 0; await press(5001, 'r:dup:' + tokenOf(m)); await until(async () => (await invs()).length === 2); ok((await invs()).length === 2, '“Save anyway” saves it'); }
 
   // 3) cancel
-  SENT.length = 0; await photo(5001, 'invoice', 'ph2'); await sleep(400);
+  SENT.length = 0; await photo(5001, 'invoice', 'ph2'); await until(() => sent(5001).length);
   { const m = sent(5001).pop(); ok(m && /Invoice draft/.test(m.b.text), 'a caption “invoice” also asks for a draft'); const tok = tokenOf(m);
-    SENT.length = 0; await press(5001, 'r:no:' + tok); await sleep(300); ok(SENT.some(x => x.m === 'editMessageText' && /Cancelled/.test(x.b.text)) && (await invs()).length === 2, 'Cancel saves nothing');
-    await press(5001, 'r:ok:' + tok); await sleep(300); ok((await invs()).length === 2, 'a cancelled draft cannot be saved later'); }
+    SENT.length = 0; await press(5001, 'r:no:' + tok); await until(() => SENT.some(x => x.m === 'editMessageText' && /Cancelled/.test(x.b.text))); ok(SENT.some(x => x.m === 'editMessageText' && /Cancelled/.test(x.b.text)) && (await invs()).length === 2, 'Cancel saves nothing');
+    SENT.length = 0; await press(5001, 'r:ok:' + tok); await until(answered); ok((await invs()).length === 2, 'a cancelled draft cannot be saved later'); }
 
   // 4) a member: only her companies; over the approval limit it waits for the owner
   SCAN = { ...SCAN, number: 'M-1', amount: 900, unit: '7000', vendor: 'Shop Two' };
-  SENT.length = 0; await photo(5002, '', 'ph3'); await sleep(400);
+  SENT.length = 0; await photo(5002, '', 'ph3'); await until(() => sent(5002).length);
   { const m = sent(5002).pop(); ok(m && /Invoice draft/.test(m.b.text) && /Beta Haul/.test(m.b.text), 'a member gets a draft for a unit of her company');
-    SENT.length = 0; await press(5002, 'r:ok:' + tokenOf(m)); await sleep(500); const v = (await invs()).find(x => x.num === 'M-1');
+    SENT.length = 0; await press(5002, 'r:ok:' + tokenOf(m)); await until(async () => (await invs()).some(x => x.num === 'M-1') && SENT.some(x => x.m === 'editMessageText' && /approval/.test(x.b.text))); const v = (await invs()).find(x => x.num === 'M-1');
     ok(v && v.truck === 't2' && v.co === 'c2' && v.pend === true, 'saved with her name, waiting for approval (900 is over the 500 limit)');
     ok(SENT.some(x => x.m === 'editMessageText' && /approval/.test(x.b.text)), 'the message says it waits for the owner');
     ok(!SENT.some(x => x.m === 'sendDocument' || x.m === 'sendMediaGroup'), 'an invoice that waits for approval is not announced yet'); }
   SCAN = { ...SCAN, number: 'M-2', amount: 50, unit: '4381' };   // Alpha's truck: not hers
-  SENT.length = 0; await photo(5002, '', 'ph4'); await sleep(400);
+  SENT.length = 0; await photo(5002, '', 'ph4'); await until(() => sent(5002).length);
   { const m = sent(5002).pop(); ok(m && !/Alpha Freight/.test(m.b.text) && /not on the site/.test(m.b.text), 'a unit outside her companies is not shown to her (it stays as typed text)'); }
 
   // 5) a picture that is not an invoice goes to the assistant as before; a read-only member gets no draft
-  SCAN = { kind: 'not_an_invoice' }; ANTH.length = 0; SENT.length = 0; await photo(5001, '', 'ph5'); await sleep(500);
+  SCAN = { kind: 'not_an_invoice' }; ANTH.length = 0; SENT.length = 0; await photo(5001, '', 'ph5'); await until(() => sent(5001).some(x => /picture of a dog/.test(x.b.text)));
   ok(ANTH.length === 2 && !ANTH[1].tool_choice && sent(5001).some(x => /picture of a dog/.test(x.b.text)), 'not an invoice: the assistant answers about the picture (one scan call, then the chat)');
   SCAN = { kind: 'invoice', vendor: 'Pilot', amount: 20, confidence: {} }; ANTH.length = 0; SENT.length = 0; await photo(5003, '', 'ph6'); await sleep(500);
   ok(!sent(5003).some(x => /Invoice draft/.test(x.b.text)) && !ANTH.some(b => b.tool_choice), 'a read-only member gets no draft (no scan)');
-  ANTH.length = 0; SENT.length = 0; await photo(5001, 'how many trucks do I have?', 'ph7'); await sleep(500);
+  ANTH.length = 0; SENT.length = 0; await photo(5001, 'how many trucks do I have?', 'ph7'); await until(() => sent(5001).length >= 1);
   ok(!ANTH.some(b => b.tool_choice) && sent(5001).length >= 1, 'a picture with a question goes straight to the assistant');
   // no total on the picture
-  SCAN = { kind: 'invoice', vendor: 'Pilot', confidence: {} }; SENT.length = 0; await photo(5001, '', 'ph8'); await sleep(400);
+  SCAN = { kind: 'invoice', vendor: 'Pilot', confidence: {} }; SENT.length = 0; await photo(5001, '', 'ph8'); await until(() => sent(5001).length);
   { const m = sent(5001).pop(); ok(m && /could not find the total/.test(m.b.text) && m.b.reply_markup.inline_keyboard[0].length === 1, 'no total → no Create button, just Cancel'); }
   // the owner switches picture reading off
-  await boss.call('POST', '/api/ai/config', { pics: false }); ANTH.length = 0; SENT.length = 0; await photo(5001, '', 'ph9'); await sleep(300);
+  await boss.call('POST', '/api/ai/config', { pics: false }); ANTH.length = 0; SENT.length = 0; await photo(5001, '', 'ph9'); await until(() => sent(5001).some(x => /switched off/.test(x.b.text)));
   ok(ANTH.length === 0 && sent(5001).some(x => /switched off/.test(x.b.text)), 'picture reading off: no scan, the bot says so'); await boss.call('POST', '/api/ai/config', { pics: true });
   // the model is down
   { const f0 = global.fetch; global.fetch = async (u, o) => String(u).startsWith('https://api.anthropic.com/') ? { ok: false, status: 500, json: async () => ({ error: { message: 'down' } }) } : f0(u, o);
-    SENT.length = 0; await photo(5001, '', 'ph10'); await sleep(500); global.fetch = f0; ok(sent(5001).some(x => /could not read the picture/.test(x.b.text)), 'the model is down: a clear message, nothing saved'); }
+    SENT.length = 0; await photo(5001, '', 'ph10'); await until(() => sent(5001).some(x => /could not read the picture/.test(x.b.text))); global.fetch = f0; ok(sent(5001).some(x => /could not read the picture/.test(x.b.text)), 'the model is down: a clear message, nothing saved'); }
   // old drafts are swept when a new one is made
   await H.q("INSERT INTO kv(ws,key,value,updated_at) VALUES('main','rcpt:oldoldold1','{}', now() - interval '5 days')");
-  SCAN = { kind: 'invoice', vendor: 'Pilot', amount: 20, confidence: {} }; await photo(5001, '', 'ph11'); await sleep(400);
+  SCAN = { kind: 'invoice', vendor: 'Pilot', amount: 20, confidence: {} }; await photo(5001, '', 'ph11'); await until(async () => (await H.q("SELECT count(*) n FROM kv WHERE key='rcpt:oldoldold1'")).rows[0].n === '0');
   ok(((await H.q("SELECT count(*) n FROM kv WHERE key='rcpt:oldoldold1'")).rows[0].n) === '0', 'drafts older than three days are removed');
   H.finish();
 })().catch(e => { console.error(e); process.exit(1); });
