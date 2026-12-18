@@ -351,7 +351,9 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   A.click('[data-a=lsOpen]'); await sleep(150); A.ev('(()=>{const s=document.querySelector("#ls_ty");s.value="";s.onchange()})()'); A.d.querySelector('#ls_s').click(); await sleep(100);
   ok(!!A.d.querySelector('.mdl') && /note/i.test(A.d.querySelector('#ts').textContent), 'empty note-only service is refused'); A.ev('closeMd()');
   A.ev('DB.inv.push({id:"iv1",truck:"t1",trailer:"",amt:300,reason:"truck",date:"2026-11-18",who:"co",method:"cc",desc:"truck hood repair",split:[]});refresh()'); await sleep(300);
-  ok(/truck hood repair/.test(c()) && !!A.d.querySelector('#tph [data-a=openInv][data-id=iv1]'), 'invoices of the truck appear in its history and open');
+  ok(/truck hood repair/.test(c()) && !!A.d.querySelector('#tph [data-a=thOpen][data-key^="inv:iv1"]'), 'invoices of the truck appear in its history');
+  A.click('#tph [data-a=thOpen][data-key^="inv:iv1"]'); await sleep(200);
+  ok(!!A.d.querySelector('#dr [data-a=sfOpenInv][data-id=iv1]'), 'a click opens it on the right, with the link to the invoice'); A.ev('closeDr()');
 
   // ---- maintenance groups ----
   A.ev('go("maintenance")'); await sleep(300);

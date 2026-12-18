@@ -136,5 +136,38 @@ global.fetch = async (u, o) => {
     ok(t && t.f && t.f.lights.join() === 'warning' && t.f.cel === true && t.f.codes[0].code === 'SPN 3226 · FMI 2' && /Aftertreatment NOx/.test(t.f.codes[0].desc) && t.fuel.v === 13 && t.def.v === 42, 'faults (lamp, code, text), fuel and DEF (milli-percent → percent) are stored');
     ok(k.trucks.t2 && !k.trucks.t2.f && k.trucks.t2.fuel.v === 80, 'a truck with no fault code has only its fuel');
     ok(SAM.filter(x => x.p === '/fleet/vehicles/stats').every(x => x.q.types.split(',').length <= 3), 'Samsara gets at most 3 types a request'); }
+
+  /* ---------------- Issues → "Samsara codes": the list for the team, and the marks ---------------- */
+  {
+    const n0 = SAM.length;
+    r = await boss.call('GET', '/api/telem/faults'); ok(r.s === 200 && r.j.connected === true && Array.isArray(r.j.rows), 'the codes list answers');
+    const t1 = (r.j.rows || []).find(x => x.id === 't1');
+    ok(t1 && t1.sev === 2 && t1.num === '4381' && t1.company === 'c1' && t1.codes[0].code === 'SPN 3226 · FMI 2' && t1.codes[0].ck === null && !r.j.rows.some(x => x.id === 't2' || x.id === 't3'), 'it lists a truck that reports a code (amber lamp = 2); a truck with only fuel, an archived truck and strangers are not in it');
+    ok(SAM.length === n0, 'reading the list does not ask Samsara');
+    r = await boss.call('GET', '/api/telem/faults?refresh=1'); ok(r.s === 200 && r.j.wait === 0 && SAM.length > n0, 'a refresh on request asks Samsara');
+    const n1 = SAM.length; r = await boss.call('GET', '/api/telem/faults?refresh=1'); ok(r.s === 200 && r.j.wait > 0 && SAM.length === n1, 'a second refresh within 90 seconds waits and asks Samsara nothing');
+    const key = t1.codes[0].k;
+    ok(key === 'J1939|SPN 3226 · FMI 2', 'the key of a code is its source and code: ' + key);
+    r = await boss.call('POST', '/api/telem/faults/check', { truck: 't1', keys: [key], issue: 'isX1' }); ok(r.s === 200 && r.j.marks[key] && r.j.marks[key].issue === 'isX1' && r.j.marks[key].by, 'a code is marked checked, with who and the issue made from it');
+    r = await boss.call('GET', '/api/telem/faults'); { const c = r.j.rows.find(x => x.id === 't1').codes[0].ck; ok(c && c.by && c.at && c.issue === 'isX1', 'the mark comes back with the list'); }
+    r = await boss.call('POST', '/api/telem/faults/check', { truck: 't1', keys: [key], on: false }); r = await boss.call('GET', '/api/telem/faults'); ok(r.j.rows.find(x => x.id === 't1').codes[0].ck === null, 'a mark can be taken back');
+    r = await boss.call('POST', '/api/telem/faults/check', { truck: 'bad id', keys: ['x'] }); ok(r.s === 400, 'a bad truck id is refused');
+    r = await boss.call('POST', '/api/telem/faults/check', { truck: 't1', keys: [] }); ok(r.s === 400, 'no code is refused');
+    r = await boss.call('POST', '/api/telem/faults/check', { truck: 't1', keys: ['x'], issue: 'bad id' }); ok(r.s === 400, 'a bad issue id is refused');
+    r = await boss.call('POST', '/api/telem/faults/check', { truck: 'nope', keys: ['x'] }); ok(r.s === 404, 'a truck that is not on the site is 404');
+    ok(!(await H.q("SELECT 1 FROM kv WHERE ws='main' AND key='faultCk' AND value::text LIKE '%\"t1\"%'")).rows.length, 'taking the last mark back leaves nothing stored for the truck');
+    // one person sees only Beta (c2): not Alpha's truck, cannot mark it
+    r = await boss.call('POST', '/api/users', { name: 'Mia Office', username: 'mia', email: 'mia@example.com', role: 'member', password: 'Blue-Tractor-77', companies: ['c2'] }); ok(r.s === 200 && r.j.id, 'a member who sees only Beta'); const miaId = r.j.id;
+    const mia = H.client(); await mia.login('mia@example.com', 'Blue-Tractor-77');
+    r = await mia.call('GET', '/api/telem/faults'); ok(r.s === 200 && !r.j.rows.some(x => x.id === 't1'), 'a person who does not see Alpha does not see its truck’s codes');
+    r = await mia.call('POST', '/api/telem/faults/check', { truck: 't1', keys: [key] }); ok(r.s === 404, 'and cannot mark them');
+    // a person who may only read the Trucks section sees the list, cannot mark
+    r = await boss.call('POST', '/api/access', { user: miaId, deny: [], read: ['trucks'] }); ok(r.s === 200, 'the Trucks section is set to “only read” for her');
+    r = await mia.call('GET', '/api/telem/faults'); ok(r.s === 200, 'a read-only person can see the list');
+    r = await mia.call('POST', '/api/telem/faults/check', { truck: 't2', keys: [key] }); ok(r.s === 403, 'and cannot change a mark');
+    r = await boss.call('POST', '/api/access', { user: miaId, deny: ['trucks'], read: [] });
+    r = await mia.call('GET', '/api/telem/faults'); ok(r.s === 403, 'a person without the Trucks section cannot see it');
+    r = await (H.client()).call('GET', '/api/telem/faults'); ok(r.s === 401, 'nor can a stranger');
+  }
   H.finish();
 })().catch(e => { console.error(e); process.exit(1); });

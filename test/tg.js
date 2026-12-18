@@ -158,6 +158,64 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   r = await call('POST', '/api/tg/test'); ok(r.s === 200 && r.j.results.length >= 3 && r.j.results.every(x => x.ok), 'test message reaches groups and linked chat');
   SENT.length = 0; r = await call('POST', '/api/tg/send-now'); ok(r.s === 200 && r.j.ok && SENT.some(x => x.b.chat_id === '-100888' && /High priority/.test(x.b.text)), 'send-now posts the High list to workers group');
   r = await call('POST', '/api/tg/reconnect'); ok(r.s === 200 && r.j.ok && SENT.some(x => x.m === 'setWebhook' && x.b.secret_token && /\/tg\/hook$/.test(x.b.url)), 'reconnect registers webhook with secret');
+  // "Send the list" button of the Issues page: only what each issue is, every line a link; to the fleet-team group or to the managers group(s)
+  { const base = 'http://localhost:' + port, comps0 = [{ id: 'cM', n: 'Main', c: '#000', inv: '-100999', mgr: '-100777' }];
+    const texts = (chat) => SENT.filter(x => x.m === 'sendMessage' && x.b.chat_id === chat && /issues — /.test(x.b.text || '')).map(x => x.b.text);
+    const openN = async () => ((await call('GET', '/api/state')).j.DB.issues || []).filter(x => x.status !== 'closed').length;
+    await call('POST', '/api/sync', { kv: { comps: [...comps0, { id: 'cZ', n: 'Zeta Line', c: '#111', inv: '', mgr: '' }] }, upserts: [
+      { c: 'trucks', id: 'tz', d: { num: '5500', status: 's1', miles: 1, company: 'cZ' } },
+      { c: 'issues', id: 'iz1', d: { title: '5500 check engine light', desc: 'SECRET-DESC', pr: 'p2', status: 'open', created: 1000 } },
+      { c: 'issues', id: 'iz2', d: { title: '4391 wiper <b>blade</b> & tape', pr: 'p3', status: 'open', created: 2000 } },
+      { c: 'issues', id: 'iz3', d: { title: 'Shop sweep, no unit named', pr: 'p1', status: 'open', created: 3000 } },
+      { c: 'issues', id: 'iz4', d: { title: '4382 closed already', pr: 'p1', status: 'closed' } }] });
+    const N = await openN();
+    SENT.length = 0; r = await call('POST', '/api/issues/send', { scope: 'all', to: 'work' });
+    const w = texts('-100888');
+    ok(r.s === 200 && r.j.ok && r.j.n === N && r.j.chats === 1 && w.length === 1, 'issue list → the fleet-team group: one message, the answer counts the issues: ' + JSON.stringify(r.j));
+    ok(w[0] && w[0].startsWith('📋 <b>Open issues — All companies · ' + N + '</b>'), 'its head names the scope and the count');
+    ok(w[0] && w[0].includes('<a href="' + base + '/issue/i1">4382 brakes</a> · Main') && w[0].includes('<a href="' + base + '/issue/iz1">5500 check engine light</a> · Zeta Line'), 'each issue is ONE line: its name as a link to its entry, the company after it');
+    ok(w[0] && !/SECRET-DESC|squealing/.test(w[0]) && !w[0].includes('iz4') && !w[0].includes('closed already'), 'no description and no closed issue goes out');
+    ok(w[0] && w[0].includes('4391 wiper &lt;b&gt;blade&lt;/b&gt; &amp; tape'), 'a title is escaped, it cannot break the message');
+    ok(w[0] && w[0].indexOf('/issue/i1"') < w[0].indexOf('/issue/iz1"') && w[0].indexOf('/issue/iz1"') < w[0].indexOf('/issue/iz2"') && w[0].includes('🔴 <a') && w[0].includes('🟠 <a') && w[0].includes('⚪ <a'), 'the most urgent come first (red, orange, white)');
+    ok(w[0] && /team members only/.test(w[0]) && !SENT.some(x => x.m === 'sendMessage' && x.b.chat_id === '-100777'), 'the note says only team members can open it; the managers group is not touched');
+    // a company
+    SENT.length = 0; r = await call('POST', '/api/issues/send', { scope: 'cM', to: 'work', only: 'open' });
+    ok(r.s === 200 && r.j.ok && texts('-100888').length === 1 && /Open issues — Main · /.test(texts('-100888')[0]) && texts('-100888')[0].includes('/issue/i1"') && !texts('-100888')[0].includes('/issue/iz1"') && !/ · Main</.test(texts('-100888')[0] + '<'), 'one company: only its issues, no company name after the lines: ' + JSON.stringify(r.j));
+    // only the High ones
+    SENT.length = 0; r = await call('POST', '/api/issues/send', { scope: 'all', to: 'work', only: 'hot' });
+    ok(r.s === 200 && r.j.ok && /High priority issues — All companies · /.test(texts('-100888')[0]) && texts('-100888')[0].includes('/issue/iz3"') && !texts('-100888')[0].includes('/issue/iz1"'), 'only High priority: the hot ones, a different head');
+    // the managers groups: each company its own, a company without a group is told, issues naming no unit go nowhere
+    SENT.length = 0; r = await call('POST', '/api/issues/send', { scope: 'all', to: 'mgr' });
+    ok(r.s === 200 && r.j.ok && r.j.chats === 1 && r.j.skipped.join() === 'Zeta Line' && r.j.noCo >= 1, 'managers: Main’s group gets its list, Zeta (no group) is reported, issues with no unit are not sent: ' + JSON.stringify(r.j));
+    ok(texts('-100777').length === 1 && /Open issues — Main · /.test(texts('-100777')[0]) && texts('-100777')[0].includes('/issue/i1"') && texts('-100777')[0].includes('/issue/iz2"') && !texts('-100777')[0].includes('/issue/iz1"') && !texts('-100777')[0].includes('/issue/iz3"') && texts('-100888').length === 0, 'the managers group gets only its own company’s issues; the fleet-team group nothing');
+    SENT.length = 0; r = await call('POST', '/api/issues/send', { scope: 'cZ', to: 'mgr' });
+    ok(r.s === 200 && r.j.ok === false && r.j.error === 'no_mgr' && r.j.skipped.join() === 'Zeta Line' && !SENT.some(x => x.m === 'sendMessage'), 'a company with no managers group: nothing sent, the answer says so');
+    SENT.length = 0; r = await call('POST', '/api/issues/send', { scope: 'cZ', to: 'work', only: 'hot' });
+    ok(r.s === 200 && r.j.ok && r.j.none === true && !SENT.some(x => x.m === 'sendMessage'), 'nothing to send: no empty message');
+    r = await call('POST', '/api/issues/send', { scope: 'nope', to: 'work' }); ok(r.s === 200 && r.j.ok === false && r.j.error === 'scope', 'an unknown company is refused');
+    // the topic of the fleet-team group
+    await call('POST', '/api/sync', { kv: { tg: { work: '-100888', topic: '42', times: [], tz: 'America/Chicago' } } });
+    SENT.length = 0; await call('POST', '/api/issues/send', { scope: 'cM', to: 'work' });
+    ok(SENT.some(x => x.m === 'sendMessage' && x.b.chat_id === '-100888' && x.b.message_thread_id === 42), 'a group with topics: the list goes to that topic');
+    await call('POST', '/api/sync', { kv: { tg: { work: '', topic: '', times: [], tz: 'America/Chicago' } } });
+    SENT.length = 0; r = await call('POST', '/api/issues/send', { scope: 'all', to: 'work' }); ok(r.s === 200 && r.j.ok === false && r.j.error === 'no_work' && !SENT.some(x => x.m === 'sendMessage'), 'no fleet-team group set: the answer says so, nothing is sent');
+    await call('POST', '/api/sync', { kv: { tg: { work: '-100888', topic: '', times: [], tz: 'America/Chicago' } } });
+    // a long list is cut into messages that fit Telegram, and the rest is a pointer to the site
+    await call('POST', '/api/sync', { upserts: Array.from({ length: 100 }, (_, k) => ({ c: 'issues', id: 'ib' + k, d: { title: '4391 long issue number ' + k + ' ' + 'x'.repeat(60), pr: 'p3', status: 'open', created: 5000 + k } })) });
+    SENT.length = 0; r = await call('POST', '/api/issues/send', { scope: 'cM', to: 'work' });
+    { const L = texts('-100888'); ok(r.s === 200 && r.j.ok && L.length >= 2 && L.every(t => t.length <= 4000) && /and \d+ more/.test(L[L.length - 1]) && L.filter(t => t.includes('<a href=')).length === L.length - (/and \d+ more/.test(L[L.length - 1]) && !/<a href=/.test(L[L.length - 1]) ? 1 : 0), 'a long list: several messages, every one fits, and “…and N more” points to the site: ' + L.map(t => t.length).join()); }
+    // who may press it
+    r = await call('POST', '/api/users', { name: 'Isl', username: 'isl', email: 'isl@example.com', role: 'member', password: 'Purple-Anchor-42' }); const islId = r.j && r.j.id;
+    { const keep = jar; jar = ''; await call('POST', '/api/login', { email: 'isl@example.com', password: 'Purple-Anchor-42' });
+      r = await call('POST', '/api/issues/send', { scope: 'all', to: 'work' }); ok(r.s === 403, 'a member cannot send the list unless the owner allowed integrations');
+      jar = keep; }
+    r = await call('POST', '/api/sync', { kv: { intEd: [islId] } }); ok(r.s === 200, 'owner allows that member to use integrations');
+    { const keep = jar; jar = ''; await call('POST', '/api/login', { email: 'isl@example.com', password: 'Purple-Anchor-42' });
+      SENT.length = 0; r = await call('POST', '/api/issues/send', { scope: 'cM', to: 'work' }); ok(r.s === 200 && r.j.ok && SENT.some(x => x.m === 'sendMessage'), 'an allowed member can');
+      jar = keep; }
+    // restore what the next checks expect
+    await call('POST', '/api/sync', { kv: { comps: comps0, intEd: [] }, deletes: [...['iz1', 'iz2', 'iz3', 'iz4'].map(id => ({ c: 'issues', id })), ...Array.from({ length: 100 }, (_, k) => ({ c: 'issues', id: 'ib' + k })), { c: 'trucks', id: 'tz' }] });
+  }
   // unlink
   await hook('/stop'); await sleep(200); r = await call('GET', '/api/tg/info'); ok(r.j.linked === false, '/stop unlinks');
   // member role cannot use admin actions

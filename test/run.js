@@ -135,6 +135,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpg-')); try { fs.chmodSync(
   r = await call('PATCH', '/api/me', { prefs: { theme: 'evil', lang: 'xx' } }); ok(r.s === 200 && r.j.user.prefs.theme === 'forest', 'invalid theme is ignored');
   r = await call('GET', '/api/me'); ok(r.s === 200 && r.j.user.prefs.theme === 'forest' && r.j.user.prefs.lang === 'uz', 'saved theme comes with the account (any device)');
   r = await call('GET', '/issues', undefined, { jar: {} }); ok(r.s === 200 && /<html/i.test(r.b), 'SPA route /issues (a reload on the Issues tab)');
+  r = await call('GET', '/issue/abc123', undefined, { jar: {} }); ok(r.s === 200 && /<html/i.test(r.b) && !/abc123/.test(r.b), 'a link to one issue (/issue/<id>) serves the page, with nothing of the issue in it');
+  r = await call('GET', '/issue/bad%20id', undefined, { jar: {} }); ok(r.s === 404, 'a malformed issue id is 404');
   // saved views: kept with the person (any device), checked, and they do not touch the theme
   r = await call('PUT', '/api/me/views', { views: [{ id: 'v1', n: 'My parkings', v: 'parking', s: { tab: 'open', q: 'dallas', f: ['a', 'b'], deep: { x: 1 }, 'bad key!': 1 } }] });
   ok(r.s === 200 && r.j.views.length === 1 && r.j.views[0].s.q === 'dallas' && Array.isArray(r.j.views[0].s.f) && !('deep' in r.j.views[0].s) && !('bad key!' in r.j.views[0].s), 'a saved view is stored (only simple values)');
@@ -252,6 +254,29 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpg-')); try { fs.chmodSync(
   r = await call('POST', '/api/sync', { kv: { compEd: [] } }); ok(r.s === 403, 'allowed member cannot change the list');
   r = await call('GET', '/api/state'); ok(r.j.S.teams[0].cos.length === 2 && r.j.S.compEd.includes(zid), 'everyone reads the teams');
   jar = admJ; r = await call('POST', '/api/sync', { kv: { compEd: [] } }); ok(r.s === 200, 'owner takes the right back');
+  // ---- company-wide rules (modules on/off, required documents, the PM "due soon" limit, budgets, fuel): the owner, unless the owner allows a person ----
+  { const RULES = { pmWarn: { mi: 4000, days: 20 }, docReq: { truck: ['reg'], trailer: [] }, budget: { all: 500 }, fuel: { tank: 200 }, mods: { park: false } };
+    jar = ivyJ; for (const [k, v] of Object.entries(RULES)) { r = await call('POST', '/api/sync', { kv: { [k]: v } }); ok(r.s === 403, 'an admin cannot change "' + k + '" by default'); }
+    jar = zed3J; r = await call('POST', '/api/sync', { kv: { pmWarn: RULES.pmWarn } }); ok(r.s === 403, 'a member cannot change the rules by default');
+    r = await call('POST', '/api/sync', { kv: { cfgEd: [zid] } }); ok(r.s === 403, 'a member cannot grant the right');
+    jar = ivyJ; r = await call('POST', '/api/sync', { kv: { cfgEd: [zid] } }); ok(r.s === 403, 'an admin cannot grant the right');
+    jar = admJ; r = await call('POST', '/api/sync', { kv: { cfgEd: [zid, 'bad id!'] } }); ok(r.s === 400, 'a bad list of people is refused');
+    for (const [k, v] of Object.entries(RULES)) { r = await call('POST', '/api/sync', { kv: { [k]: v } }); ok(r.s === 200, 'the owner changes "' + k + '"'); }
+    r = await call('POST', '/api/sync', { kv: { cfgEd: [zid] } }); ok(r.s === 200, 'owner allows Zed to change the company-wide rules');
+    jar = zed3J; r = await call('POST', '/api/sync', { kv: { pmWarn: { mi: 4500, days: 21 } } }); ok(r.s === 200, 'the allowed member changes the PM limit');
+    r = await call('POST', '/api/sync', { kv: { cfgEd: [] } }); ok(r.s === 403, 'and cannot change the list');
+    r = await call('GET', '/api/state'); ok(r.j.S.pmWarn.days === 21 && r.j.S.cfgEd.includes(zid), 'everyone reads the rules and the list');
+    jar = ivyJ; r = await call('POST', '/api/sync', { kv: { pmWarn: RULES.pmWarn } }); ok(r.s === 403, 'a person who was not allowed is still blocked');
+    jar = admJ; r = await call('POST', '/api/sync', { kv: { cfgEd: [], mods: {}, budget: {}, fuel: {}, pmWarn: { mi: 5000, days: 30 }, docReq: { truck: ['reg', 'ins', 'ann'], trailer: ['reg', 'ins'] } } }); ok(r.s === 200, 'owner takes the right back and puts the defaults back');
+    jar = zed3J; r = await call('POST', '/api/sync', { kv: { pmWarn: RULES.pmWarn } }); ok(r.s === 403, 'Zed is blocked again'); }
+  // ---- the name and logo at the top left ("TOPGFLEET"): only the owner ----
+  { const BR = { name: 'Acme', logo: '' };
+    jar = ivyJ; r = await call('POST', '/api/brand', BR); ok(r.s === 403, 'an admin cannot change the name and logo everyone sees');
+    jar = zed3J; r = await call('POST', '/api/brand', BR); ok(r.s === 403, 'a member cannot');
+    jar = ivyJ; r = await call('POST', '/api/sync', { kv: { brand: BR } }); ok(r.s === 400, 'nor through the settings save');
+    jar = admJ; r = await call('POST', '/api/brand', BR); ok(r.s === 200 && r.j.brand.name === 'Acme', 'the owner can');
+    jar = zed3J; r = await call('GET', '/api/state'); ok(r.j.brand && r.j.brand.name === 'Acme', 'everybody sees the new name');
+    jar = admJ; r = await call('POST', '/api/brand', { name: '', logo: '' }); ok(r.s === 200, 'the owner puts the default name back'); }
   // ---- phase 1: compression, ETag/304, security headers, vendor files, deep health, own limit for settings, field-level saves ----
   { const raw = (method, url, headers = {}) => new Promise(r => { const h = { Host: 'localhost:' + port, 'X-Requested-With': 'tf', ...headers }; if (jar.v && !headers.nocookie) h.Cookie = 'tf_sid=' + jar.v; delete h.nocookie;
       const rq = http.request({ port, method, path: url, headers: h }, res => { const bs = []; res.on('data', d => bs.push(d)); res.on('end', () => r({ s: res.statusCode, h: res.headers, buf: Buffer.concat(bs) })); }); rq.end(); });

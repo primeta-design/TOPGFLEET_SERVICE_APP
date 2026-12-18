@@ -764,7 +764,7 @@ function effPrio(i){return prioOf(i.pr)||S.prio[S.prio.length-1]}   // always th
 const ROUTES={today:"dashboard",alerts:"alerts",trucks:"fleet",trailers:"trailers",hookdrop:"hook-drop",parking:"parking",drivers:"drivers",maintenance:"maintenance",pti:"pti",inspections:"inspections",documents:"documents",violations:"violation-report",invoices:"invoices",vendors:"vendors",aibot:"ai",aiexp:"ai-expenses",profile:"profile",companies:"companies",ptigrp:"pti-groups",ptirep:"pti-report",pm:"pm-service",pmres:"pm-resources",vlib:"video-library",workspaces:"workspaces"};
 const NAVS=[["g_operate",[["today","sun"],["trucks","truck"],["trailers","box"],["hookdrop","swap"],["parking","pin"],["drivers","card"]]],["g_maint",[["maintenance","wrench"],["inspections","clip"],["documents","folder"],["violations","shield"]]],["g_pti",[["pti","cam"],["ptigrp","users"],["ptirep","receipt"]]],["g_pm",[["pm","wrench"],["pmres","gauge"]]],["g_sam",[["vlib","film"]]],["g_records",[["invoices","receipt"],["vendors","store"]]],["g_ai",[["aibot","spark"],["aiexp","wallet"]]]];
 let V="today",PG={},WSX=null,USER=null,BRAND=null,SAMN=0;const INTK=[],inCopy=()=>!!(USER&&USER.mainWs===false);const PAGES={},A={},I={},C={};
-let TRK=null,TLR=null,DRV2=null;const viewFromHash=()=>{const h=((typeof SERVER!="undefined"&&SERVER)?location.pathname:(location.hash||"")).replace(/^[#\/]+/,"").replace(/\/$/,"");const fm=h.match(/^fleet\/([A-Za-z0-9_-]{1,40})$/);if(fm){TRK=fm[1];return typeof pageAllowed=="function"?pageAllowed("truck"):"truck"}const tm=h.match(/^trailer\/([A-Za-z0-9_-]{1,40})$/);if(tm){TLR=tm[1];return typeof pageAllowed=="function"?pageAllowed("trailer"):"trailer"}const dm=h.match(/^driver\/([A-Za-z0-9_-]{1,40})$/);if(dm){DRV2=dm[1];return typeof pageAllowed=="function"?pageAllowed("driver"):"driver"}const k=Object.keys(ROUTES).find(k=>ROUTES[k]==h)||"today";return typeof pageAllowed=="function"?pageAllowed(k):k};
+let TRK=null,TLR=null,DRV2=null,ISS_DL=null;const viewFromHash=()=>{const h=((typeof SERVER!="undefined"&&SERVER)?location.pathname:(location.hash||"")).replace(/^[#\/]+/,"").replace(/\/$/,"");const fm=h.match(/^fleet\/([A-Za-z0-9_-]{1,40})$/);if(fm){TRK=fm[1];return typeof pageAllowed=="function"?pageAllowed("truck"):"truck"}const tm=h.match(/^trailer\/([A-Za-z0-9_-]{1,40})$/);if(tm){TLR=tm[1];return typeof pageAllowed=="function"?pageAllowed("trailer"):"trailer"}const dm=h.match(/^driver\/([A-Za-z0-9_-]{1,40})$/);if(dm){DRV2=dm[1];return typeof pageAllowed=="function"?pageAllowed("driver"):"driver"}const im=h.match(/^issue\/([A-Za-z0-9_-]{1,40})$/);if(im){ISS_DL=im[1];return typeof pageAllowed=="function"?pageAllowed("issues"):"issues"}const k=Object.keys(ROUTES).find(k=>ROUTES[k]==h)||"today";return typeof pageAllowed=="function"?pageAllowed(k):k};
 function go(v){if(typeof pageAllowed=="function")v=pageAllowed(v);memSwap(v);const rt=v=="truck"?"fleet/"+TRK:v=="trailer"?"trailer/"+TLR:v=="driver"?"driver/"+DRV2:(ROUTES[v]||"dashboard");if(typeof SERVER!="undefined"&&SERVER){const p="/"+rt;if(location.pathname!=p)history.pushState(null,"",p)}else{const h="#"+rt;if(location.hash!=h)history.replaceState(null,"",h)}closeDr();closeMd();render()}
 function shell(){return scoped(shell0)}
 function shell0(){const n=alertList().length,iso=DB.issues.filter(i=>i.status!="closed"),ish=iso.filter(i=>effPrio(i).id==S.prio[0].id).length;
@@ -860,7 +860,7 @@ A.managePrio=()=>{PG.pop=null;modal({title:t("pr_t"),icon:"flag",w:560,body:`<p 
 /* ===== TODAY ===== */
 function issueList(){const q=(PG.iq||"").toLowerCase(),top=S.prio[0].id,td=today();const pass={open:i=>i.status!="closed",high:i=>i.status!="closed"&&effPrio(i).id==top,owner:i=>i.status!="closed"&&!i.owner,mine:i=>i.status!="closed"&&!!USER&&!!USER.id&&i.owner==USER.id,sched:i=>i.status!="closed"&&i.sched==td,closed:i=>i.status=="closed"};
  const cnt={};Object.keys(pass).forEach(k=>cnt[k]=DB.issues.filter(pass[k]).length);
- let L=DB.issues.filter(pass[PG.fl||"open"]).filter(i=>!q||[i.title,i.desc,(member(i.owner)||{}).n].join(" ").toLowerCase().includes(q));
+ let L=DB.issues.filter(pass[PG.fl||"open"]||pass.open).filter(i=>!q||[i.title,i.desc,(member(i.owner)||{}).n].join(" ").toLowerCase().includes(q));
  const pi=i=>S.prio.findIndex(p=>p.id==effPrio(i).id);const so=PG.so||"prio";
  L.sort(so=="prio"?(a,b)=>pi(a)-pi(b)||b.created-a.created:so=="new"?(a,b)=>b.created-a.created:(a,b)=>a.created-b.created);return{L,cnt}}
 function issueRow(i){const p=effPrio(i),m=member(i.owner);return `<div class="ir" data-a="openIssue" data-id="${i.id}">${dot(p.c)}<div class="t"><b>${esc(i.title||i.desc)}</b>${i.title&&i.desc?`<small class="mu">${esc(i.desc)}</small>`:""}${i.status=="closed"?`<small style="color:var(--gn);display:block;margin-top:2px">${ic("check",11)} ${t("cl_by",esc(i.closedBy||"–"),i.closedAt?fd(ymd(new Date(i.closedAt))):"–")}</small>`:""}</div>${tag(p.n,p.c)}${m?avatar(m):`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${t("unassigned")}</span>`}${i.sched?`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${ic("sun",12)} ${fd(i.sched)}</span>`:`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${fd(ymd(new Date(i.created)))}</span>`}<button class="b bs" data-a="toggleIssue" data-id="${i.id}">${t(i.status=="closed"?"reopen":"close_issue")}</button></div>`}
@@ -881,11 +881,11 @@ ${typeof pkTodayCard=="function"?pkTodayCard():""}
 A.issueTab=el=>{PG.fl=el.dataset.v;page()};I.iq=el=>{PG.iq=el.value;page()};A.issueSort=el=>{PG.so=el.dataset.v;PG.pop=null;page()};A.issueGrp=()=>{PG.grp=!PG.grp;PG.pop=null;page()};
 A.trSetup=()=>{go("trucks");setTimeout(()=>A.stManage(),30)};
 const issFlip=i=>{if(i.status=="closed"){i.status="open";delete i.closedAt;delete i.closedBy}else{i.status="closed";i.closedAt=Date.now();i.closedBy=meName();delete i.stage;delete i.snz}};
-A.toggleIssue=el=>{const i=byId(DB.issues,el.dataset.id);issFlip(i);refresh()};
+A.toggleIssue=el=>{const i=byId(DB.issues,el.dataset.id);if(!i)return;const closing=i.status!="closed";issFlip(i);recLog(i,closing?"stage_done":"reopen");refresh()};
 A.newIssue=()=>issueForm();A.openIssue=el=>issueForm(el.dataset.id);
-function issueForm(id,pre){const i=id?byId(DB.issues,id):null;pre=pre||{};
- openForm({title:i?t("issue"):t("new_issue"),icon:"flag",save:i?t("save"):t("create_issue"),pre:inSrcH(i?i.insp:pre.insp)+sfIssPre(i),post:sfIssPost(i),
- fields:[{k:"title",l:t("f_unit"),opt:true,ph:t("f_unit_ph"),list:"units",val:i?i.title:pre.title},{k:"nco",l:t("is_nco"),opt:true,t:"select",o:[["",t("is_nco_none")],...S.comps.map(c=>[c.id,c.n])],val:curCo&&curCo()!="all"?curCo():""},{k:"desc",l:t("f_desc"),t:"textarea",rows:4,ph:t("f_desc_ph"),val:i?i.desc:pre.desc},{k:"loc",l:t("f_loc"),opt:true,ph:t("f_loc_ph"),val:i?i.loc:pre.loc,hint:t("f_loc_h")},
+function issueForm(id,pre){const i=id?byId(DB.issues,id):null;pre=pre||{};DR.isnAll=false;
+ openForm({title:i?t("issue"):t("new_issue"),icon:"flag",save:i?t("save"):t("create_issue"),pre:inSrcH(i?i.insp:pre.insp)+sfIssPre(i),post:"",
+ fields:[{k:"title",l:t("f_unit"),opt:true,ph:t("f_unit_ph"),list:"units",val:i?i.title:pre.title},{k:"nco",l:t("is_nco"),opt:true,t:"select",o:[["",t("is_nco_none")],...S.comps.map(c=>[c.id,c.n])],val:curCo&&curCo()!="all"?curCo():""},{k:"desc",l:t("f_desc"),t:"textarea",rows:4,ph:t("f_desc_ph"),val:i?i.desc:pre.desc},...(i?[{t:"html",html:sfIssPost(i)}]:[]),{k:"loc",l:t("f_loc"),opt:true,ph:t("f_loc_ph"),val:i?i.loc:pre.loc,hint:t("f_loc_h")},
  {k:"pr",l:t("f_prio"),t:"select",o:S.prio.map(p=>[p.id,p.n]),val:i?i.pr:(pre.pr||S.prio[S.prio.length-1].id)},{k:"owner",l:t("f_assign"),opt:true,t:"select",o:[["",t("unassigned")],...tmPick(i&&i.owner).map(m=>[m.id,m.n])],val:i&&i.owner},
  {k:"sched",l:t("f_sched"),opt:true,t:"date",val:i&&i.sched,hint:t("f_sched_h")},{k:"files",t:"files",val:i&&i.files}],
  check:o=>{if(!o.title&&!o.desc)return t("req");const v=String(o.title||"").trim();if(v&&!isNA(v)&&!unitByNum(isNum(v))&&isLooksUnit(v)&&!o.nco){const e=$("#f_nco");if(e)e.classList.add("bad");return t("is_nco_need")}return null},del:i?()=>{DB.issues=DB.issues.filter(x=>x.id!=id);refresh()}:null,
@@ -897,7 +897,7 @@ function issueForm(id,pre){const i=id?byId(DB.issues,id):null;pre=pre||{};
  setTimeout(()=>{const ti=$("#f_title"),cb=$("#f_nco")&&$("#f_nco").closest(".fd");if(!ti||!cb)return;const nc=()=>{const v=ti.value.trim(),nw=!!v&&!isNA(v)&&!unitByNum(isNum(v));cb.style.display=nw?"":"none";const lb=cb.querySelector("label"),u=isLooksUnit(v),op=cb.querySelector(".op"),o0=cb.querySelector("option");if(lb)lb.firstChild.textContent=nw?t(u?"is_nco_l":"is_nco_l2",isNum(v))+" ":t("is_nco");if(op)op.style.display=u?"none":"";if(o0)o0.textContent=u?t("tr_choosec"):t("is_nco_none")};ti.addEventListener("input",nc);ti.addEventListener("change",nc);nc()},50)}
 const isNum=v=>String(v||"").trim().replace(/^#\s*/,""),isLooksUnit=v=>/^#?\s*[A-Za-z]{0,6}[- ]?\d{2,}[A-Za-z]?$/.test(String(v||"").trim());
 Object.assign(D,{is_nco:["Company","Kompaniya","Компания"],is_nco_l:["Unit {0} is not on the site — which company?","{0} unit saytda yo‘q — qaysi kompaniyaga?","Юнита {0} нет на сайте — какой компании?"],is_nco_l2:["“{0}” is not a unit on the site. If it is a new unit, pick its company:","“{0}” saytdagi unit emas. Agar yangi unit bo‘lsa, kompaniyasini tanlang:","«{0}» — не юнит с сайта. Если это новый юнит, выберите компанию:"],is_nco_none:["— not a unit, just a title","— unit emas, shunchaki sarlavha","— не юнит, просто заголовок"],is_nco_need:["Pick the company for the new unit.","Yangi unit uchun kompaniyani tanlang.","Выберите компанию для нового юнита."]});
-A.drToggle=()=>{const i=byId(DB.issues,DR.issueId);if(i){issFlip(i);closeDr();refresh()}};
+A.drToggle=()=>{const i=byId(DB.issues,DR.issueId);if(!i)return;const closing=i.status!="closed",e=$("#sfcmt");isnPush(i,e&&e.value,closing?"done":"");issFlip(i);recLog(i,closing?"stage_done":"reopen");closeDr();refresh()};
 
 /* ===== ALERTS ===== */
 PAGES.alerts=()=>{const L=alertList(),o=L.filter(a=>a.st=="over"),u=L.filter(a=>a.st!="over"),f=PG.af||"all",show=f=="over"?o:f=="up"?u:L;
@@ -1401,7 +1401,7 @@ ${tgGroupsSec()}<div class="fg" style="margin-top:14px"><div class="fd h"><label
 ${ed?`<div class="row" style="margin-top:14px"><button class="b bp" data-a="tgSave">${t("tg_save")}</button><button class="b" data-a="tplSend2">${t("tq_now")}</button></div>`:""}`}
 PAGES.profile=()=>{const accs=S.tmAcc||[],me=(typeof SERVER!="undefined"&&SERVER&&USER)?{name:USER.name,user:USER.username,mail:USER.email,role:USER.role,owner:USER.owner,co:USER.companies}:{name:S.name,user:S.user,mail:S.mail,role:"admin",owner:true,co:null};
  return `<div class="pg"><div class="pfw"><nav class="pfn" id="pfn">${pfL().map(([id,k,i])=>`<button class="nv" data-a="pfGo" data-v="${id}" id="pn_${id}">${ic(i,16)}<span class="lb">${t(k)}</span></button>`).join("")}</nav><div>
-<div class="card" style="padding:16px;display:flex;align-items:center;gap:14px;margin-bottom:14px;flex-wrap:wrap">${typeof myPhoto=="function"?myPhoto(me):avHtml(me.name,S.col,54)}<div style="flex:1;min-width:180px"><h2 style="margin:0;font-size:calc(18px*var(--fz,1))">${esc(me.name)}</h2><div class="mu">${esc(me.mail)}</div></div><div class="bd" style="margin:0">${tag(t(me.owner?"tm_owner":me.role=="admin"?"tm_admin":"tm_member"),"var(--ac)")}${(me.co&&me.co.length?me.co.map(id=>compOf(id)).filter(Boolean):[]).map(x=>tag(x.n,x.c)).join("")||tag(t("cp_all"),"var(--mu)")}</div></div>
+<div class="card" style="padding:16px;display:flex;align-items:center;gap:14px;margin-bottom:14px;flex-wrap:wrap">${typeof myPhoto=="function"?myPhoto(me):avHtml(me.name,S.col,54)}<div style="flex:1;min-width:180px"><h2 style="margin:0;font-size:calc(18px*var(--fz,1))">${esc(me.name)}</h2><div class="mu">${esc(me.mail)}</div></div><div class="bd" style="margin:0">${tag(t(me.owner?"tm_owner":roleKey(me.role)),"var(--ac)")}${(me.co&&me.co.length?me.co.map(id=>compOf(id)).filter(Boolean):[]).map(x=>tag(x.n,x.c)).join("")||tag(t("cp_all"),"var(--mu)")}</div></div>
 ${secH("app","pf_app",`<p class="mu" style="margin-top:0">${t("pf_app_s")}</p><div class="lbl">${t("th_dark")}</div><div class="ths">${["charcoal","midnight","forest"].map(thumb).join("")}</div><div class="lbl" style="margin-top:14px">${t("th_light")}</div><div class="ths">${["daylight","paper","mist"].map(thumb).join("")}</div>
 <div class="lbl" style="margin-top:16px">${t("pf_col")}</div><p class="mu" style="margin-top:0">${t("pf_col_s")}</p><div class="sw">${USERC.map(c=>`<button class="${S.col==c?"on":""}" style="background:${c}" data-a="setCol" data-v="${c}" aria-label="${c}"></button>`).join("")}</div>${(USER&&USER.owner)?(()=>{const lg=PG.brandLogo!==undefined?PG.brandLogo:(BRAND&&BRAND.logo)||"";return `<div class="lbl" style="margin-top:18px">${ic("spark",13)} ${t("brand_t")}</div><p class="mu" style="margin-top:0">${t("brand_s")}</p><div class="row" style="flex-wrap:nowrap;gap:10px;align-items:center"><div class="logo" style="width:38px;height:38px;flex:none">${lg?`<img src="${esc(lg)}" alt="" style="width:38px;height:38px;object-fit:contain;border-radius:8px">`:logo(38)}</div><input id="brn" value="${BRAND&&BRAND.name?esc(BRAND.name):""}" maxlength="40" placeholder="${esc(t("brand_name"))}" style="flex:1;min-width:0"></div><div class="row" style="gap:8px;margin-top:10px"><button class="b" data-a="brandLogo">${ic("image",14)} ${t("brand_logo")}</button>${lg?`<button class="b" data-a="brandLogoRm">${t("brand_logo_rm")}</button>`:""}<button class="b bp" data-a="brandSave">${t("brand_save")}</button></div>`})():""}${typeof pwCard=="function"?pwCard():""}`)}
 ${secH("lang","pf_lang",`<p class="mu" style="margin-top:0">${t("pf_lang_s")}</p>${tabsH(LG.map((l,i)=>[l,LN[i]]),S.lang,"lang")}`)}
@@ -2333,7 +2333,7 @@ const AI_TL={fleet_overview:["Overview","Umumiy ko‘rinish","Обзор"],list_
 const aiSrv=()=>!!(typeof SERVER!="undefined"&&SERVER&&USER);
 const aiBotOk=()=>aiSrv()&&!!(USER.owner||(USER.ai&&USER.ai.access));
 const aiExpOk=()=>aiSrv()&&!!(USER.owner||(USER.ai&&USER.ai.costOk));
-const pageMode=k=>{if(k=="truck")k="trucks";if(k=="trailer")k="trailers";if(k=="driver")k="drivers";if(k=="ptigrp"||k=="ptirep")k="pti";if(k=="pmres")k="pm";if(k=="issues")k="today";return !aiSrv()||USER.owner||!NAV_KEYS().includes(k)?"edit":(USER.deny||[]).includes(k)?"none":(USER.ro||[]).includes(k)?"read":"edit"};
+const pageMode=k=>{if(k=="truck")k="trucks";if(k=="trailer")k="trailers";if(k=="driver")k="drivers";if(k=="ptigrp"||k=="ptirep")k="pti";if(k=="pmres")k="pm";if(k=="issues")k="today";return !aiSrv()||USER.owner?"edit":USER.role=="viewer"?((USER.deny||[]).includes(k)?"none":"read"):!NAV_KEYS().includes(k)?"edit":(USER.deny||[]).includes(k)?"none":(USER.ro||[]).includes(k)?"read":"edit"};
 const pageOk=k=>{if(k=="ptigrp"||k=="ptirep")k="pti";if(k=="pmres")k="pm";if(k=="issues")k="today";return !(aiSrv()&&!USER.owner&&(USER.deny||[]).includes(k))};
 const aiNavOk=k=>pageOk(k)&&(k=="aibot"?aiBotOk():k=="aiexp"?aiExpOk():true);
 const NAV_KEYS=()=>NAVS.flatMap(g=>g[1].map(x=>x[0]));
@@ -2361,7 +2361,7 @@ ${c.open?`<div class="fd h" style="max-width:280px"><label>${t("ai_lvl")}</label
 <div class="fd h" style="max-width:280px;margin-top:8px"><label>${t("ai_cap")}</label><input type="number" min="0" step="1" value="${c.cap||0}" data-c="aiCap" inputmode="decimal"><div class="hn">${t("ai_caph")}</div></div>
 <div style="margin-top:14px;border-top:1px solid var(--ln)"><div class="row" style="padding:8px 0;font-size:calc(10px*var(--fz,1));text-transform:uppercase;letter-spacing:.04em;color:var(--mu)"><span style="flex:1">${t("ai_person")}</span><span style="width:70px">${t("ai_linked")}</span><span style="width:140px">${t("ai_perm")}</span></div>
 <div class="row" style="padding:8px 0;border-top:1px solid var(--ln);flex-wrap:nowrap"><span style="flex:1"><b>${esc(A.users.find(u=>u.owner)?.name||"")}</b> ${tag(t("ai_you"),"var(--ac)")}</span><span style="width:70px">${(A.users.find(u=>u.owner)||{}).linked?"✓":"–"}</span><span style="width:140px" class="mu">${t("ai_full")}</span></div>
-${people.map(u=>`<div class="row" style="padding:8px 0;border-top:1px solid var(--ln);flex-wrap:nowrap"><span style="flex:1;min-width:0"><b>${esc(u.name)}</b> <span class="mu">${t(u.role=="admin"?"tm_admin":"tm_member")}</span></span><span style="width:70px">${u.linked?"✓":"–"}</span><span style="width:140px">${sel(u.id,u.setting)}</span></div>`).join("")||`<div class="mu" style="padding:8px 0">–</div>`}</div>
+${people.map(u=>`<div class="row" style="padding:8px 0;border-top:1px solid var(--ln);flex-wrap:nowrap"><span style="flex:1;min-width:0"><b>${esc(u.name)}</b> <span class="mu">${t(roleKey(u.role))}</span></span><span style="width:70px">${u.linked?"✓":"–"}</span><span style="width:140px">${sel(u.id,u.setting)}</span></div>`).join("")||`<div class="mu" style="padding:8px 0">–</div>`}</div>
 <p class="mu" style="font-size:calc(12px*var(--fz,1));margin:12px 0 0">${t("ai_note")}</p></div>`}
 function aiUseCard(){const A=PG.aiA;if(!A)return "";const d=PG.aiDays==null?30:PG.aiDays;
  const tot=A.users.reduce((s,u)=>s+u.tot,0);
@@ -2371,7 +2371,7 @@ function aiUseCard(){const A=PG.aiA;if(!A)return "";const d=PG.aiDays==null?30:P
 function aiCostWho(){const A=PG.aiA;if(!A||!USER.owner)return "";const c=A.cfg,ids=c.costUsers||[];
  return `<div class="card" style="padding:14px;margin-bottom:12px"><div class="lbl" style="margin-top:0">${t("ai_xw")}</div><p class="mu" style="margin-top:0;font-size:calc(12px*var(--fz,1))">${t("ai_xwh")}</p>
 <label class="ck" style="display:flex;gap:8px;margin:8px 0"><input type="checkbox" data-c="aiCostAll" ${c.costAll?"checked":""}><span style="color:var(--tx)">${t("ai_xall")}</span></label>
-<div style="display:flex;flex-wrap:wrap;gap:6px;${c.costAll?"opacity:.5;pointer-events:none":""}">${A.users.filter(u=>!u.owner).map(u=>`<button class="tmc ${ids.includes(u.id)?"":"off"}" data-a="aiCostTog" data-id="${u.id}">${ids.includes(u.id)?ic("check",11):""}<span>${esc(u.name)}</span><span class="mu" style="font-size:calc(10px*var(--fz,1))">${t(u.role=="admin"?"tm_admin":"tm_member")}</span></button>`).join("")||`<span class="mu">–</span>`}</div></div>`}
+<div style="display:flex;flex-wrap:wrap;gap:6px;${c.costAll?"opacity:.5;pointer-events:none":""}">${A.users.filter(u=>!u.owner).map(u=>`<button class="tmc ${ids.includes(u.id)?"":"off"}" data-a="aiCostTog" data-id="${u.id}">${ids.includes(u.id)?ic("check",11):""}<span>${esc(u.name)}</span><span class="mu" style="font-size:calc(10px*var(--fz,1))">${t(roleKey(u.role))}</span></button>`).join("")||`<span class="mu">–</span>`}</div></div>`}
 function aiCostBody(){const C=PG.aiC;if(!C)return `<div class="mu">…</div>`;const B=C.breakdown,own=USER.owner,mx=Math.max(0.0001,...C.days.map(x=>x.cost)),tot=B.costIn+B.costOut||1;
  const kp=(l,v,s)=>`<div class="card" style="padding:12px"><div class="mu" style="font-size:calc(11px*var(--fz,1))">${l}</div><div style="font-size:calc(20px*var(--fz,1));font-weight:800;margin-top:2px">${v}</div>${s?`<div class="mu" style="font-size:calc(11px*var(--fz,1))">${s}</div>`:""}</div>`;
  const parts=[["ai_w_out",B.costOut,"ai_w_out2","var(--ac)"],["ai_w_sys",B.parts.sys+B.parts.tools,"ai_w_sys2","#3b82f6"],["ai_w_his",B.parts.hist,"ai_w_his2","#14b8a6"],["ai_w_ask",B.parts.ask,"ai_w_ask2","#f59e0b"],["ai_w_res",B.parts.res,"ai_w_res2","#ec4899"]];
@@ -2427,17 +2427,17 @@ Object.assign(D,{pacc_lv_none:["No access","Ruxsat yo‘q","Нет доступ�
 pacc_deny:["You don’t have access to do this. This section is read only for you.","Sizda bu amalga ruxsat yo‘q. Bu bo‘lim siz uchun faqat o‘qish.","У вас нет доступа к этому действию. Раздел только для чтения."],
 pacc_banner:["Read only: you can look at this section but not change anything in it.","Faqat o‘qish: bu bo‘limni ko‘rasiz, lekin hech narsani o‘zgartira olmaysiz.","Только чтение: раздел можно смотреть, но нельзя ничего менять."],
 pacc_md_s:["Choose for each person: No access, Only read (can look, cannot change) or Can edit. Saved at once.","Har odam uchun tanlang: Ruxsat yo‘q, Faqat o‘qish (ko‘radi, o‘zgartira olmaydi) yoki Tahrirlay oladi. Darrov saqlanadi.","Для каждого выберите: Нет доступа, Только чтение (смотрит, не меняет) или Может менять. Сохраняется сразу."]});
-const RO_A=/^(sfOpenInv|sfRepSee|vpSet|vpRe|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView)$/;
-const RO_C=/^(ivF|tlF|inF|trSort|ivSel|ivAll|ivDate|vpDate|advComp|tgF)$/;
-const RO_I=/^(vsI|trq|tlq|iq|gq|drQ|dcQ|hdQ|inQ|ivQ|ivUnit|vnQ|vnQ0|vnN0|vnPlQ|tgF)$/;
-function roBlock(re,name){if(!aiSrv()||USER.owner||pageMode(V)!="read"||re.test(name))return false;toast(t("pacc_deny"),"er");return true}
-function roGuard(name,kind){return roBlock(kind=="c"?RO_C:kind=="i"?RO_I:RO_A,name)}
+const RO_A=/^(sfOpenInv|sfRepSee|vpSet|vpRe|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView|thOpen|thNav|thK|thMore|thClr|dtPick|dtZoom|dtPan|dtPlay|dtDay|dtRef|dtStop|dtVid|vlTrDayNav)$/;
+const RO_C=/^(ivF|tlF|inF|trSort|ivSel|ivAll|ivDate|vpDate|advComp|tgF|thFrom|thTo|dtDate|dtSp|vlTrDay)$/;
+const RO_I=/^(vsI|trq|tlq|iq|gq|drQ|dcQ|hdQ|inQ|ivQ|ivUnit|vnQ|vnQ0|vnN0|vnPlQ|tgF|thQ)$/;
+function roBlock(re,name,more){if(!aiSrv()||USER.owner)return false;const vw=USER.role=="viewer";if(vw?V=="profile":pageMode(V)!="read")return false;if(re.test(name)||(more&&more.test(name)))return false;toast(t(vw?"vw_deny":"pacc_deny"),"er");return true}
+function roGuard(name,kind){return roBlock(kind=="c"?RO_C:kind=="i"?RO_I:RO_A,name,typeof USER!="undefined"&&USER&&USER.role=="viewer"?(kind=="c"?RO_VC:kind=="i"?RO_VI:RO_VA):null)}
 const roBanner=()=>`<div class="note" style="margin:0 0 12px;grid-column:auto">${ic("eye",14)} ${t("pacc_banner")}</div>`;
 NAV_KEYS().forEach(k=>{const f=PAGES[k];if(typeof f=="function")PAGES[k]=(...a)=>{const h=f(...a);return typeof h=="string"&&pageMode(k)=="read"?roBanner()+h:h}});
 function paccLoad(){if(!PG.pacc&&!PG.paccBusy){PG.paccBusy=1;api("GET","/api/access").then(r=>{PG.pacc=r.s==200?r.j.deny:{};PG.paccR=r.s==200?r.j.read||{}:{};PG.paccBusy=0;if(V=="profile")page()})}
  if(!PG.aiA&&!PG.paccAiBusy){PG.paccAiBusy=1;api("GET","/api/ai/admin").then(r=>{if(r.s==200)PG.aiA=r.j;PG.paccAiBusy=0;if(V=="profile")page()})}}
 const paccPeople=()=>(S.team||[]).filter(m=>!m.owner&&m.r!="driver");
-const paccLv=(k,id)=>((PG.pacc||{})[id]||[]).includes(k)?"none":((PG.paccR||{})[id]||[]).includes(k)?"read":"edit";
+const paccViewer=id=>{const m=(S.team||[]).find(x=>x.id==id);return !!m&&m.r=="viewer"};const paccLv=(k,id)=>((PG.pacc||{})[id]||[]).includes(k)?"none":(((PG.paccR||{})[id]||[]).includes(k)||paccViewer(id))?"read":"edit";
 function paccAllowed(k){const P=paccPeople();
  if(k=="aiexp"){const c=PG.aiA&&PG.aiA.cfg;if(!c)return null;return c.costAll?P.map(m=>m.id):P.filter(m=>(c.costUsers||[]).includes(m.id)).map(m=>m.id)}
  if(k=="aibot"){const A0=PG.aiA;if(!A0)return null;return P.filter(m=>{const u=A0.users.find(x=>x.id==m.id),st=u?u.setting:"default";return st=="read"||st=="edit"||(st=="default"&&A0.cfg.open)}).map(m=>m.id)}
@@ -2447,14 +2447,14 @@ function paccBody(){if(!(aiSrv()&&USER.owner))return "";paccLoad();if(!PG.pacc)r
  return `<p class="mu" style="margin-top:0">${t("pacc_s")}</p>${sfPaccGroups().map(([g,it0])=>{const it=it0.filter(([k])=>!(inCopy()&&INTK.includes(k)));return it.length?`<div class="lbl">${t(g)}</div>${it.filter(([k])=>!["ptigrp","ptirep","pmres"].includes(k)).map(([k,i])=>{const a=paccAllowed(k),n=a?a.length:0,rn=a&&k!="aibot"&&k!="aiexp"?a.filter(id=>paccLv(k,id)=="read").length:0,ro=rn?" · "+(rn==n&&n==P.length?t("pacc_ro"):rn+" "+t("pacc_ro")):"",txt=a==null?"…":!P.length?"–":n>=P.length?t("pacc_every")+ro:n==0?t("pacc_only"):t("pacc_n",n,P.length)+ro;
   return `<div class="row" style="padding:9px 0;border-top:1px solid var(--ln);flex-wrap:nowrap;gap:10px"><span style="display:flex;color:var(--mu)">${ic(i,16)}</span><b style="flex:1;min-width:0">${esc(t(k))}</b><span class="mu" style="white-space:nowrap">${txt}</span><button class="bi" data-a="paccEd" data-k="${k}" title="${esc(t("pacc_edit"))}" aria-label="${esc(t("pacc_edit"))}">${ic("pen",14)}</button></div>`}).join("")}`:""}).join("")}`}
 function paccModal(k){const P=paccPeople(),a=paccAllowed(k)||[],ai=PG.aiA;let body;
- const nm=m=>`<span style="flex:1;min-width:0"><b>${esc(m.n)}</b> <span class="mu">${t(m.r=="admin"?"tm_admin":"tm_member")}</span></span>`;
+ const nm=m=>`<span style="flex:1;min-width:0"><b>${esc(m.n)}</b> <span class="mu">${t(roleKey(m.r))}</span></span>`;
  if(k=="aibot"){const lv=id=>{const u=ai&&ai.users.find(x=>x.id==id);return u?u.setting:"default"};
   body=`<p class="mu" style="margin-top:0">${t("pacc_aib")}</p>${P.map(m=>`<div class="row" style="padding:8px 0;border-top:1px solid var(--ln);flex-wrap:nowrap">${nm(m)}<select data-c="paccAiB" data-id="${m.id}" style="width:170px;flex:none">${[["default","ai_def"],["none","ai_no"],["read","ai_ro"],["edit","ai_ed"]].map(([v,l])=>`<option value="${v}"${lv(m.id)==v?" selected":""}>${t(l)}</option>`).join("")}</select></div>`).join("")||`<div class="mu">${t("pacc_none_p")}</div>`}<div style="margin-top:12px"><button class="b" data-a="paccGoAi">${t("pacc_open_ai")}</button></div>`}
 else if(k=="aiexp"){body=`<p class="mu" style="margin-top:0">${t("pacc_md_s")}</p><label class="ck" style="display:flex;gap:8px;margin:8px 0"><input type="checkbox" data-c="paccAiXAll" ${ai&&ai.cfg.costAll?"checked":""}><span style="color:var(--tx)">${t("ai_xall")}</span></label>
   ${P.map(m=>`<label class="ck row" style="padding:8px 0;border-top:1px solid var(--ln);flex-wrap:nowrap;gap:10px;cursor:pointer"><input type="checkbox" data-c="paccChk" data-k="${k}" data-id="${m.id}" ${a.includes(m.id)?"checked":""}>${nm(m)}</label>`).join("")||`<div class="mu">${t("pacc_none_p")}</div>`}`}
  else{body=`<p class="mu" style="margin-top:0">${t("pacc_md_s")}</p>
   <div class="row" style="gap:8px;margin:6px 0"><button class="b bs" data-a="paccSet" data-k="${k}" data-v="edit">${t("pacc_all_edit")}</button><button class="b bs" data-a="paccSet" data-k="${k}" data-v="read">${t("pacc_all_ro")}</button><button class="b bs" data-a="paccSet" data-k="${k}" data-v="none">${t("pacc_clear")}</button></div>
-  ${P.map(m=>`<div class="row" style="padding:8px 0;border-top:1px solid var(--ln);flex-wrap:nowrap;gap:10px">${nm(m)}<select data-c="paccLv" data-k="${k}" data-id="${m.id}" style="width:150px;flex:none">${[["none","pacc_lv_none"],["read","pacc_lv_read"],["edit","pacc_lv_edit"]].map(([v,l])=>`<option value="${v}"${paccLv(k,m.id)==v?" selected":""}>${t(l)}</option>`).join("")}</select></div>`).join("")||`<div class="mu">${t("pacc_none_p")}</div>`}`}
+  ${P.map(m=>`<div class="row" style="padding:8px 0;border-top:1px solid var(--ln);flex-wrap:nowrap;gap:10px">${nm(m)}<select data-c="paccLv" data-k="${k}" data-id="${m.id}" style="width:150px;flex:none">${[["none","pacc_lv_none"],["read","pacc_lv_read"],...(paccViewer(m.id)?[]:[["edit","pacc_lv_edit"]])].map(([v,l])=>`<option value="${v}"${paccLv(k,m.id)==v?" selected":""}>${t(l)}</option>`).join("")}</select></div>`).join("")||`<div class="mu">${t("pacc_none_p")}</div>`}`}
  modal({title:esc(t(k)),sub:esc(t("pf_pacc")),icon:"shield",w:480,body,foot:`<button class="b bp" data-a="mdClose">${t("pacc_done")}</button>`})}
 async function paccSaveSec(k,ids){
  if(k=="aiexp"){const r=await api("POST","/api/ai/config",{costUsers:ids});return r.s==200&&paccAiRefresh()}
@@ -2884,11 +2884,11 @@ const recName=x=>String((x&&(x.num||x.name||x.title||x.desc||x.id))||"").slice(0
 function diff(){const up=[],del=[],kv={},isA=USER&&USER.role=="admin";
  COLLS.forEach(c=>{const old=SNAP.rec[c]||{},seen={};(DB[c]||[]).forEach(x=>{if(!x||!x.id)return;seen[x.id]=1;const j=JSON.stringify(x);if(old[x.id]!==j){const it={c,id:x.id,d:x,j},pk=patchOf(x,old[x.id]);if(pk){it.k=pk.k;it.b=pk.b}up.push(it)}});Object.keys(old).forEach(id=>{if(!seen[id])del.push({c,id})})});
  KVF.forEach(k=>{const j=JSON.stringify(DB[k]);if(SNAP.kv[k]!==j)kv[k]=DB[k]});
- KVS.forEach(k=>{if(!(k=="pmCfg"?canInt():k=="pmTrig"||k=="dvirTrig"?canPtiTrig():k=="ptiCfg"?canInt():k=="ptiTrig"?canPtiTrig():k=="ptiTrigEd"?!!USER.owner:k=="prio"?canPrio():k=="comps"||k=="teams"?canComp():k=="tg"||k=="tmAcc"?canInt():k=="stEd"||k=="pkDel"||k=="pkSend"||k=="pinMove"||k=="prioEd"||k=="compEd"||k=="intEd"||k=="myMap"||k=="vnLay"?!!USER.owner:k=="tstat"||k=="stat"?canSt():isA))return;const j=JSON.stringify(S[k]);if(S[k]!==undefined&&SNAP.kv[k]!==j)kv[k]=S[k]});
+ KVS.forEach(k=>{if(!(k=="mods"||k=="docReq"||k=="pmWarn"||k=="budget"||k=="fuel"?canCfg():k=="cfgEd"?!!USER.owner:k=="pmCfg"?canInt():k=="pmTrig"||k=="dvirTrig"?canPtiTrig():k=="ptiCfg"?canInt():k=="ptiTrig"?canPtiTrig():k=="ptiTrigEd"?!!USER.owner:k=="prio"?canPrio():k=="comps"||k=="teams"?canComp():k=="tg"||k=="tmAcc"?canInt():k=="stEd"||k=="pkDel"||k=="pkSend"||k=="pinMove"||k=="prioEd"||k=="compEd"||k=="intEd"||k=="myMap"||k=="vnLay"?!!USER.owner:k=="tstat"||k=="stat"?canSt():isA))return;const j=JSON.stringify(S[k]);if(S[k]!==undefined&&SNAP.kv[k]!==j)kv[k]=S[k]});
  return up.length||del.length||Object.keys(kv).length?{up,del,kv}:null}
 function serverSave(){sv("tf2_p",{lang:S.lang,theme:S.theme,col:S.col,sm:S.sm});if(!S.in)return;SYNC.pending=true;clearTimeout(SYNC.timer);SYNC.timer=setTimeout(flush,500)}
 async function flushNow(){clearTimeout(SYNC.timer);await flush()}
-async function flush(){if(!SERVER||!USER)return;if(SYNC.busy){SYNC.again=true;return}
+async function flush(){if(!SERVER||!USER)return;if(USER.role=="viewer"&&!USER.owner){SYNC.pending=false;return}if(SYNC.busy){SYNC.again=true;return}
  const p=diff();if(!p){SYNC.pending=false;return}
  if(p.up.length+p.del.length>300){p.up=p.up.slice(0,300);p.del=p.del.slice(0,Math.max(0,300-p.up.length))}   // a big change (e.g. an import) goes up in parts; the rest follows right after
  SYNC.busy=true;const r=await api("POST","/api/sync",{upserts:p.up.map(upBody),deletes:p.del,kv:p.kv});SYNC.busy=false;
@@ -2940,7 +2940,7 @@ function userModal(u,test){const add=!u,cos=u?u.companies:null;
  const coBox=`<div class="fd"><label>${t("companies")}</label><label class="ck"><input type="checkbox" id="um_all" ${cos?"":"checked"}><span style="color:var(--tx)">${t("cp_all")}</span></label><div id="um_cos" style="max-height:170px;overflow:auto;margin-top:6px;${cos?"":"opacity:.45;pointer-events:none"}">${S.comps.map(c=>`<label class="ck" style="margin-bottom:5px"><input type="checkbox" name="co_${c.id}" data-co="${c.id}" ${cos&&cos.includes(c.id)?"checked":""}>${dot(c.c)}<span style="color:var(--tx)">${esc(c.n)}</span></label>`).join("")}</div></div>`;
  modal({title:add?t(test?"tm_tests":"tu_t"):t("sv_edit"),sub:add?"":esc(u.email),icon:"user",w:480,body:`<div class="fg"><div class="fd"><label>${t("ac_full")}</label><input id="um_n" value="${esc(u?u.name:test?"Test User":"")}"></div>
 ${add?"":`<div class="fd h"><label>${t("ac_tg")}</label><input id="um_t" value="${esc(u.tg||"")}" placeholder="username" autocomplete="off"></div>`}<div class="fd h"><label>${t(add?"tm_mail_opt":"ac_mail")}</label><input id="um_e" type="email" value="${add?(test?"test"+Date.now().toString(36)+"@test.local":""):u.noMail?"":esc(u.email||"")}"></div>
-${add||USER.owner||u.role=="driver"?`<div class="fd"><label>${t("tu_role")}</label><select id="um_r">${optH([["member",t("tm_member")],...(USER.owner?[["admin",t("tm_admin")]]:[]),["driver",t("sv_tm_drv")]],u?u.role:"member")}</select></div>`:""}
+${add||USER.owner||u.role=="driver"?`<div class="fd"><label>${t("tu_role")}</label><select id="um_r">${optH([["member",t("tm_member")],...(USER.owner?[["admin",t("tm_admin")],["viewer",t("tm_viewer")]]:[]),["driver",t("sv_tm_drv")]],u?u.role:"member")}</select>${USER.owner?`<div class="hn">${t("tm_viewer_h")}</div>`:""}</div>`:""}
 ${add?`<div class="fd"><label>${t("dr_tmp")}</label><input id="um_p" type="text" class="msk" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other"><div class="hn">${t("dr_tmp_h")}</div></div>`:""}${coBox}</div><div class="note er hide" id="um_x" style="grid-column:auto;margin-top:10px"></div>`,
  foot:(!add&&!u.owner&&!(USER&&u.id==USER.id)?`${USER.owner?`<button class="b dng" data-a="usrDel" data-id="${u.id}" style="margin-right:auto">${t("tm_remove")}</button>`:""}<button class="b" data-a="usrToggle" data-id="${u.id}">${t(u.disabled?"tm_react":"sv_dis")}</button>`:"")+`<button class="b" data-a="mdClose">${t("cancel")}</button><button class="b bp" id="um_s">${t("save")}</button>`});
  $("#um_all").onchange=e=>{const b=$("#um_cos");b.style.opacity=e.target.checked?".45":"";b.style.pointerEvents=e.target.checked?"none":""};
@@ -2977,7 +2977,7 @@ async function loadInvites(){PG.invBusy=true;const r=await api("GET","/api/invit
 A.ivRevoke=async el=>{const r=await api("DELETE","/api/invites/"+el.dataset.id);if(r.s==200){PG.invites=undefined;page()}else toast(t("sv_forbid"),"er")};
 const _inv0=A.tmInvite;
 A.tmInvite=()=>{if(!SERVER)return _inv0();const own=USER.owner;
- modal({title:t("iv_t"),icon:"send",w:420,body:`<div class="fd"><label>${t("iv_mail")}</label><input id="iv_e" type="email" placeholder="jane@company.com" autocomplete="off" data-enter="ivMake"></div>${own?`<div class="fd" style="margin-top:12px"><label>${t("tu_role")}</label><select id="iv_r">${optH([["member",t("tm_member")],["admin",t("tm_admin")]],"member")}</select></div>`:""}<div class="note er hide" id="iv_x" style="grid-column:auto;margin-top:10px"></div>`,foot:`<button class="b" data-a="mdClose">${t("cancel")}</button><button class="b bp" id="iv_s" data-a="ivMake">${t("iv_make")}</button>`});
+ modal({title:t("iv_t"),icon:"send",w:420,body:`<div class="fd"><label>${t("iv_mail")}</label><input id="iv_e" type="email" placeholder="jane@company.com" autocomplete="off" data-enter="ivMake"></div>${own?`<div class="fd" style="margin-top:12px"><label>${t("tu_role")}</label><select id="iv_r">${optH([["member",t("tm_member")],["admin",t("tm_admin")],["viewer",t("tm_viewer")]],"member")}</select></div>`:""}<div class="note er hide" id="iv_x" style="grid-column:auto;margin-top:10px"></div>`,foot:`<button class="b" data-a="mdClose">${t("cancel")}</button><button class="b bp" id="iv_s" data-a="ivMake">${t("iv_make")}</button>`});
  setTimeout(()=>$("#iv_e")&&$("#iv_e").focus(),40)};
 A.ivMake=async()=>{const em=($("#iv_e").value||"").trim(),e=$("#iv_x");if(!/^[^@\s]+@[^@\s]+$/.test(em)){e.textContent=t("inv_mail_bad");e.classList.remove("hide");return}
  const r=await api("POST","/api/invites",{email:em,role:$("#iv_r")?$("#iv_r").value:"member"});
@@ -2989,7 +2989,7 @@ A.ivCopy=async()=>{const i=$("#iv_l");i.select();let ok=false;try{await navigato
 A.ivDone=()=>{closeMd();PG.invites=undefined;page()};
 function invView(){const I=INV,brand=`<div class="brand" style="font-size:calc(22px*var(--fz,1));padding:0 0 4px"><div class="logo" style="width:44px;height:44px">${logo(28)}</div><span>TOPG<b style="color:var(--ac)">FLEET</b></span></div>`;
  const body=I.bad?`<div class="note er" style="grid-column:auto">${t("inv_bad")}</div>`:I.done?`<div class="note" style="grid-column:auto;margin-bottom:14px">${t("inv_ok")}</div><button class="b bp" style="width:100%;justify-content:center" data-a="invGo">${t("sv_back")}</button>`
- :`<p class="mu" style="margin:0 0 16px;font-size:calc(13px*var(--fz,1))">${t("inv_t",esc(t(I.role=="admin"?"tm_admin":"tm_member")))}</p>${I.err?`<div class="note er" style="grid-column:auto;margin-bottom:12px" role="alert">${esc(I.err)}</div>`:""}
+ :`<p class="mu" style="margin:0 0 16px;font-size:calc(13px*var(--fz,1))">${t("inv_t",esc(t(roleKey(I.role))))}</p>${I.err?`<div class="note er" style="grid-column:auto;margin-bottom:12px" role="alert">${esc(I.err)}</div>`:""}
 <div class="fd" style="margin-bottom:12px"><label>${t("inv_mail")}</label><input value="${esc(I.email)}" readonly style="opacity:.75"></div>
 <div class="fd" style="margin-bottom:12px"><label>${t("inv_name")}</label><input id="iv_n" value="${esc(I.n||"")}" autocomplete="name" data-enter="invJoin"></div>
 <div class="fd" style="margin-bottom:12px"><label>${t("inv_pw")}</label><input id="iv_p" type="password" autocomplete="new-password" data-i="pw" data-enter="invJoin"><div class="bars"><i></i><i></i><i></i><i></i></div><div class="hn">${t("inv_pw_h")}</div></div>
@@ -3050,7 +3050,7 @@ tq_s:["Add {0} to the workers Telegram group, send /chatid in it, and paste the 
 ix_sent_no:["Telegram is not connected or this company has no invoice chat.","Telegram ulanmagan yoki bu kompaniyada invoice chat yo‘q.","Telegram не подключён или у компании нет чата счетов."]});
 function edPanel(key,act,tK,sK,lockK,okK){if(!(typeof SERVER!="undefined"&&SERVER&&USER))return "";
  if(!USER.owner)return `<p class="mu" style="font-size:calc(12px*var(--fz,1));margin-top:10px">${t((key=="ptiTrigEd"?canPtiTrig():key=="prioEd"?canPrio():key=="intEd"?canInt():key=="stEd"?canSt():key=="pkDel"?canPkDel():key=="pkSend"?canPkSend():key=="pinMove"?canPinMove():canComp())?okK:lockK)}</p>`;
- const ed=S[key]||[];return `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--ln)"><div class="lbl">${t(tK)}</div><p class="mu" style="margin-top:0;font-size:calc(12px*var(--fz,1))">${t(sK)}</p><div style="display:flex;flex-wrap:wrap;gap:6px">${S.team.filter(m=>!m.owner&&m.r!="driver").map(m=>`<button class="tmc ${ed.includes(m.id)?"":"off"}" data-a="${act}" data-id="${m.id}">${ed.includes(m.id)?ic("check",11):""}<span>${esc(m.n)}</span><span class="mu" style="font-size:calc(10px*var(--fz,1))">${t(m.r=="admin"?"tm_admin":"tm_member")}</span></button>`).join("")||`<span class="mu">–</span>`}</div></div>`}
+ const ed=S[key]||[];return `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--ln)"><div class="lbl">${t(tK)}</div><p class="mu" style="margin-top:0;font-size:calc(12px*var(--fz,1))">${t(sK)}</p><div style="display:flex;flex-wrap:wrap;gap:6px">${S.team.filter(m=>!m.owner&&m.r!="driver"&&m.r!="viewer").map(m=>`<button class="tmc ${ed.includes(m.id)?"":"off"}" data-a="${act}" data-id="${m.id}">${ed.includes(m.id)?ic("check",11):""}<span>${esc(m.n)}</span><span class="mu" style="font-size:calc(10px*var(--fz,1))">${t(roleKey(m.r))}</span></button>`).join("")||`<span class="mu">–</span>`}</div></div>`}
 const prEdPanel=()=>edPanel("prioEd","prEd","pr_ed_t","pr_ed_s","pr_lock","pr_allowed"),compEdPanel=()=>edPanel("compEd","coEd","co_ed_t","co_ed_s","co_lock","co_allowed");
 const edTog=(key,el,onK,offK)=>{const id=el.dataset.id,m=S.team.find(x=>x.id==id);if(!m)return;const ed=(S[key]||[]).slice(),i=ed.indexOf(id);if(i<0)ed.push(id);else ed.splice(i,1);S[key]=ed;save();toast(t(i<0?onK:offK,m.n));page()};
 A.prEd=el=>edTog("prioEd",el,"pr_ed_on","pr_ed_off");const inEdPanel=()=>edPanel("intEd","inEd","in_ed_t","in_ed_s","in_lock","in_allowed");A.inEd=el=>edTog("intEd",el,"in_ed_on","in_ed_off");A.coEd=el=>edTog("compEd",el,"co_ed_on","co_ed_off");
@@ -3081,19 +3081,19 @@ ${inactive?`<button class="b bs" data-a="usrToggle" data-id="${u.id}">${t("tm_re
 ${!inactive&&adm?`<button class="b bs ${u.permEdit?"bp":""}" data-a="tmPerm" data-id="${u.id}" title="${esc(t("tm_perm_h"))}" aria-pressed="${!!u.permEdit}">${ic("pen",12)} ${t("tm_perm")}</button>`:""}${u.online?`<button class="b bs" data-a="tmOut" data-id="${u.id}">${t("tm_out")}</button>`:""}<button class="bi" data-a="phLock" data-id="${u.id}" title="${esc(t(u.avLock?"ph_blocked":"ph_allowed"))}" aria-label="${esc(t(u.avLock?"ph_blocked":"ph_allowed"))}" style="${u.avLock?"color:var(--rd)":""}">${ic(u.avLock?"camoff":"cam",14)}</button>${ib("tmMail","tm_mail_t","mail")}${ib("usrReset","tm_reset","key")}${ib("usrEdit","tm_more","user")}`
   :(ced||dis)?(ced?ib("usrEdit","tm_more","user"):"")+(dis?`<button class="b bs" data-a="usrToggle" data-id="${u.id}">${t(inactive?"tm_react":"sv_dis")}</button>`:"")
   :me?`<button class="bi" data-a="acEdit" data-k="name" aria-label="${t("sv_edit")}">${ic("pen",15)}</button>`:"";
- return `<div class="tmr" style="${inactive?"opacity:.75":""}">${own||me?`<button class="avb" data-a="phPick" data-id="${u.id}" title="${esc(t("ph_change"))}" aria-label="${esc(t("ph_change"))}">${avatar({n:u.name,c:col})}</button>`:avatar({n:u.name,c:col})}<div class="tmi"><div><b>${esc(u.name)}</b> ${u.owner?`<span class="tmro" style="background:color-mix(in srgb,var(--ac) 18%,transparent);color:var(--ac)">${t("tm_owner")}</span>`:`<span class="tmro" style="background:var(--p2);color:var(--mu)">${t(adm?"tm_admin":"tm_member")}</span>`} ${me?`<span class="mu">${t("tm_you")}</span>`:""}${u.test?tag("test","var(--am)"):""}${u.disabled?tag(t("sv_dis_t"),"var(--rd)"):""}</div><div class="mu" style="font-size:calc(12px*var(--fz,1));margin-top:2px">${[own?seenH(u):"",u.tg?`<a href="https://t.me/${esc(u.tg)}" target="_blank" rel="noopener" style="color:var(--ac)">${ic("send",11)} @${esc(u.tg)}</a>`:"",u.noMail?`<span class="tmro" style="background:color-mix(in srgb,var(--am) 18%,transparent);color:var(--am)">${t("tm_noemail")}</span>`:esc(u.email||"")].filter(Boolean).join(" · ")}</div></div><div class="row" style="gap:8px;flex-wrap:nowrap;align-items:center">${act}</div><div class="tmch">${chips}</div></div>`}
+ return `<div class="tmr" style="${inactive?"opacity:.75":""}">${own||me?`<button class="avb" data-a="phPick" data-id="${u.id}" title="${esc(t("ph_change"))}" aria-label="${esc(t("ph_change"))}">${avatar({n:u.name,c:col})}</button>`:avatar({n:u.name,c:col})}<div class="tmi"><div><b>${esc(u.name)}</b> ${u.owner?`<span class="tmro" style="background:color-mix(in srgb,var(--ac) 18%,transparent);color:var(--ac)">${t("tm_owner")}</span>`:`<span class="tmro" style="background:var(--p2);color:var(--mu)">${t(roleKey(u.role))}</span>`} ${me?`<span class="mu">${t("tm_you")}</span>`:""}${u.test?tag("test","var(--am)"):""}${u.disabled?tag(t("sv_dis_t"),"var(--rd)"):""}</div><div class="mu" style="font-size:calc(12px*var(--fz,1));margin-top:2px">${[own?seenH(u):"",u.tg?`<a href="https://t.me/${esc(u.tg)}" target="_blank" rel="noopener" style="color:var(--ac)">${ic("send",11)} @${esc(u.tg)}</a>`:"",u.noMail?`<span class="tmro" style="background:color-mix(in srgb,var(--am) 18%,transparent);color:var(--am)">${t("tm_noemail")}</span>`:esc(u.email||"")].filter(Boolean).join(" · ")}</div></div><div class="row" style="gap:8px;flex-wrap:nowrap;align-items:center">${act}</div><div class="tmch">${chips}</div></div>`}
 function teamBody(){
  if(SERVER){const own=USER&&USER.owner,isA=USER&&USER.role=="admin";
-  if(!isA)return `<p class="mu" style="margin-top:0">${t("tm_s")} <a href="#drivers" data-a="nav" data-v="drivers">${t("drivers")}</a> ${t("tm_s2")}</p>`+S.team.filter(m=>!m.owner&&m.r!="driver").map(m=>`<div class="tmr">${avatar({n:m.n,c:m.c})}<div class="tmi"><div><b>${esc(m.n)}</b> ${m.owner?`<span class="tmro" style="background:color-mix(in srgb,var(--ac) 18%,transparent);color:var(--ac)">${t("tm_owner")}</span>`:`<span class="tmro" style="background:var(--p2);color:var(--mu)">${t(m.r=="admin"?"tm_admin":"tm_member")}</span>`} ${USER&&m.id==USER.id?`<span class="mu">${t("tm_you")}</span>`:""}</div>${m.tg?`<div class="mu" style="font-size:calc(12px*var(--fz,1));margin-top:2px"><a href="https://t.me/${esc(m.tg)}" target="_blank" rel="noopener" style="color:var(--ac)">${ic("send",11)} @${esc(m.tg)}</a></div>`:""}</div></div>`).join("");
+  if(!isA)return `<p class="mu" style="margin-top:0">${t("tm_s")} <a href="#drivers" data-a="nav" data-v="drivers">${t("drivers")}</a> ${t("tm_s2")}</p>`+S.team.filter(m=>!m.owner&&m.r!="driver").map(m=>`<div class="tmr">${avatar({n:m.n,c:m.c})}<div class="tmi"><div><b>${esc(m.n)}</b> ${m.owner?`<span class="tmro" style="background:color-mix(in srgb,var(--ac) 18%,transparent);color:var(--ac)">${t("tm_owner")}</span>`:`<span class="tmro" style="background:var(--p2);color:var(--mu)">${t(roleKey(m.r))}</span>`} ${USER&&m.id==USER.id?`<span class="mu">${t("tm_you")}</span>`:""}</div>${m.tg?`<div class="mu" style="font-size:calc(12px*var(--fz,1));margin-top:2px"><a href="https://t.me/${esc(m.tg)}" target="_blank" rel="noopener" style="color:var(--ac)">${ic("send",11)} @${esc(m.tg)}</a></div>`:""}</div></div>`).join("");
   if(!PG.users&&!PG.usersBusy)loadUsers();if(PG.invites===undefined&&!PG.invBusy)loadInvites();
   const src=(PG.users||[]).filter(u=>u.role!="driver").map(u=>({id:u.id,name:u.name,username:u.username,email:u.email,noMail:u.noMail,role:u.role,owner:u.owner,disabled:u.disabled,color:u.color,co:u.companies,test:u.test,totp:u.totp,avatar:u.avatar,online:u.online,avLock:u.avLock,lastIn:u.lastIn,lastIp:u.lastIp,lastUa:u.lastUa,tg:u.tg,permEdit:u.permEdit})),
    act=src.filter(u=>!u.disabled),off=src.filter(u=>u.disabled),nm=own?act.filter(u=>u.noMail).length:0,
-   invs=PG.invites||[],invB=invs.length?`<div style="border:1px dashed var(--ln);border-radius:10px;padding:10px 12px;margin-top:12px"><div class="mu" style="font-size:calc(11px*var(--fz,1));letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px">${t("iv_pend")}</div>${invs.map(i=>`<div class="row" style="flex-wrap:nowrap;padding:5px 0"><div style="flex:1;min-width:0"><b>${esc(i.email)}</b> <span class="tmro" style="background:var(--p2);color:var(--mu)">${t(i.role=="admin"?"tm_admin":"tm_member")}</span> <span class="mu" style="font-size:calc(12px*var(--fz,1))">${t("iv_until",new Date(i.expires_at).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}))}</span></div><button class="bi" data-a="ivRevoke" data-id="${i.id}" title="${esc(t("iv_revoke"))}" aria-label="${esc(t("iv_revoke"))}">${ic("x",14)}</button></div>`).join("")}</div>`:"";
+   invs=PG.invites||[],invB=invs.length?`<div style="border:1px dashed var(--ln);border-radius:10px;padding:10px 12px;margin-top:12px"><div class="mu" style="font-size:calc(11px*var(--fz,1));letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px">${t("iv_pend")}</div>${invs.map(i=>`<div class="row" style="flex-wrap:nowrap;padding:5px 0"><div style="flex:1;min-width:0"><b>${esc(i.email)}</b> <span class="tmro" style="background:var(--p2);color:var(--mu)">${t(roleKey(i.role))}</span> <span class="mu" style="font-size:calc(12px*var(--fz,1))">${t("iv_until",new Date(i.expires_at).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}))}</span></div><button class="bi" data-a="ivRevoke" data-id="${i.id}" title="${esc(t("iv_revoke"))}" aria-label="${esc(t("iv_revoke"))}">${ic("x",14)}</button></div>`).join("")}</div>`:"";
   return `${nm?`<div class="tmn">${ic("info",14)} ${t("tm_nomail",nm)}</div>`:""}<p class="mu" style="margin-top:0">${t("tm_s")} <a href="#drivers" data-a="nav" data-v="drivers">${t("drivers")}</a> ${t("tm_s2")}${own||USER.permEdit?" "+t("tm_s3"):""}</p>${own||USER.permEdit?"":`<p class="mu">${t("tm_adm_note")}</p>`}
 ${act.map(u=>tmRow(u,isA,false)).join("")||`<div class="mu">–</div>`}
 ${off.length?`<div class="tmr" style="padding:10px 0"><button class="b bs" data-a="tmInact">${ic("chev",12)} ${t("tm_inact")} <b>${off.length}</b></button></div>${PG.tmOff?off.map(u=>tmRow(u,isA,true)).join(""):""}`:""}
 ${invB}<div class="row" style="margin-top:12px"><button class="b" data-a="tmInvite">${ic("link",14)} ${t("tm_inv")}</button><button class="b bp" data-a="tmUser">${ic("plus",14)} ${t("tm_addu")}</button></div>`}
- return `<p class="mu" style="margin-top:0">${t("tm_s")} <a href="#drivers" data-a="nav" data-v="drivers">${t("drivers")}</a> ${t("tm_s2")}</p>${S.team.map((m,i)=>`<div class="row" style="padding:8px 0;border-top:1px solid var(--ln);flex-wrap:nowrap">${avatar(m)}<div style="flex:1"><b>${esc(m.n)}</b> ${m.id=="u1"||m.u==S.user?`<span class="mu">(${t("tm_you")})</span>`:""}${m.test?tag("test","var(--am)"):""}<div class="mu" style="font-size:calc(12px*var(--fz,1))">${esc(m.m)} · ${m.owner?t("tm_owner"):t(m.r=="admin"?"tm_admin":"tm_member")}</div></div><button class="bi" data-a="tmRemove" data-n="${i}" aria-label="${t("tm_remove")}">${ic("trash",15)}</button></div>`).join("")}<div class="row" style="margin-top:12px"><button class="b" data-a="tmInvite">${ic("link",14)} ${t("tm_inv")}</button><button class="b" data-a="tmTest">${t("tm_tests")}</button><button class="b bp" data-a="tmUser">${ic("plus",14)} ${t("tm_addu")}</button></div>`}
+ return `<p class="mu" style="margin-top:0">${t("tm_s")} <a href="#drivers" data-a="nav" data-v="drivers">${t("drivers")}</a> ${t("tm_s2")}</p>${S.team.map((m,i)=>`<div class="row" style="padding:8px 0;border-top:1px solid var(--ln);flex-wrap:nowrap">${avatar(m)}<div style="flex:1"><b>${esc(m.n)}</b> ${m.id=="u1"||m.u==S.user?`<span class="mu">(${t("tm_you")})</span>`:""}${m.test?tag("test","var(--am)"):""}<div class="mu" style="font-size:calc(12px*var(--fz,1))">${esc(m.m)} · ${m.owner?t("tm_owner"):t(roleKey(m.r))}</div></div><button class="bi" data-a="tmRemove" data-n="${i}" aria-label="${t("tm_remove")}">${ic("trash",15)}</button></div>`).join("")}<div class="row" style="margin-top:12px"><button class="b" data-a="tmInvite">${ic("link",14)} ${t("tm_inv")}</button><button class="b" data-a="tmTest">${t("tm_tests")}</button><button class="b bp" data-a="tmUser">${ic("plus",14)} ${t("tm_addu")}</button></div>`}
 let tsU=null;function toastU(m,fn,ms){const e=$("#ts");e.className="";e.innerHTML=esc(m)+`<button data-a="tsUndo">${t("tm_undo")}</button>`;e.style.display="block";tsU=fn;clearTimeout(tsT);tsT=setTimeout(()=>{e.style.display="none";tsU=null},ms||7000)}
 A.tsUndo=()=>{const f=tsU;tsU=null;$("#ts").style.display="none";f&&f()};
 A.tmOut=async el=>{const u=(PG.users||[]).find(x=>x.id==el.dataset.id);if(!u)return;const r=await api("POST","/api/users/"+u.id+"/signout",{});if(r.s==200){toast(t("tm_outd",u.name));PG.users=null;page()}else toast(t("sv_forbid"),"er")};
@@ -3101,7 +3101,7 @@ A.tmInact=()=>{PG.tmOff=!PG.tmOff;page()};
 const usrPatch=async(id,body)=>{const r=await api("PATCH","/api/users/"+id,body);return r};
 const usrReload=async()=>{PG.users=null;await loadRemote();shellRefresh()};
 A.tmRole=async el=>{const u=(PG.users||[]).find(x=>x.id==el.dataset.id),nr=el.dataset.v;if(!u||u.role==nr)return;const old=u.role,r=await usrPatch(u.id,{role:nr});
- if(r.s==200){await usrReload();toastU(t("tm_now",u.name,t(nr=="admin"?"tm_admin":"tm_member")),async()=>{await usrPatch(u.id,{role:old});await usrReload()})}else toast(t("sv_forbid"),"er")};
+ if(r.s==200){await usrReload();toastU(t("tm_now",u.name,t(roleKey(nr))),async()=>{await usrPatch(u.id,{role:old});await usrReload()})}else toast(t("sv_forbid"),"er")};
 A.tmCo=async el=>{const u=(PG.users||[]).find(x=>x.id==el.dataset.id),c=compOf(el.dataset.co);if(!u||!c)return;const all=S.comps.map(x=>x.id),cur=u.companies||all,had=cur.includes(c.id),next=had?cur.filter(x=>x!=c.id):[...cur,c.id],val=n=>all.every(x=>n.includes(x))?null:n,old=u.companies||null;
  const r=await usrPatch(u.id,{companies:val(next)});if(r.s==200){u.companies=val(next);await usrReload();toastU(t(had?"tm_nosee":"tm_sees",u.name,c.n),async()=>{await usrPatch(u.id,{companies:old});await usrReload()})}else toast(t("sv_forbid"),"er")};
 A.tmOpen=el=>{PG.tmOpen=PG.tmOpen==el.dataset.id?null:el.dataset.id;page()};
@@ -3148,7 +3148,7 @@ A.tgSave=async()=>{save();if(SERVER&&canInt()){await flushNow();const r=await ap
 A.tplSend2=async()=>{if(!SERVER||!canInt()){toast(t("tg_nosend"),"er");return}await flushNow();const r=await api("POST","/api/tg/send-now");const ok=r.s==200&&r.j&&r.j.ok;toast(ok?t("tgc_sent"):errT(r,"tgc_none",1),ok?"":"er")};
 
 /* ----- deep link: /invoices?id=... opens that invoice once ----- */
-function deepOpen(){if(!SERVER||!S.in)return;let id=null;try{id=new URLSearchParams(location.search).get("id")}catch(e){}if(!id)return;
+function deepOpen(){if(!SERVER||!S.in)return;if(ISS_DL){const q=ISS_DL;ISS_DL=null;try{history.replaceState(null,"","/issues")}catch(e){}if(V=="issues"){if(byId(DB.issues,q))issueForm(q);else toast(t("dl_gone_i"),"er")}return}let id=null;try{id=new URLSearchParams(location.search).get("id")}catch(e){}if(!id)return;
  if(V=="invoices"&&byId(DB.inv,id)){try{history.replaceState(null,"",location.pathname)}catch(e){}A.openInv({dataset:{id}})}else if(V=="invoices"){try{history.replaceState(null,"",location.pathname)}catch(e){}toast(t("dl_gone"),"er")}}
 Object.assign(D,{dl_gone:["That invoice was not found. It may have been deleted, or it belongs to another company.","Bu invoice topilmadi. U o‘chirilgan yoki boshqa kompaniyaniki bo‘lishi mumkin.","Этот счёт не найден. Возможно, он удалён или относится к другой компании."]});
 /* ----- show/hide eye on every password field ----- */
@@ -3299,7 +3299,7 @@ function lsOpen(id,pre){const tr=byId(DB.trucks,id);if(!tr)return;const plans=DB
   else if(!note){$("#ls_n").classList.add("bad");toast(t("ls_need"),"er");return}
   const miP=mi!==""?mi:(plan&&date==today()&&tr.miles!==""&&tr.miles!=null?String(tr.miles):"");   // a plan marked done today without a number: the truck's miles now
   if(plan&&(!plan.lastDate||date>=plan.lastDate)){plan.lastDate=date;if(miP!=="")plan.lastMi=miP}
-  const sr={id:uid(),truck:tr.id,plan:name,date,mi:miP,cost,vendor,note,by:meName()};DB.svc.push(sr);if($("#ls_inv")&&$("#ls_inv").checked)sfSvcInv(sr,tr);
+  const sr={id:uid(),truck:tr.id,plan:name,date,mi:miP,cost,vendor,note,by:meName(),...(plan&&plan.pm?{pm:1}:{})};DB.svc.push(sr);if($("#ls_inv")&&$("#ls_inv").checked)sfSvcInv(sr,tr);
   if(mi!==""&&+mi>=0&&(tr.miles===""||tr.miles==null||+mi>=+tr.miles))mhAdd(tr,mi,"service",date==today()?null:new Date(date+"T12:00:00").toISOString(),tr.miles);
   closeMd();if($("#plans")&&typeof DR!="undefined"&&DR.tid==tr.id)$("#plans").innerHTML=plansHTML(tr.id);refresh();toast(t("ls_saved"))};
  $("#ls_s").onclick=ok;$(".mdl").addEventListener("keydown",e=>{if(e.key=="Enter"&&(e.metaKey||e.ctrlKey)){e.preventDefault();ok()}})}
@@ -4349,7 +4349,7 @@ function pmForm(id){const tr=byId(DB.trucks,id);if(!tr)return;const r=pmRow(tr);
   post:r.auto?`<div class="note" style="font-size:calc(12px*var(--fz,1))">${t("pm_f_auto",nfm(r.sam))}</div>`:"",
   check:o=>{if(r.auto&&o.src=="dash"&&!r.dash&&(o.dash===""||r.sam==null))return r.sam==null?t("pm_dash_nosam"):t("pm_dash_need");for(const k of ["cur","last","int","dash"])if(o[k]!==undefined&&o[k]!==""&&(!isFinite(+o[k])||+o[k]<0))return "✗ "+k;if(!(+o.int>0))return "✗";return null},
   onSave:o=>{let p=pmPlan(tr);if(!p){p={id:uid(),truck:tr.id,name:"PM service",pm:1,everyMi:25000,everyDays:"",lastMi:"",lastDate:""};DB.plans.push(p)}
-   const same=String(o.last)===String(r.last??"");p.everyMi=Math.round(+o.int)||25000;p.lastMi=o.last===""?"":Math.round(+o.last);p.lastDate=same&&r.date&&o.date==today()?r.date:(o.date||"");/* a new PM mileage = today unless another day is picked; only a note changed keeps the old date */p.note=String(o.note||"").trim().slice(0,300);
+   const same=String(o.last)===String(r.last??"");p.everyMi=Math.round(+o.int)||25000;p.lastMi=o.last===""?"":Math.round(+o.last);p.lastDate=same&&r.date&&o.date==today()?r.date:(o.date||"");/* a new PM mileage = today unless another day is picked; only a note changed keeps the old date */p.note=String(o.note||"").trim().slice(0,300);thPmKeep(p,r,same);
    if(r.auto){if(o.src=="dash"){if(o.dash!==""&&o.dash!==undefined&&r.sam!=null)p.off=Math.round(+o.dash)-r.sam;p.src="dash"}else{p.src="samsara";delete p.off}}
    if(!r.auto&&o.cur!==undefined&&o.cur!==""&&String(Math.round(+o.cur))!==String(tr.miles)){const prev=tr.miles;mhAdd(tr,o.cur,"edit",null,prev);tr.miles=String(Math.round(+o.cur));tr.miAt=new Date().toISOString()}
    closeDr();refresh()}})}
@@ -4471,11 +4471,11 @@ const vlResL=(L,v)=>{const s=vlS(),all=L.map((x,i)=>[x,i]),act=all.filter(p=>!vl
  btn=n?`<button class="b bs" data-a="vlOld">${esc(t(s.showOld?"vl_old_hide":"vl_old_show",n))}</button>`:"";
  if(!vis.length)return `<div class="mu" style="margin-top:10px">${L.length?t("vl_old_none",n):t("vl_none")}</div>${btn?`<div class="vlres" style="margin-top:6px">${btn}</div>`:""}`;
  return `<div class="vlres">${vis.map(([x,i])=>`<button class="b${vlOpen(x,v)?" on":""}" data-a="vlPick" data-i="${i}" ${v?'data-v="1"':""}${vlOpen(x,v)?' aria-pressed="true"':""}>${ic(x.kind=="trailer"?"box":"truck",14)} <b>${esc(x.name)}</b>${x.num&&x.num!=x.name?` <span class="mu">· ${esc(x.num)}</span>`:""}<span class="mu" style="font-size:calc(11px*var(--fz,1))"> · ${esc(x.accN)}</span>${vlCo(x)}${vlAmb(x,V0)}${vlSeen(x)}</button>`).join("")}${btn}</div>`};
-function vlVideoH(){const s=vlS(),ed=pageMode("vlib")=="edit",x=s.vsel,now=new Date(Date.now()-10*60e3),loc=new Date(now.getTime()-now.getTimezoneOffset()*60e3).toISOString().slice(0,16);
+function vlVideoH(){const s=vlS(),ed=pageMode("vlib")=="edit",rq=ed||(typeof vwOn=="function"&&vwOn()&&pageMode("vlib")!="none"),x=s.vsel,now=new Date(Date.now()-10*60e3),loc=new Date(now.getTime()-now.getTimezoneOffset()*60e3).toISOString().slice(0,16);
  const lens=[[10,"10 s"],[20,"20 s"],[30,"30 s"],[45,"45 s"],[60,"1 min"],[120,"2 min"],[180,"3 min"],[300,"5 min"],[600,"10 min"]];
- const form=!ed?"":`<div class="card cp" style="margin-top:14px"><p class="mu" style="margin:0 0 12px;font-size:calc(12.5px*var(--fz,1))">${t("vl_v_s")}</p>
+ const form=!rq?"":`<div class="card cp" style="margin-top:14px"><p class="mu" style="margin:0 0 12px;font-size:calc(12.5px*var(--fz,1))">${t("vl_v_s")}</p>
 <div class="fd"><label>${t("vl_trk")}</label>${x?`<div class="row" style="gap:8px"><span class="tag" style="font-size:calc(13px*var(--fz,1));padding:6px 10px">${ic("truck",14)} <b>${esc(x.name)}</b>${x.num&&x.num!=x.name?" · "+esc(x.num):""}</span><button class="bi" data-a="vlClearV" aria-label="${esc(t("close"))}">${ic("x",14)}</button></div>`:`<div class="row" style="gap:8px;flex-wrap:nowrap"><input id="vl_vq" data-enter="vlFindV" value="${esc(s.vq)}" placeholder="${esc(t("vl_qv"))}" style="max-width:280px"><button class="b" data-a="vlFindV">${ic("srch",13)} ${t("vl_find")}</button></div>${vlRes(s.vres,1)}`}</div>
-<div class="vlg"><div class="fd"><label>${t("vl_when")}</label><input id="vl_t" data-c="vlF" type="datetime-local" value="${esc(s.vt||loc)}" max="${esc(new Date(Date.now()-new Date().getTimezoneOffset()*60e3).toISOString().slice(0,16))}"></div>
+<div class="vlg"><div class="fd"><label>${t("vl_when")}</label><input id="vl_t" data-c="vlF" type="datetime-local" step="1" value="${esc(s.vt||loc)}" max="${esc(new Date(Date.now()-new Date().getTimezoneOffset()*60e3).toISOString().slice(0,16))}"></div>
 <div class="fd"><label>${t("vl_len")}</label><select id="vl_len" data-c="vlF">${lens.map(([v,l])=>`<option value="${v}" ${(s.vlen||30)==v?"selected":""}>${l}${v<=60?" · HD":""}</option>`).join("")}</select></div>
 <div class="fd"><label>${t("vl_cams")}</label><select id="vl_cams" data-c="vlF">${[["road","vl_road"],["driver","vl_drv"],["both","vl_both"]].map(([v,l])=>`<option value="${v}" ${(s.vcams||"road")==v?"selected":""}>${t(l)}</option>`).join("")}</select></div></div>
 <div class="row" style="gap:18px;margin-top:12px;flex-wrap:wrap">${[["vl_au","vl_audio",s.vau!==false],["vl_sp","vl_speed",!!s.vsp],["vl_st","vl_stamp",s.vst!==false]].map(([id,l,on])=>`<label class="ck" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="${id}" data-c="vlF" ${on?"checked":""}> ${t(l)}</label>`).join("")}</div>
@@ -4596,14 +4596,14 @@ function secTabsIn(c){const g=Object.keys(MTABS).find(k=>MTABS[k].includes(V));i
 A.pfOpen=el=>{go("profile");PG.pft=el.dataset.v;page()};
 
 /* ---------- Issues: their own page (a tab of Maintenance) ---------- */
-PAGES.issues=()=>{const {L,cnt}=issueList(),fl=PG.fl||"open",so=PG.so||"prio";
- let rows;if(!L.length)rows=`<div class="em" style="padding:26px">${fl=="closed"?t("no_closed"):t("no_open")} ${fl!="open"?`<a href="#" data-a="issueTab" data-v="open">${t("show_open")}</a>`:""}</div>`;
+PAGES.issues=()=>{smKick();const {L,cnt}=issueList(),fl=PG.fl||"open",so=PG.so||"prio";
+ let rows;if(fl=="sam")rows=smRows();else if(!L.length)rows=`<div class="em" style="padding:26px">${fl=="closed"?t("no_closed"):t("no_open")} ${fl!="open"?`<a href="#" data-a="issueTab" data-v="open">${t("show_open")}</a>`:""}</div>`;
  else if(PG.grp){const g={};L.forEach(i=>{const n=(member(i.owner)||{n:t("unassigned")}).n;(g[n]=g[n]||[]).push(i)});rows=Object.entries(g).map(([n,a])=>`<div class="gh">${esc(n)} · ${a.length}</div>${a.map(issueRow).join("")}`).join("")}
  else rows=L.map(issueRow).join("");
- return `<div class="pg w"><div class="card"><div class="ch"><h2>${t("issues")}</h2>${tabsH([["open",t("i_open"),cnt.open],["high",t("i_high"),cnt.high],...(USER&&USER.id?[["mine",t("my_tab"),cnt.mine]]:[]),["owner",t("i_owner"),cnt.owner],["sched",t("i_sched"),cnt.sched],["closed",t("i_closed"),cnt.closed]],fl,"issueTab")}<span class="sp"></span>
+ return `<div class="pg w"><div class="card"><div class="ch"><h2>${t("issues")}</h2>${tabsH([["open",t("i_open"),cnt.open],["high",t("i_high"),cnt.high],...(USER&&USER.id?[["mine",t("my_tab"),cnt.mine]]:[]),["owner",t("i_owner"),cnt.owner],["sched",t("i_sched"),cnt.sched],["closed",t("i_closed"),cnt.closed],...(smOn()?[["sam",t("i_sam"),smCnt()]]:[])],fl,"issueTab")}<span class="sp"></span>
 <div class="gs pw" style="width:220px;display:block">${ic("srch",15)}<input id="iq" data-i="iq" value="${esc(PG.iq||"")}" placeholder="${esc(t("i_search"))}" aria-label="${esc(t("i_search"))}"></div>
 <div class="pw"><button class="b" data-a="pop" data-p="view">${ic("filter",14)} ${t("view")}</button>${PG.pop=="view"?`<div class="pop" style="right:0;top:38px;width:240px;padding:6px">${[["prio","s_prio"],["new","s_new"],["old","s_old"]].map(([v,k])=>`<button class="pi" data-a="issueSort" data-v="${v}">${so==v?ic("check",14):'<span style="width:14px"></span>'} ${t(k)}</button>`).join("")}<button class="pi" data-a="issueGrp">${PG.grp?ic("check",14):'<span style="width:14px"></span>'} ${t("s_grp")}</button><button class="pi" data-a="managePrio" style="border-top:1px solid var(--ln)">${ic("flag",14)} ${t("s_man")}</button></div>`:""}</div>
-<button class="b bp" data-a="newIssue">${ic("plus",15)} ${t("new_issue")}</button></div>${rows}</div></div>`};
+${isqOn()?`<button class="b" data-a="isqOpen">${ic("send",14)} ${t("isq_btn")}</button>`:""}<button class="b bp" data-a="newIssue">${ic("plus",15)} ${t("new_issue")}</button></div>${rows}</div></div>`};
 
 /* ---------- Today = "needs attention today": only cards that have something; every row opens the thing in one click ---------- */
 const tdCard=(icon,title,n,body,btn,cls)=>`<div class="card tdc ${cls||""}"><div class="ch"><h2>${ic(icon,16)} ${title}</h2>${n!=null?`<span class="tg">${n}</span>`:""}<span class="sp"></span>${btn||""}</div>${body}</div>`;
@@ -4644,9 +4644,9 @@ planState=function(p,tr){const W=pmWarn(),nm=p.lastMi!==""&&p.lastMi!=null&&+p.e
  const dash=typeof pmDash=="function"&&pmDash(tr,p),miles=tr&&tr.miles!==""&&tr.miles!=null&&isFinite(+tr.miles)?+tr.miles+(dash?+p.off:0):null,rm=nm!=null&&miles!=null?nm-miles:null,rd=nd?dd(nd):null;let st="ok";
  if((rm!=null&&rm<0)||(rd!=null&&rd<0))st="over";else if((rm!=null&&rm<=W.mi)||(rd!=null&&rd<=W.days))st="soon";return{st,rm,rd,nm,nd}};
 {const _r=pmRow;pmRow=function(tr){const r=_r(tr);if(r.p){const s=planState({...r.p,everyMi:r.int,lastMi:r.last},tr);r.st=r.left==null&&!(r.p.lastDate&&+r.p.everyDays)?"none":s.st=="over"?"over":s.st=="soon"?"urg":"ok"}return r}}
-A.pmWarnEd=()=>{const W=pmWarn();modal({title:t("pm_warn_t"),icon:"bell",w:420,body:`<p class="mu" style="margin-top:0">${t("pm_warn_s")}</p><div class="fg"><div class="fd h"><label>${t("pm_warn_mi")}</label><input id="pw_mi" type="number" min="100" step="100" value="${W.mi}"></div><div class="fd h"><label>${t("pm_warn_d")}</label><select id="pw_d">${[...new Set([30,14,7,W.days])].sort((a,b)=>b-a).map(n=>`<option value="${n}" ${n==W.days?"selected":""}>${t("pm_warn_dn",n)}</option>`).join("")}</select></div></div>`,foot:`<button class="b" data-a="mdClose">${t("cancel")}</button><button class="b bp" data-a="pmWarnSave">${t("save")}</button>`})};
-A.pmWarnSave=()=>{const mi=Math.round(+($("#pw_mi")||{}).value||0),d=Math.round(+($("#pw_d")||{}).value||0);if(!(mi>=100&&mi<=100000&&d>=1&&d<=365))return toast(t("pm_warn_bad"),"er");S.pmWarn={mi,days:d};closeMd();refresh();toast(t("saved"))};
-const pmWarnBtn=()=>{const W=pmWarn(),ok=isAdm();return `<button class="b bs" ${ok?`data-a="pmWarnEd"`:"disabled"} title="${esc(t("pm_warn_s"))}">${ic("bell",13)} ${t("pm_warn_b",nf(W.mi),W.days)}</button>`};
+A.pmWarnEd=()=>{if(!canCfg())return;const W=pmWarn();modal({title:t("pm_warn_t"),icon:"bell",w:420,body:`<p class="mu" style="margin-top:0">${t("pm_warn_s")}</p><div class="fg"><div class="fd h"><label>${t("pm_warn_mi")}</label><input id="pw_mi" type="number" min="100" step="100" value="${W.mi}"></div><div class="fd h"><label>${t("pm_warn_d")}</label><select id="pw_d">${[...new Set([30,14,7,W.days])].sort((a,b)=>b-a).map(n=>`<option value="${n}" ${n==W.days?"selected":""}>${t("pm_warn_dn",n)}</option>`).join("")}</select></div></div>`,foot:`<button class="b" data-a="mdClose">${t("cancel")}</button><button class="b bp" data-a="pmWarnSave">${t("save")}</button>`})};
+A.pmWarnSave=()=>{if(!canCfg())return;const mi=Math.round(+($("#pw_mi")||{}).value||0),d=Math.round(+($("#pw_d")||{}).value||0);if(!(mi>=100&&mi<=100000&&d>=1&&d<=365))return toast(t("pm_warn_bad"),"er");S.pmWarn={mi,days:d};closeMd();refresh();toast(t("saved"))};
+const pmWarnBtn=()=>{const W=pmWarn(),ok=canCfg();return `<button class="b bs" ${ok?`data-a="pmWarnEd"`:"disabled"} title="${esc(t("pm_warn_s"))}">${ic("bell",13)} ${t("pm_warn_b",nf(W.mi),W.days)}</button>`};
 
 /* ---------- Settings: "My account" and "Company settings", one section at a time ---------- */
 const PF_ME=["acc","app"],PF_CO=["int","comp","team","prio","pacc","flds","mods","log","data","ai"];
@@ -4663,8 +4663,8 @@ A.pfGo=el=>{PG.pft=el.dataset.v;page();const c=$("#c");if(c)c.scrollTop=0};
 {const _pp2=PAGES.profile;PAGES.profile=()=>{PG.after=pfTabs;let h=_pp2();PG.after=pfTabs;const i=h.lastIndexOf("</div></div></div>");if(i>0)h=h.slice(0,i)+secH("mods","pf_mods",modsBody())+(USER&&USER.owner?secH("log","pf_log",`<div id="pflog"><div class="mu">${t("loading")}</div></div>`):"")+(USER&&USER.owner?secH("data","pf_data",dataBody()):"")+secH("ai","tb_ai","")+h.slice(i);return h}}
 PAGES.companies=()=>{PG.pft="comp";return PAGES.profile()};
 // modules
-function modsBody(){const on=k=>!S.mods||S.mods[k]!==false,ed=isAdm();return `<p class="mu" style="margin-top:0">${t("mods_s")}</p>${MODS.map(([k,l])=>`<label class="row" style="padding:9px 0;border-top:1px solid var(--ln);gap:10px;flex-wrap:nowrap"><button type="button" class="tog ${on(k)?"on":""}" data-a="modTog" data-v="${k}" role="switch" aria-checked="${on(k)}" aria-label="${esc(t(l))}" ${ed?"":"disabled"}><i></i></button><span style="flex:1"><b>${t(l)}</b><div class="mu" style="font-size:calc(12px*var(--fz,1))">${t("mod_"+k)}</div></span></label>`).join("")}`}
-A.modTog=el=>{if(!isAdm())return;const k=el.dataset.v;S.mods={...(S.mods||{})};if(S.mods[k]===false)delete S.mods[k];else S.mods[k]=false;refresh()};
+function modsBody(){const on=k=>!S.mods||S.mods[k]!==false,ed=canCfg();return `<p class="mu" style="margin-top:0">${t("mods_s")}</p>${MODS.map(([k,l])=>`<label class="row" style="padding:9px 0;border-top:1px solid var(--ln);gap:10px;flex-wrap:nowrap"><button type="button" class="tog ${on(k)?"on":""}" data-a="modTog" data-v="${k}" role="switch" aria-checked="${on(k)}" aria-label="${esc(t(l))}" ${ed?"":"disabled"}><i></i></button><span style="flex:1"><b>${t(l)}</b><div class="mu" style="font-size:calc(12px*var(--fz,1))">${t("mod_"+k)}</div></span></label>`).join("")}`}
+A.modTog=el=>{if(!canCfg())return;const k=el.dataset.v;S.mods={...(S.mods||{})};if(S.mods[k]===false)delete S.mods[k];else S.mods[k]=false;refresh()};
 // activity log: who did what, when — with filters and CSV
 function auditLabel(x){const m=String(x||"").split("/"),c=m[0],id=m[1],o=(DB[c]||[]).find(r=>r.id==id);if(!o)return t("al_c_"+c)||c;if(c=="plans"){const tr=byId(DB.trucks,o.truck);return (o.pm?"PM":o.name||t("al_c_plans"))+(tr?" · "+t("pk_truck")+" "+tr.num:"")}if(c=="docs"){const u=o.kind=="truck"?byId(DB.trucks,o.uid):byId(DB.trailers,o.uid);return (o.title||t("dt_"+o.type))+(u?" · "+u.num:"")}
  if(c=="park"){const u=parkUnit(o);return t("pk_unit").split("/")[0].trim()+" "+(u?u.num:"")+(o.loc?" · "+o.loc:"")}if(c=="inv")return t("pkv_inv")+" "+money(o.amt)+(o.num?" #"+o.num:"");if(c=="trucks")return t("pk_truck")+" "+o.num;if(c=="trailers")return t("pk_trailer")+" "+o.num;if(c=="issues")return t("issue")+": "+(o.title||o.desc||"");if(c=="drivers")return o.name;if(c=="vend")return o.name;return c}
@@ -4813,7 +4813,7 @@ A.vpPdf=()=>{closePops();pdfOf(A.vpCsv,t("violations"))};
  const cols=["reg","ins","ann","perm","other"].filter(ty=>U.some(u=>docReqOf(u.kind).includes(ty)||u.docs.some(d=>d.type==ty))||["reg","ann"].includes(ty));
  const cell=(u,ty)=>{const D2=u.docs.filter(d=>d.type==ty);if(!D2.length){const req=docReqOf(u.kind).includes(ty);return `<td><button class="b bs ${req?"dcmiss":""}" data-a="addDocFor" data-k="${u.kind}" data-id="${u.id}" data-t="${ty}" title="${esc(t("d_add"))}">${req?t("d_miss1"):"+"}</button></td>`}
   return `<td>${D2.map(d=>{const st=docSt(d);return `<button class="tg" data-a="openDoc" data-id="${d.id}" style="cursor:pointer;color:${st=="over"?"var(--rd)":st=="soon"?"var(--am)":"var(--gn)"};border-color:currentColor" title="${esc(d.title||t("dt_"+d.type))}">${d.exp?fd(d.exp):"✓"}${(d.files||[]).length>1?" · "+d.files.length:""}</button>`}).join(" ")}</td>`};
- return `<div class="pg w"><div class="row" style="margin:4px 0 14px"><h1 style="margin:0;font-size:calc(20px*var(--fz,1));flex:1">${t("documents")}</h1><div class="gs" style="width:220px;display:block">${ic("srch",15)}<input data-i="dcQ" value="${esc(s.q)}" placeholder="${esc(t("d_q"))}" aria-label="${esc(t("d_q"))}"></div><select class="sel" style="width:auto;padding:8px 30px 8px 11px;font-size:calc(13px*var(--fz,1))" data-c="dcSort" aria-label="${esc(t("t_sort"))}">${[["exp",t("d_sort_exp")],["unit",t("d_sort_unit")]].map(([v,l])=>`<option value="${v}" ${(s.sort||"exp")==v?"selected":""}>${l}</option>`).join("")}</select>${isAdm()?`<button class="b" data-a="docReqEd" title="${esc(t("d_req_s"))}">${ic("cog",14)} ${t("d_req_b")}</button>`:""}<button class="b" data-a="dcCsv">${ic("dl",14)} CSV</button><button class="b" data-a="dcPdf">${ic("file",14)} PDF</button><button class="b" data-a="dcBulk">${ic("up2",14)} ${t("d_bulk")}</button><button class="b bp" data-a="addDoc">${ic("plus",14)} ${t("d_add")}</button></div>
+ return `<div class="pg w"><div class="row" style="margin:4px 0 14px"><h1 style="margin:0;font-size:calc(20px*var(--fz,1));flex:1">${t("documents")}</h1><div class="gs" style="width:220px;display:block">${ic("srch",15)}<input data-i="dcQ" value="${esc(s.q)}" placeholder="${esc(t("d_q"))}" aria-label="${esc(t("d_q"))}"></div><select class="sel" style="width:auto;padding:8px 30px 8px 11px;font-size:calc(13px*var(--fz,1))" data-c="dcSort" aria-label="${esc(t("t_sort"))}">${[["exp",t("d_sort_exp")],["unit",t("d_sort_unit")]].map(([v,l])=>`<option value="${v}" ${(s.sort||"exp")==v?"selected":""}>${l}</option>`).join("")}</select>${canCfg()?`<button class="b" data-a="docReqEd" title="${esc(t("d_req_s"))}">${ic("cog",14)} ${t("d_req_b")}</button>`:""}<button class="b" data-a="dcCsv">${ic("dl",14)} CSV</button><button class="b" data-a="dcPdf">${ic("file",14)} PDF</button><button class="b" data-a="dcBulk">${ic("up2",14)} ${t("d_bulk")}</button><button class="b bp" data-a="addDoc">${ic("plus",14)} ${t("d_add")}</button></div>
 <div style="margin-bottom:12px" class="row">${vt}<span style="width:8px"></span>${tabsH([["all",t("d_units"),n.all],["exp",t("d_exp"),n.exp],["soon",t("d_30",warnDays()),n.soon],["miss",t("d_miss"),n.miss]],s.f,"dcTab")}</div>
 ${!U.length?`<div class="card">${empty("folder",t("d_empty"))}</div>`:L.length?(view=="cards"?dcCardsH(L):`<div class="card tw"><table data-cog="dct"><tr><th>${t("d_unit")}</th>${cols.map(c=>`<th>${t("dt_"+c)}</th>`).join("")}</tr>${L.map(u=>`<tr class="rw" data-co="${esc(u.co)}" data-uk="${esc(u.kind+":"+u.id)}"><td style="white-space:nowrap"><b>${ic(u.kind=="truck"?"truck":"box",14)} ${esc(u.num)}</b></td>${cols.map(c=>cell(u,c)).join("")}</tr>`).join("")}</table></div>`):`<div class="em" style="padding:40px">${t("d_nomatch")}</div>`}</div>`}}
 A.dcView=el=>{dcS().view=el.dataset.v;sv("tf2_dcv",el.dataset.v);page()};
@@ -4821,8 +4821,8 @@ A.dcView=el=>{dcS().view=el.dataset.v;sv("tf2_dcv",el.dataset.v);page()};
 const dcNext=u=>{const L=u.docs.map(d=>d.exp?dd(d.exp):null).filter(n=>n!=null&&!isNaN(n));return L.length?Math.min(...L):1e9};
 const dcCmp=s=>(s.sort||"exp")=="unit"?(a,b)=>(a.kind==b.kind?0:a.kind=="truck"?-1:1)||natCmp(a.num,b.num):(a,b)=>dcNext(a)-dcNext(b)||(a.kind==b.kind?0:a.kind=="truck"?-1:1)||natCmp(a.num,b.num);
 C.dcSort=el=>{dcS().sort=el.value;page()};
-A.docReqEd=()=>{if(!isAdm())return;modal({title:t("d_req_t"),icon:"folder",w:460,body:`<p class="mu" style="margin-top:0">${t("d_req_s")}</p>${["truck","trailer"].map(k=>`<div class="lbl" style="margin-top:12px">${t(k=="truck"?"trucks":"trailers")}</div><div class="row" style="gap:6px 18px;flex-wrap:wrap">${DOC_REQ_T.map(ty=>`<label class="ck"><input type="checkbox" class="dq" data-k="${k}" data-t="${ty}" ${docReqCfg(k).includes(ty)?"checked":""}> ${t("dt_"+ty)}</label>`).join("")}</div>`).join("")}`,foot:`<button class="b" data-a="mdClose">${t("cancel")}</button><button class="b bp" data-a="docReqSave">${t("save")}</button>`})};
-A.docReqSave=()=>{const o={truck:[],trailer:[]};$$(".dq").forEach(c=>{if(c.checked)o[c.dataset.k].push(c.dataset.t)});S.docReq=o;closeMd();refresh();toast(t("saved"))};
+A.docReqEd=()=>{if(!canCfg())return;modal({title:t("d_req_t"),icon:"folder",w:460,body:`<p class="mu" style="margin-top:0">${t("d_req_s")}</p>${["truck","trailer"].map(k=>`<div class="lbl" style="margin-top:12px">${t(k=="truck"?"trucks":"trailers")}</div><div class="row" style="gap:6px 18px;flex-wrap:wrap">${DOC_REQ_T.map(ty=>`<label class="ck"><input type="checkbox" class="dq" data-k="${k}" data-t="${ty}" ${docReqCfg(k).includes(ty)?"checked":""}> ${t("dt_"+ty)}</label>`).join("")}</div>`).join("")}`,foot:`<button class="b" data-a="mdClose">${t("cancel")}</button><button class="b bp" data-a="docReqSave">${t("save")}</button>`})};
+A.docReqSave=()=>{if(!canCfg())return;const o={truck:[],trailer:[]};$$(".dq").forEach(c=>{if(c.checked)o[c.dataset.k].push(c.dataset.t)});S.docReq=o;closeMd();refresh();toast(t("saved"))};
 A.addDocFor=el=>{const u=el.dataset.k=="truck"?byId(DB.trucks,el.dataset.id):byId(DB.trailers,el.dataset.id);if(!u)return;docForm();setTimeout(()=>{const a=$("#f_unit"),b=$("#f_type");if(a){a.value=u.num;a.dispatchEvent(new Event("input"))}if(b)b.value=el.dataset.t},80)};
 /* Shops Map list: 60 places at a time (was 300 cards and ~900 buttons at once); "Show more" adds the next 60 */
 {const _h=vnPlHtml;vnPlHtml=function(){VM.plRest=0;const h=_h.apply(this,arguments);return h+(VM.plRest>0?`<button class="b bs" data-a="vnMore" style="width:100%;margin:8px 0">${t("vn_more",VM.plRest)}</button>`:"")}}
@@ -6052,8 +6052,8 @@ A.sfHist=async el=>{const r=await api("GET","/api/history?c="+encodeURIComponent
 document.head.insertAdjacentHTML("beforeend",`<style id="v6undo">#sfu{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:8px 8px 8px 16px;border-radius:10px;font-weight:600;z-index:91;display:none;gap:12px;align-items:center;max-width:calc(92vw/var(--uz,1));box-shadow:0 8px 30px rgba(0,0,0,.4)}#sfu.on{display:flex}#sfu button{background:var(--bg);color:var(--tx);border:0;border-radius:7px;padding:6px 12px;font-weight:700;cursor:pointer;font-size:inherit}@media(max-width:700px){#sfu{bottom:auto;top:66px;left:12px;right:12px;transform:none;width:auto;max-width:none;justify-content:space-between}}</style>`);
 let SFV={},SFU={fn:null,t:null};
 const sfNm=x=>{const s=recName(x);return s?esc(s):""};
-function sfUndoShow(msg,fn,ms){let b=$("#sfu");if(!b){b=document.createElement("div");b.id="sfu";b.setAttribute("role","status");document.body.appendChild(b)}
- SFU.fn=fn;b.innerHTML=`<span>${msg}</span><button type="button" data-a="sfUndo">${t("sf_undo")}</button>`;b.classList.add("on");const ts=$("#ts");if(ts)ts.style.display="none";clearTimeout(SFU.t);SFU.t=setTimeout(sfUndoHide,ms||7000)}
+function sfUndoShow(msg,fn,ms,ex){let b=$("#sfu");if(!b){b=document.createElement("div");b.id="sfu";b.setAttribute("role","status");document.body.appendChild(b)}
+ SFU.fn=fn;b.innerHTML=`<span>${msg}</span><button type="button" data-a="sfUndo">${t("sf_undo")}</button>${ex||""}`;b.classList.add("on");const ts=$("#ts");if(ts)ts.style.display="none";clearTimeout(SFU.t);SFU.t=setTimeout(sfUndoHide,ms||7000)}
 function sfUndoHide(){clearTimeout(SFU.t);SFU.fn=null;const b=$("#sfu");if(b)b.classList.remove("on")}
 A.sfUndo=()=>{const f=SFU.fn;sfUndoHide();if(f){try{f()}catch(e){}}};
 function sfWatch(){if(typeof SERVER=="undefined"||!SERVER||!USER||!S.in||!SNAP||!SNAP.rec)return;
@@ -6063,9 +6063,9 @@ function sfWatch(){if(typeof SERVER=="undefined"||!SERVER||!USER||!S.in||!SNAP||
  if(gone.length){const f=gone[0];let nm="";try{nm=recName(JSON.parse(f.j))}catch(e){}
   sfUndoShow(gone.length==1?t("sf_del1",esc((t("sf_c1_"+f.c)+" "+nm).trim())):t("sf_deln",gone.length),()=>{gone.forEach(g=>{try{const o=JSON.parse(g.j);if(!(DB[g.c]||[]).some(x=>x.id==o.id)){DB[g.c].push(o);SFV[g.c+":"+o.id]=g.j}delete SFV["del:"+g.c+":"+g.id]}catch(e){}});refresh();toast(t("sf_undone"))});return}
  if(edits.length&&edits.length<=4){const ae=document.activeElement,typing=ae&&/INPUT|TEXTAREA/.test(ae.tagName)&&!ae.closest("#dr")&&!ae.closest("#md");if(typing)return;
-  let msg=t("sf_sv");   // an issue that was closed or opened again says so
-  if(edits.length==1&&edits[0].c=="issues"){try{const w=JSON.parse(edits[0].was),n=byId(DB.issues,edits[0].id);if(n&&w.status!=n.status)msg=t(n.status=="closed"?"sf_iss_closed":"sf_iss_reopened")}catch(e){}}
-  sfUndoShow(msg,()=>{edits.forEach(e=>{try{const o=JSON.parse(e.was),L=DB[e.c],i=L.findIndex(x=>x.id==e.id);if(i>=0){L[i]=o;SFV[e.c+":"+e.id]=e.was}}catch(x){}});refresh();toast(t("sf_undone"))},6000)}}
+  let msg=t("sf_sv"),ex="";   // an issue that was closed or opened again says so
+  if(edits.length==1&&edits[0].c=="issues"){try{const w=JSON.parse(edits[0].was),n=byId(DB.issues,edits[0].id);if(n&&w.status!=n.status){msg=t(n.status=="closed"?"sf_iss_closed":"sf_iss_reopened");if(n.status=="closed"&&!(n.cmt||[]).some(c=>c&&c.k=="done"&&Date.now()-(+c.at||0)<15000))ex=`<button type="button" data-a="isnNote" data-id="${esc(n.id)}">${t("is_addnote")}</button>`}}catch(e){}}
+  sfUndoShow(msg,()=>{edits.forEach(e=>{try{const o=JSON.parse(e.was),L=DB[e.c],i=L.findIndex(x=>x.id==e.id);if(i>=0){L[i]=o;SFV[e.c+":"+e.id]=e.was}}catch(x){}});refresh();toast(t("sf_undone"))},6000,ex)}}
 {const _ss=serverSave;serverSave=function(){try{sfWatch()}catch(e){}return _ss.apply(this,arguments)}}
 /* <<< v6:opsui */
 /* >>> v6:a1 */
@@ -6093,7 +6093,7 @@ sf_iss_closed:["Issue closed","Issue yopildi","Проблема закрыта"]
 document.head.insertAdjacentHTML("beforeend",`<style id="v6a1">.sfnear{margin-top:5px;font-size:calc(12px*var(--fz,1));color:var(--mu)}.sfnear .sfnb{background:transparent;border:1px solid var(--ln);border-radius:6px;padding:2px 8px;margin:0 2px;color:var(--ac);font:inherit;font-weight:700;cursor:pointer}.sfnear .sfnb small{color:var(--mu);font-weight:400}</style>`);
 
 /* the Undo bar and the old undo toast must not show together: the Undo bar waits one tick and steps aside when a toast already has its own Undo */
-{const _show=sfUndoShow;sfUndoShow=function(msg,fn,ms){setTimeout(()=>{if(typeof tsU!="undefined"&&tsU)return;_show(msg,fn,ms)},0)}}
+{const _show=sfUndoShow;sfUndoShow=function(msg,fn,ms,ex){setTimeout(()=>{if(typeof tsU!="undefined"&&tsU)return;_show(msg,fn,ms,ex)},0)}}
 
 /* a drawer remembers which record it holds (the delete question names it) and starts without a duplicate warning */
 {const _of=openForm;openForm=function(c){const r=_of.apply(this,arguments);try{DR.sfCtx=SF_H&&SF_H[1]?SF_H.slice():null;DR.sfDupSig=null}catch(e){}return r}}
@@ -6181,7 +6181,7 @@ sf_st_to:["Stage: {0}","Bosqich: {0}","Этап: {0}"],
 sf_age_open:["Open {0} days","{0} kundan beri ochiq","Открыта {0} дн."],sf_age_fixed:["Fixed in {0} days","{0} kunda hal qilindi","Решено за {0} дн."],sf_age_today:["Opened today","Bugun ochildi","Открыта сегодня"],sf_fix_today:["Fixed the same day","Shu kunning o‘zida hal qilindi","Решено в тот же день"],
 sf_repeat:["Repeat","Takror","Повтор"],sf_repeat_n:["The same problem on this unit {0} days ago.","Shu unitda bu muammo {0} kun oldin ham bo‘lgan.","Та же проблема на этом юните {0} дн. назад."],sf_repeat_see:["Open that issue","O‘sha muammoni ochish","Открыть ту проблему"],
 sf_from_tg:["From the driver in Telegram: {0}","Telegramda haydovchidan: {0}","От водителя в Telegram: {0}"],
-sf_cmt_t:["Comments","Izohlar","Комментарии"],sf_cmt_ph:["Write a comment…","Izoh yozing…","Напишите комментарий…"],sf_cmt_add:["Add","Qo‘shish","Добавить"],sf_cmt_none:["No comments yet.","Hozircha izoh yo‘q.","Комментариев пока нет."],sf_cmt_gone:["Comment removed","Izoh o‘chirildi","Комментарий удалён"],sf_hist_t:["History","Tarix","История"],
+sf_cmt_t:["Work notes — what was done","Ish yozuvlari — nima qilindi","Заметки о работе — что сделано"],sf_cmt_ph:["What was checked or fixed? Write it here…","Nima tekshirildi yoki tuzatildi? Shu yerga yozing…","Что проверили или починили? Напишите здесь…"],sf_cmt_add:["Add note","Yozuv qo‘shish","Добавить заметку"],sf_cmt_none:["No notes yet. Whoever works on this issue writes here what was done.","Hozircha yozuv yo‘q. Muammo ustida ishlagan kishi bu yerga nima qilinganini yozadi.","Заметок пока нет. Кто работает над проблемой, пишет здесь, что сделано."],sf_cmt_gone:["Note removed","Yozuv o‘chirildi","Заметка удалена"],sf_hist_t:["History","Tarix","История"],
 sf_cost_t:["Costs","Xarajatlar","Расходы"],sf_cost_none:["No invoice is linked to this issue yet.","Bu muammoga hali invoice bog‘lanmagan.","К этой проблеме пока не привязан счёт."],sf_cost_inv:["Create invoice","Invoice yaratish","Создать счёт"],sf_cost_total:["Total {0}","Jami {0}","Итого {0}"],
 sf_tgl_t:["Message language","Xabarlar tili","Язык сообщений"],sf_tgl_h:["The language of new-issue, reminder and document messages. A company can have its own (Companies).","Yangi muammo, eslatma va hujjat xabarlari tili. Har bir kompaniya o‘z tilini tanlashi mumkin (Kompaniyalar).","Язык сообщений о новых проблемах, напоминаний и документов. У каждой компании может быть свой (Компании)."],
 sf_tgl_def:["Same as the bot","Bot bilan bir xil","Как у бота"],sf_tgl_co:["Message language of this company","Shu kompaniya xabarlari tili","Язык сообщений этой компании"],
@@ -6221,7 +6221,8 @@ function sfStageSet(i,v){if(sfStageOf(i)==v)return false;
  i.stAt=Date.now();delete i.snz;recLog(i,"stage_"+v);return true}
 C.sfStage=el=>{const i=byId(DB.issues,el.dataset.id);if(!i)return;const was={status:i.status,stage:i.stage,closedAt:i.closedAt,closedBy:i.closedBy,stAt:i.stAt,snz:i.snz,log:i.log},v=el.value;
  if(!sfStageSet(i,v))return;refresh();
- toastU(t("sf_st_to",t("sf_st_"+v)),()=>{["status","stage","closedAt","closedBy","stAt","snz","log"].forEach(k=>{if(was[k]===undefined)delete i[k];else i[k]=was[k]});refresh()},6000)};
+ toastU(t("sf_st_to",t("sf_st_"+v)),()=>{["status","stage","closedAt","closedBy","stAt","snz","log"].forEach(k=>{if(was[k]===undefined)delete i[k];else i[k]=was[k]});refresh()},6000);
+ if(v=="done"){const ts=$("#ts");if(ts)ts.insertAdjacentHTML("beforeend",`<button data-a="isnNote" data-id="${esc(i.id)}">${t("is_addnote")}</button>`)}};
 
 /* ---- how long, and has it happened before ---- */
 const sfAgeD=i=>{const a=+i.created||Date.now(),b=i.status=="closed"&&i.closedAt?+i.closedAt:Date.now();return Math.max(0,Math.floor((b-a)/864e5))};
@@ -6239,21 +6240,18 @@ const sfCost=i=>sfInvs(i).reduce((a,x)=>a+(+x.amt||0),0);
 /* ---- one row of the Issues list (also on Today and the unit pages) ---- */
 issueRow=function(i){const p=effPrio(i),m=member(i.owner),st=sfStageOf(i),closed=i.status=="closed",d=sfAgeD(i),ac=sfAgeCls(i),rp=closed?null:sfRepeat(i),cc=(i.cmt||[]).length,pc=(i.files||[]).length,cost=sfCost(i);
  const chips=[!closed&&d>=1?`<span class="sfc ${ac}" title="${esc(t("sf_age_open",d))}">${ic("clock",11)} ${d}d</span>`:"",rp?`<span class="sfc y" title="${esc(t("sf_repeat_n",rp.days))}">${esc(t("sf_repeat"))}</span>`:"",cc?`<span class="sfc">${ic("msg",11)} ${cc}</span>`:"",pc?`<span class="sfc">${ic("paperclip",11)} ${pc}</span>`:"",cost?`<span class="sfc g">${esc(money(cost))}</span>`:""].filter(Boolean).join("");
- return `<div class="ir" data-a="openIssue" data-id="${i.id}">${dot(p.c)}<div class="t"><b>${esc(i.title||i.desc)}</b>${i.title&&i.desc?`<small class="mu">${esc(i.desc)}</small>`:""}${closed?`<small style="color:var(--gn);display:block;margin-top:2px">${ic("check",11)} ${t("cl_by",esc(i.closedBy||"–"),i.closedAt?fd(ymd(new Date(i.closedAt))):"–")}${i.created&&i.closedAt?" · "+esc(d<1?t("sf_fix_today"):t("sf_age_fixed",d)):""}</small>`:""}${chips?`<div class="sfch">${chips}</div>`:""}</div>${tag(p.n,p.c)}${m?avatar(m):`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${t("unassigned")}</span>`}${i.sched?`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${ic("sun",12)} ${fd(i.sched)}</span>`:`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${fd(ymd(new Date(i.created)))}</span>`}<span data-a="noop"><select class="sfst s-${st}" data-c="sfStage" data-id="${i.id}" aria-label="${esc(t("sf_st_l"))}">${SF_ST.map(v=>`<option value="${v}"${v==st?" selected":""}>${esc(t("sf_st_"+v))}</option>`).join("")}</select></span><button class="b bs" data-a="toggleIssue" data-id="${i.id}">${t(closed?"reopen":"close_issue")}</button></div>`};
+ return `<div class="ir" data-a="openIssue" data-id="${i.id}">${dot(p.c)}<div class="t"><b>${esc(i.title||i.desc)}</b>${i.title&&i.desc?`<small class="mu">${esc(i.desc)}</small>`:""}${closed?`<small style="color:var(--gn);display:block;margin-top:2px">${ic("check",11)} ${t("cl_by",esc(i.closedBy||"–"),i.closedAt?fd(ymd(new Date(i.closedAt))):"–")}${i.created&&i.closedAt?" · "+esc(d<1?t("sf_fix_today"):t("sf_age_fixed",d)):""}</small>`:""}${chips?`<div class="sfch">${chips}</div>`:""}${isnLast(i)}</div>${tag(p.n,p.c)}${m?avatar(m):`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${t("unassigned")}</span>`}${i.sched?`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${ic("sun",12)} ${fd(i.sched)}</span>`:`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${fd(ymd(new Date(i.created)))}</span>`}<span data-a="noop"><select class="sfst s-${st}" data-c="sfStage" data-id="${i.id}" aria-label="${esc(t("sf_st_l"))}">${SF_ST.map(v=>`<option value="${v}"${v==st?" selected":""}>${esc(t("sf_st_"+v))}</option>`).join("")}</select></span><button class="b bs" data-a="toggleIssue" data-id="${i.id}">${t(closed?"reopen":"close_issue")}</button></div>`};
 
 /* ---- the issue form: stage, how long, repeat, costs / invoice (above); photos (a field); comments + history (below) ---- */
 function sfIssPre(i){if(!i)return"";const d=sfAgeD(i),ac=sfAgeCls(i),rp=i.status=="closed"?null:sfRepeat(i),st=sfStageOf(i),inv=sfInvs(i),tot=sfCost(i);
  const age=i.status=="closed"?(d<1?t("sf_fix_today"):t("sf_age_fixed",d)):(d<1?t("sf_age_today"):t("sf_age_open",d));
- return `<div class="sfinfo"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="sfc ${ac}">${ic("clock",12)} ${esc(age)}</span>${rp?`<span class="sfc y">${esc(t("sf_repeat"))}</span>`:""}${i.src=="tg"?`<span class="sfc">${ic("send",11)} ${esc(t("sf_from_tg",i.tgBy||"–"))}</span>`:""}</div>
+ return `<div class="sfinfo"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="sfc ${ac}">${ic("clock",12)} ${esc(age)}</span>${rp?`<span class="sfc y">${esc(t("sf_repeat"))}</span>`:""}${i.src=="tg"?`<span class="sfc">${ic("send",11)} ${esc(t("sf_from_tg",i.tgBy||"–"))}</span>`:""}<button type="button" class="b bs" data-a="isLink" data-id="${i.id}" style="margin-left:auto">${ic("link",12)} ${t("is_link")}</button></div>
  ${rp?`<div class="mu" style="margin-top:6px;font-size:calc(12.5px*var(--fz,1))">${esc(t("sf_repeat_n",rp.days))} <button type="button" class="lnk" data-a="sfRepSee" data-id="${rp.j.id}" style="color:var(--ac);font-weight:600">${esc(t("sf_repeat_see"))}</button></div>`:""}
  <div class="lbl">${t("sf_st_l")}</div><select id="sfstg" name="stage" style="width:100%">${SF_ST.map(v=>`<option value="${v}"${v==st?" selected":""}>${esc(t("sf_st_"+v))}</option>`).join("")}</select>
  <div class="lbl">${ic("receipt",13)} ${t("sf_cost_t")}</div>${inv.length?inv.map(x=>`<div class="sfinv"><button type="button" class="lnk" data-a="sfOpenInv" data-id="${x.id}" style="color:var(--ac);font-weight:600">#${esc(x.num||"–")}</button><span>${esc(x.vendor||"")}</span><span class="mu">${x.date?fd(x.date):""}</span><b style="margin-left:auto">${esc(money(x.amt))}</b></div>`).join("")+`<div class="sfinv" style="justify-content:flex-end"><b>${esc(t("sf_cost_total",money(tot)))}</b></div>`:`<div class="mu">${t("sf_cost_none")}</div>`}
  <div style="margin-top:8px"><button type="button" class="b bs" data-a="sfIssInv">${ic("plus",13)} ${t("sf_cost_inv")}</button></div></div>`}
-function sfCmH(i){const L=(i&&i.cmt)||[];return L.length?L.map((c,k)=>`<div class="sfcmi"><div class="row" style="gap:8px;flex-wrap:nowrap"><b>${esc(c.by||"–")}</b><span class="mu" style="font-size:calc(11.5px*var(--fz,1))">${esc(sfDate(c.at))}</span>${(c.by==meName()||isOwnerU())?`<button type="button" class="bi" style="margin-left:auto" data-a="sfCmtDel" data-n="${k}" aria-label="${esc(t("del"))}">${ic("x",13)}</button>`:""}</div><div style="white-space:pre-wrap;word-break:break-word">${esc(c.txt)}</div></div>`).join(""):`<div class="mu">${t("sf_cmt_none")}</div>`}
-function sfIssPost(i){if(!i)return"";const lg=logH(i);return `<div class="sfpost"><div class="lbl">${ic("msg",13)} ${t("sf_cmt_t")}</div><div id="sfcm">${sfCmH(i)}</div><div class="row" style="gap:8px;align-items:flex-start;flex-wrap:nowrap;margin-top:8px"><textarea id="sfcmt" rows="2" maxlength="500" placeholder="${esc(t("sf_cmt_ph"))}" style="flex:1"></textarea><button type="button" class="b bp" data-a="sfCmtAdd">${t("sf_cmt_add")}</button></div><div id="sfhist">${lg?`<div class="lbl" style="margin-top:14px">${t("sf_hist_t")}</div>${lg}`:""}</div></div>`}
-function sfCmRedraw(){const i=byId(DB.issues,DR.issueId),e=$("#sfcm");if(!i||!e)return;e.innerHTML=sfCmH(i);const h=$("#sfhist");if(h){const lg=logH(i);h.innerHTML=lg?`<div class="lbl" style="margin-top:14px">${t("sf_hist_t")}</div>${lg}`:""}}
-A.sfCmtAdd=()=>{const i=byId(DB.issues,DR.issueId),e=$("#sfcmt");if(!i||!e)return;const v=e.value.trim().slice(0,500);if(!v){e.focus();return}
- i.cmt=[...(i.cmt||[]),{at:Date.now(),by:meName(),txt:v}].slice(-100);e.value="";refresh();sfCmRedraw()};
+A.sfCmtAdd=()=>{const i=byId(DB.issues,DR.issueId),e=$("#sfcmt");if(!i||!e)return;if(!isnPush(i,e.value)){e.focus();return}
+ e.value="";refresh();sfCmRedraw()};
 A.sfCmtDel=el=>{const i=byId(DB.issues,DR.issueId);if(!i||!Array.isArray(i.cmt))return;const k=+el.dataset.n,c=i.cmt[k];if(!c||!(c.by==meName()||isOwnerU()))return;
  i.cmt=i.cmt.filter((_,x)=>x!=k);if(!i.cmt.length)delete i.cmt;refresh();sfCmRedraw();toastU(t("sf_cmt_gone"),()=>{i.cmt=[...(i.cmt||[])];i.cmt.splice(k,0,c);refresh();sfCmRedraw()},6000)};
 A.sfRepSee=el=>{const id=el.dataset.id;closeDr();setTimeout(()=>issueForm(id),30)};
@@ -6265,8 +6263,8 @@ A.sfIssInv=()=>{const i=byId(DB.issues,DR.issueId);if(!i)return;const k=unitKey(
   const u=tk||tl;if(tk)set("tn",tk.num);if(tl)set("tl",tl.num);if(u&&u.company)set("nco",u.company);set("reason",why);
   const o=DR.cfg&&DR.cfg.onSave;if(o)DR.cfg.onSave=async v=>{const before=new Set(DB.inv.map(x=>x.id));await o(v);const nx=DB.inv.find(x=>!before.has(x.id));if(nx){nx.issue=i.id;i.inv=nx.id;recLog(i,"inv");refresh()}}},90)};
 function sfIssSave(i,r,stage,files,pre){const fl=parseFiles(files);
- if(i){Object.assign(i,r);if(fl.length)i.files=fl;else delete i.files;sfStageSet(i,SF_ST.includes(stage)?stage:sfStageOf(i))}
- else{const ni={id:uid(),created:Date.now(),status:"open",...r,...(fl.length?{files:fl}:{})};if(pre.insp)ni.insp=pre.insp;DB.issues.push(ni);if(pre.after)pre.after(ni)}}
+ if(i){const was=i.status;Object.assign(i,r);if(fl.length)i.files=fl;else delete i.files;sfStageSet(i,SF_ST.includes(stage)?stage:sfStageOf(i));const nb=$("#sfcmt");if(nb)isnPush(i,nb.value,was!="closed"&&i.status=="closed"?"done":"")}
+ else{const ni={id:uid(),created:Date.now(),cby:meName(),status:"open",...r,...(fl.length?{files:fl}:{})};if(pre.insp)ni.insp=pre.insp;DB.issues.push(ni);if(pre.after)pre.after(ni)}}
 
 /* ---- Settings → Telegram: the language of the bot's messages, quiet hours; a company's own language ---- */
 const SF_LNG=[["en","English"],["uz","O‘zbekcha"],["ru","Русский"]];
@@ -6777,15 +6775,15 @@ const rcSigned=n=>n==null?"–":(n>0?"+":n<0?"−":"")+Math.abs(n)+"%";
 const rcKpi=(l,v,s,tt)=>`<div class="rckt"${tt?` title="${esc(tt)}"`:""}><small>${esc(l)}</small><b>${v}</b><em>${s||""}</em></div>`;
 const rcCat=k=>D["r_t_"+k]?t("r_t_"+k):String(k);
 const rcBudCol=l=>l=="over"?"var(--rd)":l=="ok"?"var(--gn)":"var(--am)";
-function rcBudH(bs){const adm=isAdm()&&rcLive();
+function rcBudH(bs){const adm=canCfg()&&rcLive();
  const head=`<div class="row" style="margin-bottom:6px"><b>${esc(t("rc_b_t"))}</b><span class="sp"></span>${adm?`<button class="b bs" data-a="rcBud">${ic("pen",13)} ${esc(t("rc_b_set"))}</button>`:""}</div>`;
  if(!bs.length)return `<div class="card cp">${head}<span class="mu">${esc(t("rc_b_none"))}</span></div>`;
  return `<div class="card cp">${head}${bs.map(b=>{const col=rcBudCol(b.level),nm=b.co?(b.name||"–"):t("rc_b_all");
   return `<div class="rcbb"><span style="font-weight:600;overflow-wrap:anywhere">${b.co&&compOf(b.co)?dot(compOf(b.co).c)+" ":""}${esc(nm)}</span><div><div class="rcbr"><i style="width:${Math.min(100,b.pct)}%;background:${col}"></i></div><small class="mu">${esc(t("rc_b_used",money(b.spent),money(b.limit),b.pct))}${b.level!="ok"?` · <span style="color:${col};font-weight:600">${esc(t("rc_b_"+b.level))}</span>`:""}</small></div><span class="mu" style="text-align:right;font-size:calc(12px*var(--fz,1))">${b.level!="over"?esc(t("rc_b_proj",money(b.proj))):""}</span></div>`}).join("")}</div>`}
-A.rcBud=()=>{if(!isAdm())return;const bud=S.budget||{},cos=S.comps,f=(k,l,c)=>`<div class="fd"><label>${c?dot(c.c)+" ":""}${esc(l)}</label><input type="number" min="0" max="1000000000" step="100" inputmode="decimal" name="b_${esc(k)}" value="${bud[k]>0?esc(bud[k]):""}" placeholder="${esc(t("rc_b_ph"))}"></div>`;
+A.rcBud=()=>{if(!canCfg())return;const bud=S.budget||{},cos=S.comps,f=(k,l,c)=>`<div class="fd"><label>${c?dot(c.c)+" ":""}${esc(l)}</label><input type="number" min="0" max="1000000000" step="100" inputmode="decimal" name="b_${esc(k)}" value="${bud[k]>0?esc(bud[k]):""}" placeholder="${esc(t("rc_b_ph"))}"></div>`;
  modal({title:t("rc_b_t"),sub:esc(t("rc_b_s")),icon:"wallet",w:480,body:`<div class="fg" style="grid-template-columns:1fr">${f("all",t("rc_b_all"))}${cos.map(c=>f(c.id,c.n,c)).join("")}</div><div class="note" style="margin-top:8px;grid-column:auto">${esc(t("rc_b_hint"))}</div>`,
   foot:`<button class="b" data-a="mdClose">${t("cancel")}</button><button class="b bp" data-a="rcBudSave">${t("save")}</button>`})};
-A.rcBudSave=async()=>{const nb={};["all"].concat(S.comps.map(c=>c.id)).forEach(k=>{const e=$('#md [name="b_'+k+'"]'),v=e?parseFloat(e.value):NaN;if(isFinite(v)&&v>0)nb[k]=Math.min(1e9,Math.round(v*100)/100)});
+A.rcBudSave=async()=>{if(!canCfg())return;const nb={};["all"].concat(S.comps.map(c=>c.id)).forEach(k=>{const e=$('#md [name="b_'+k+'"]'),v=e?parseFloat(e.value):NaN;if(isFinite(v)&&v>0)nb[k]=Math.min(1e9,Math.round(v*100)/100)});
  S.budget=nb;save();closeMd();toast(t("rc_b_saved"));await rcSynced();rcDrop("costs");page()};
 
 function rcCosts(){const bar=rcBar("costs",{csv:true,pdf:true}),x=rcData("costs");if(x.ui)return bar+x.ui;const d=x.data,lw=S.lang;
@@ -6973,12 +6971,12 @@ C.rcFuelFile=async el=>{const f=el.files&&el.files[0];el.value="";if(!f)return;
  try{text=await f.text()}catch(e){RC.up={name:f.name,r:{s:0,j:null}};page();toast(t("rc_f_er_read"),"er");return}
  let r;try{await rcSynced();const x=await fetch("/api/fuel/import?name="+encodeURIComponent(f.name),{method:"POST",credentials:"same-origin",headers:{"Content-Type":"text/csv","X-Requested-With":"tf"},body:text});let j=null;try{j=await x.json()}catch(e){}r={s:x.status,j}}catch(e){r={s:0,j:null}}
  RC.up={name:f.name,r};rcDrop("fuel");page()};
-function rcFuelCfgH(d){const c=Object.assign({},d.cfg||{},S.fuel||{}),adm=isAdm();
+function rcFuelCfgH(d){const c=Object.assign({},d.cfg||{},S.fuel||{}),adm=canCfg();
  return `<div class="card cp"><div class="lbl">${esc(t("rc_f_rules"))}</div><p class="mu" style="margin:0 0 10px;font-size:calc(12.5px*var(--fz,1))">${esc(t("rc_f_rules_s",(d.cfg&&d.cfg.far)||30))}</p><div class="row" style="align-items:flex-end">
   <label class="rcf"><span>${t("rc_f_tank")}</span><input type="number" min="20" max="1000" step="10" data-c="rcFuelCfg" id="rcftank" value="${esc(c.tank||300)}"${adm?"":" disabled"}></label>
   <label class="rcf"><span>${t("rc_f_nfrom")}</span><input type="time" data-c="rcFuelCfg" id="rcfnf" value="${esc(c.nightFrom||"22:00")}"${adm?"":" disabled"}></label>
   <label class="rcf"><span>${t("rc_f_nto")}</span><input type="time" data-c="rcFuelCfg" id="rcfnt" value="${esc(c.nightTo||"04:30")}"${adm?"":" disabled"}></label></div></div>`}
-C.rcFuelCfg=async()=>{if(!isAdm())return;const tk=parseFloat(($("#rcftank")||{}).value),nf0=($("#rcfnf")||{}).value,nt=($("#rcfnt")||{}).value,ok=/^([01]\d|2[0-3]):[0-5]\d$/;
+C.rcFuelCfg=async()=>{if(!canCfg())return;const tk=parseFloat(($("#rcftank")||{}).value),nf0=($("#rcfnf")||{}).value,nt=($("#rcfnt")||{}).value,ok=/^([01]\d|2[0-3]):[0-5]\d$/;
  if(!(tk>=20&&tk<=1000)||!ok.test(nf0||"")||!ok.test(nt||"")){page();return}
  S.fuel={tank:Math.round(tk),nightFrom:nf0,nightTo:nt};save();toast(t("rc_f_rules_saved"));await rcSynced();rcDrop("fuel");page()};
 A.rcFuelChk=async el=>{if(el.disabled)return;el.disabled=true;let r;try{await rcSynced();r=await api("POST","/api/fuel/check",{},180000)}finally{el.disabled=false}
@@ -7635,6 +7633,7 @@ const VL_TR=[["today","vl_tr_today"],["yday","vl_tr_yday"],["24h","vl_tr_24h"],[
 const vlTrT=sec=>new Date(sec*1000).toLocaleString(LOC[S.lang]||"en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
 const vlTrDur=m0=>{const m=Math.max(0,Math.round(m0)),d=Math.floor(m/1440),h=Math.floor(m%1440/60),n=m%60;return d?`${d} ${t("vl_tr_d")} ${h} ${t("vl_tr_h")}`:h?`${h} ${t("vl_tr_h")} ${String(n).padStart(2,"0")} ${t("vl_tr_m")}`:`${n} ${t("vl_tr_m")}`};
 const vlTrRange=k=>{const n=Date.now(),d=new Date(n),y=d.getFullYear(),mo=d.getMonth(),da=d.getDate(),z=new Date(y,mo,da).getTime();   // "today" and "yesterday" are the person's own days
+ const dm=/^d:(\d{4})-(\d{2})-(\d{2})$/.exec(k);if(dm){const a=new Date(+dm[1],+dm[2]-1,+dm[3]).getTime();return[a,Math.min(n,new Date(+dm[1],+dm[2]-1,+dm[3]+1).getTime())]}
  return k=="today"?[z,n]:k=="yday"?[new Date(y,mo,da-1).getTime(),z]:k=="3d"?[n-3*864e5,n]:k=="7d"?[n-7*864e5,n]:[n-864e5,n]};
 // what the drawn trail belongs to: this Samsara vehicle, this period, this day (after midnight "today" is another trail)
 const vlTrKey=s=>{const x=s.sel,I=s.info;if(!x||!I||!I.sid||x.kind!="vehicle")return "";const d=new Date();return [I.sid,x.acc||I.acc||"",s.trR,d.getFullYear(),d.getMonth(),d.getDate()].join("|")};
@@ -7653,7 +7652,7 @@ function vlTrLoad(s,quiet,norender){const x=s.sel,I=s.info,rk=s.trR;if(!x||!I||!
   if(redraw&&s===PG.vl&&vlTrShown(s))page()})}
 // called when the unit's info has arrived: load the trail, or make a drawn one longer from time to time (periods that end now)
 function vlTrKick(s){const x=s.sel,I=s.info;if(!x||x.kind!="vehicle"||!I||!I.sid||!s.trR||s.trR=="off")return;const k=vlTrKey(s);
- if(s.trl&&s.trl.rk===k){if(s.trR!="yday"&&!s.trLd&&Date.now()-(s.trAt||0)>110e3)vlTrLoad(s,1);return}
+ if(s.trl&&s.trl.rk===k){if(s.trR!="yday"&&!/^d:/.test(s.trR)&&!s.trLd&&Date.now()-(s.trAt||0)>110e3)vlTrLoad(s,1);return}
  if(!(s.trLd&&s.trLdK===k))vlTrLoad(s,0,1)}
 A.vlTr=el=>{const s=vlS(),k=el.dataset.k;if(!k)return;s.trR=k;sv("tf2_vltr",k);s.vv=null;
  if(k=="off"){s.trl=null;s.trE="";s.trLd=0;s.tt=(s.tt||0)+1;page();return}
@@ -7702,5 +7701,555 @@ function vlTrDraw(m,el,s,g){if(!vlTrOK(s))return;const T=s.trl,P=T.pts;if(!P.len
  if(s.vv&&s.vv.k===k)m.setView(s.vv.c,s.vv.z,{animate:false});else{const b=L.latLngBounds(ll);b.extend(cur);m.fitBounds(b,{padding:[30,30],maxZoom:16,animate:false})}
  let ready=false;setTimeout(()=>{ready=true},700);m.on("moveend",()=>{if(!ready)return;const c=m.getCenter();s.vv={k,c:[c.lat,c.lng],z:m.getZoom()}})}
 /* <<< v6:vltr */
+/* >>> v6:is1 */
+/* ===== F4-1: work notes ("review") on an issue, the closing note, one link per issue ===== */
+const ISN_TXT=1000,ISN_N=150;
+// time in the viewer's own zone, with the zone's name, so a note written in Chicago reads correctly in Tashkent
+function isnWhen(v){try{return new Date(+v||v).toLocaleString(LOC[S.lang]||undefined,{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"})}catch(e){return String(v||"")}}
+// add a note to an issue; k = "done" marks the note written when the issue was closed
+function isnPush(i,v,k){v=String(v||"").trim().slice(0,ISN_TXT);if(!i||!v)return false;
+ const n={at:Date.now(),by:meName(),txt:v};if(k)n.k=k;
+ i.cmt=[...(Array.isArray(i.cmt)?i.cmt:[]),n].slice(-ISN_N);
+ while(i.cmt.length>1&&JSON.stringify(i).length>90000)i.cmt.shift();   // a record may not pass 100 000 characters
+ return true}
+// notes + what happened to the issue (stage changes, close, reopen), newest first
+function isnFeed(i){const F=[];
+ (Array.isArray(i&&i.cmt)?i.cmt:[]).forEach((c,n)=>{if(c)F.push({at:+c.at||0,e:0,c,n})});
+ (Array.isArray(i&&i.log)?i.log:[]).forEach(x=>{if(x)F.push({at:+x.at||0,e:1,x})});
+ if(i&&i.created)F.push({at:+i.created||0,e:2,x:{act:"new",by:i.cby||i.tgBy||"",at:i.created}});
+ return F.sort((a,b)=>b.at-a.at||(b.e-a.e))}
+const ISN_SHOW=5;
+function sfCmH(i){const F0=isnFeed(i);if(!F0.length)return `<div class="mu">${t("sf_cmt_none")}</div>`;
+ const F=DR.isnAll?F0:F0.slice(0,ISN_SHOW);
+ return F.map(it=>{
+  if(it.e){const x=it.x;return `<div class="isne"><span>${esc(t("lg_"+x.act))}</span>${x.by?` · <b>${esc(x.by)}</b>`:""}<span class="mu">${esc(isnWhen(x.at))}</span></div>`}
+  const c=it.c,mine=c.by==meName()||isOwnerU();
+  return `<div class="sfcmi${c.k=="done"?" isd":""}"><div class="row" style="gap:8px;flex-wrap:wrap"><b>${esc(c.by||"–")}</b>${c.k=="done"?`<span class="sfc g">${ic("check",11)} ${esc(t("is_closing"))}</span>`:""}<span class="mu" style="font-size:calc(11.5px*var(--fz,1))">${esc(isnWhen(c.at))}</span>${mine?`<button type="button" class="bi" style="margin-left:auto" data-a="sfCmtDel" data-n="${it.n}" aria-label="${esc(t("del"))}">${ic("x",13)}</button>`:""}</div><div style="white-space:pre-wrap;word-break:break-word">${esc(c.txt)}</div></div>`}).join("")+(F0.length>F.length?`<button type="button" class="lnk" data-a="isnAll" style="color:var(--ac);font-weight:600;margin-top:6px">${esc(t("sf_all_n",F0.length))}</button>`:"")}
+A.isnAll=()=>{DR.isnAll=true;sfCmRedraw()};
+function sfIssPost(i){if(!i)return"";
+ return `<div class="sfpost isn"><div class="lbl">${ic("msg",13)} ${t("sf_cmt_t")}</div><div class="hn" style="margin:0 0 6px">${t("is_hint")}</div>
+ <div class="row" style="gap:8px;align-items:flex-start;flex-wrap:nowrap"><textarea id="sfcmt" rows="3" maxlength="${ISN_TXT}" placeholder="${esc(t("sf_cmt_ph"))}" style="flex:1"></textarea><button type="button" class="b bp" data-a="sfCmtAdd">${t("sf_cmt_add")}</button></div>
+ <div class="lbl" style="margin-top:14px">${t("sf_hist_t")}</div><div id="sfcm">${sfCmH(i)}</div></div>`}
+function sfCmRedraw(){const i=byId(DB.issues,DR.issueId),e=$("#sfcm");if(!i||!e)return;e.innerHTML=sfCmH(i)}
+// the last note, one line, under the issue in every list
+function isnLast(i){const L=Array.isArray(i&&i.cmt)?i.cmt:[];if(!L.length)return"";const c=L[L.length-1];if(!c)return"";
+ return `<small class="mu isl">${ic("msg",11)} <span class="isa">${esc(c.by||"–")}</span>: ${esc(String(c.txt||"").replace(/\s+/g," ").slice(0,140))}</small>`}
+// "What was done?" (a button on the bar that follows a close): open the issue with the cursor in the notes box
+A.isnNote=el=>{try{sfUndoHide()}catch(x){}const ts=$("#ts");if(ts)ts.style.display="none";const id=el.dataset.id;if(!byId(DB.issues,id))return;issueForm(id);
+ setTimeout(()=>{const e=$("#sfcmt");if(e){try{e.scrollIntoView({block:"center"})}catch(x){}e.focus()}},120)};
+// copy the address of one issue; only a signed-in team member can open it
+A.isLink=async el=>{const id=(el&&el.dataset&&el.dataset.id)||DR.issueId;if(!id)return;const u=location.origin+"/issue/"+encodeURIComponent(id);let ok=false;
+ try{await navigator.clipboard.writeText(u);ok=true}catch(e){try{const x=document.createElement("textarea");x.value=u;x.style.cssText="position:fixed;opacity:0";document.body.appendChild(x);x.select();ok=document.execCommand("copy");x.remove()}catch(e2){}}
+ if(ok)toast(t("is_link_ok"));else modal({title:esc(t("is_link")),w:480,body:`<input readonly value="${esc(u)}" style="width:100%" onfocus="this.select()">`,foot:`<button class="b" data-a="mdClose">${t("close")}</button>`})};
+Object.assign(D,{
+ is_hint:["Saved in the issue’s history with your name and the time on your device. If you press “Close issue” after writing, it is saved as the closing note.","Muammo tarixiga ismingiz va qurilmangiz vaqti bilan saqlanadi. Yozgach “Muammoni yopish”ni bossangiz, yopilish izohi bo‘lib saqlanadi.","Сохраняется в истории проблемы с вашим именем и временем вашего устройства. Если после записи нажать «Закрыть проблему», она сохранится как заключительная заметка."],
+ is_closing:["Closing note","Yopilish izohi","Заключительная заметка"],
+ is_closed_t:["Issue closed","Muammo yopildi","Проблема закрыта"],
+ is_addnote:["What was done?","Nima qilindi?","Что сделано?"],
+ is_link:["Copy link","Havolani nusxalash","Копировать ссылку"],
+ is_link_ok:["Link copied. Only signed-in team members can open it.","Havola nusxalandi. Uni faqat tizimga kirgan jamoa a’zolari ocha oladi.","Ссылка скопирована. Открыть её могут только вошедшие участники команды."],
+ dl_gone_i:["That issue was not found. It may have been deleted, or it belongs to another company.","Bu muammo topilmadi. U o‘chirilgan yoki boshqa kompaniyaniki bo‘lishi mumkin.","Эта проблема не найдена. Возможно, она удалена или относится к другой компании."]});
+document.head.insertAdjacentHTML("beforeend",`<style>
+.isne{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;font-size:calc(12.5px*var(--fz,1));padding:5px 0;border-top:1px solid var(--ln);color:var(--mu)}
+.isne b{color:var(--tx);font-weight:600}
+.sfcmi.isd{border-left:3px solid var(--gn);padding-left:10px;background:color-mix(in srgb,var(--gn) 7%,transparent);border-radius:0 8px 8px 0}
+.isa{font-weight:600;color:var(--tx)}
+.isl{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;margin-top:2px}
+.isn textarea{min-height:64px}
+</style>`);
+/* <<< v6:is1 */
+/* >>> v6:sm1 */
+/* ===== F4-2: Issues → "Samsara codes": every fault code a truck reports now; look at it, make an issue of it, or mark it checked ===== */
+// The serious ones (red lamp) already come as High issues by themselves. This list is for the rest — work through it when the hot issues are done.
+const SMF={d:null,at:0,busy:false,err:0};
+const smOn=()=>typeof SAMN!="undefined"&&SAMN>0&&typeof pageMode=="function"&&pageMode("trucks")!="none";
+const smCan=()=>pageMode("trucks")=="edit";
+const smSevC=n=>n>=3?"var(--rd)":n==2?"var(--am)":"var(--bl)";
+function smLoad(force){if(SMF.busy||!SERVER||!S.in)return Promise.resolve();SMF.busy=true;SMF.err=0;
+ return api("GET","/api/telem/faults"+(force?"?refresh=1":"")).then(r=>{SMF.busy=false;SMF.at=Date.now();
+  if(r.s==200&&r.j){SMF.d=r.j;if(force){if(r.j.wait)toast(t("sm_wait",r.j.wait));else if(r.j.errors&&r.j.errors.length)toast(t("sm_err"),"er")}}else SMF.err=r.s||1;
+  if(V=="issues")page()})}
+const smKick=()=>{if(smOn()&&!SMF.busy&&Date.now()-SMF.at>60e3)setTimeout(()=>smLoad(),0)};
+// the trucks of the list that are on this screen (the company picker at the top applies); `all` = without the search box
+function smTrucks(all){const d=SMF.d;if(!d)return[];const q=all?"":(PG.iq||"").toLowerCase();
+ return (d.rows||[]).map(r=>({r,tr:byId(DB.trucks,r.id)})).filter(x=>x.tr&&(!q||[x.tr.num,(compOf(x.tr.company)||{}).n,x.r.codes.map(c=>c.code+" "+c.desc).join(" ")].join(" ").toLowerCase().includes(q)))}
+const smUn=x=>x.r.codes.filter(c=>!c.ck),smDone=x=>x.r.codes.filter(c=>c.ck);
+const smCnt=()=>SMF.d?smTrucks(true).filter(x=>smUn(x).length).length:null;
+const smFaultIssue=tr=>DB.issues.find(i=>i.status!="closed"&&i.src=="fault"&&i.tid==tr.id);
+const smLamps=r=>{const L=(r.lights||[]).map(l=>t("sm_l_"+l)).filter(Boolean);return L.length?L.join(" + "):r.cel?t("sm_cel"):""};
+const smCode=c=>c.code?`<div class="smc"><span class="smk">${esc(c.code)}</span>${c.desc?` — ${esc(c.desc)}`:""}${c.src?` <span class="mu">(${esc(c.src)})</span>`:""}</div>`:`<div class="smc mu">${esc(t("sm_nocode"))}</div>`;
+function smRowH(x,done){const {r,tr}=x,ex=smFaultIssue(tr),L=done?smDone(x):smUn(x),can=smCan(),lamp=smLamps(r);
+ const ck=done?L.map(c=>c.ck).sort((a,b)=>b.at-a.at)[0]:null;
+ return `<div class="ir smr${done?" smd":""}" data-id="${esc(tr.id)}"><span style="align-self:flex-start;margin-top:6px">${dot(smSevC(r.sev))}</span>
+ <div class="t"><b><a href="#" data-a="tpOpen" data-id="${esc(tr.id)}">${esc(tr.num)}</a></b><small class="mu">${[lamp?esc(lamp):"",r.at?esc(vlAgo(r.at)):""].filter(Boolean).join(" · ")}</small>${L.map(smCode).join("")}
+ ${done&&ck?`<small class="mu" style="display:block;margin-top:3px">${ic("check",11)} ${esc(t("sm_by",ck.by||"–",agoTxt(ck.at)))}${ck.issue&&byId(DB.issues,ck.issue)?` · <a href="#" data-a="openIssue" data-id="${esc(ck.issue)}">${esc(t("sm_open_issue"))}</a>`:""}</small>`:""}</div>
+ <span class="smb">${done?(can?`<button class="b bs" data-a="smUncheck" data-id="${esc(tr.id)}">${t("sm_again")}</button>`:""):`${ex?`<button class="b bs" data-a="openIssue" data-id="${esc(ex.id)}">${t("sm_open_issue")}</button>`:can?`<button class="b bs bp" data-a="smIssue" data-id="${esc(tr.id)}">${t("sm_issue")}</button>`:""}${can?`<button class="b bs" data-a="smCheck" data-id="${esc(tr.id)}">${t("sm_check")}</button>`:""}`}</span></div>`}
+function smRows(){const d=SMF.d;
+ if(!d)return `<div class="em" style="padding:26px">${SMF.err?esc(t("sm_fail")):esc(t("loading"))}</div>`;
+ if(!d.connected)return `<div class="em" style="padding:26px">${esc(t("sm_off"))}</div>`;
+ const T=smTrucks(),open=T.filter(x=>smUn(x).length),done=T.filter(x=>!smUn(x).length&&smDone(x).length);
+ const grp=n=>{const g=open.filter(x=>x.r.sev>=3?n==3:x.r.sev==2?n==2:n==1);return g.length?`<div class="gh">${esc(t("sm_s"+n))} · ${g.length}</div>${g.map(x=>smRowH(x)).join("")}`:""};
+ const age=d.at?agoTxt(Date.parse(d.at)):"";
+ const head=`<div class="row" style="padding:10px 16px;gap:10px;border-top:1px solid var(--ln)"><span class="mu" style="flex:1;min-width:220px">${esc(t("sm_info"))}</span><span class="mu">${esc(age?t("sm_upd",age):t("sm_never"))}</span><button class="b" data-a="smRefresh"${SMF.busy?" disabled":""}>${ic("zap",14)} ${t("sm_refresh")}</button></div>`;
+ const body=open.length?grp(3)+grp(2)+grp(1):`<div class="em" style="padding:22px">${esc(T.length?t("sm_allchk"):t("sm_none"))}</div>`;
+ const dn=done.length?`<div class="gh" style="cursor:pointer" data-a="smToggle">${ic(PG.smCk?"chev":"right",12)} ${esc(t("sm_checked",done.length))}</div>${PG.smCk?done.map(x=>smRowH(x,true)).join(""):""}`:"";
+ return head+body+dn}
+A.smRefresh=()=>{smLoad(true)};
+A.smToggle=()=>{PG.smCk=!PG.smCk;page()};
+// mark the codes of one truck as checked (or put them back); the answer of the server is the truth, the screen follows at once
+async function smMark(id,keys,on,issue){const r=await api("POST","/api/telem/faults/check",{truck:id,keys,on,...(issue?{issue}:{})});
+ if(r.s!=200){toast(r.s==403?t("sv_forbid"):t("sm_fail"),"er");return false}
+ const row=SMF.d&&(SMF.d.rows||[]).find(x=>x.id==id);if(row)row.codes.forEach(c=>{if(keys.includes(c.k))c.ck=on===false?null:(r.j.marks&&r.j.marks[c.k])||{at:Date.now(),by:meName()}});
+ if(V=="issues")page();return true}
+A.smCheck=async el=>{const x=smTrucks(true).find(y=>y.tr.id==el.dataset.id);if(!x)return;const keys=smUn(x).map(c=>c.k);if(!keys.length)return;
+ if(await smMark(x.tr.id,keys,true))toastU(t("sm_checked_t",x.tr.num),()=>{smMark(x.tr.id,keys,false)},7000)};
+A.smUncheck=async el=>{const x=smTrucks(true).find(y=>y.tr.id==el.dataset.id);if(!x)return;await smMark(x.tr.id,smDone(x).map(c=>c.k),false)};
+A.smIssue=el=>{const x=smTrucks(true).find(y=>y.tr.id==el.dataset.id);if(!x)return;const ex=smFaultIssue(x.tr);if(ex){issueForm(ex.id);return}
+ const un=smUn(x),keys=un.map(c=>c.k),lamp=smLamps(x.r),sev=x.r.sev,P=S.prio||[],pr=!P.length?undefined:sev>=3?P[0].id:sev==2?(P[1]||P[0]).id:P[P.length-1].id;
+ const lines=un.map(c=>c.code?c.code+(c.desc?" — "+c.desc:""):t("sm_nocode")).join("; ");
+ issueForm(null,{title:x.tr.num,desc:"Samsara: "+lines+(lamp?" · lamps: "+lamp:""),...(pr?{pr}:{}),after:ni=>{ni.src="fault";ni.tid=x.tr.id;smMark(x.tr.id,keys,true,ni.id)}})};
+Object.assign(D,{
+ i_sam:["Samsara codes","Samsara kodlari","Коды Samsara"],
+ sm_info:["Everything the trucks report right now. Serious ones (red lamp) already arrive as High issues by themselves — do these when the hot issues are done.","Truck’lar hozir yuborayotgan hamma kodlar. Jiddiylari (qizil chiroq) o‘zi High issue bo‘lib keladi — bularga shoshilinch issue’lar tugagach qarang.","Всё, что грузовики сообщают сейчас. Серьёзные (красная лампа) и так приходят как проблемы высокого приоритета — этим занимайтесь, когда срочные проблемы решены."],
+ sm_upd:["Updated {0} ago","{0} oldin yangilandi","Обновлено {0} назад"],
+ sm_never:["Not read from Samsara yet.","Samsara’dan hali o‘qilmagan.","Из Samsara ещё не считано."],
+ sm_refresh:["Refresh from Samsara","Samsara’dan yangilash","Обновить из Samsara"],
+ sm_wait:["Just refreshed — try again in {0} s.","Hozirgina yangilandi — {0} soniyadan keyin urinib ko‘ring.","Только что обновлено — повторите через {0} с."],
+ sm_err:["Samsara did not answer for some accounts. The list shows the last data.","Ba’zi akkauntlar uchun Samsara javob bermadi. Ro‘yxatda oxirgi ma’lumot.","Samsara не ответил для некоторых аккаунтов. В списке последние данные."],
+ sm_fail:["The codes could not be loaded. Try again in a minute.","Kodlarni yuklab bo‘lmadi. Bir daqiqadan keyin qayta urinib ko‘ring.","Не удалось загрузить коды. Повторите через минуту."],
+ sm_off:["Samsara is not connected. Add it in Settings → Integrations.","Samsara ulanmagan. Settings → Integrations’da qo‘shing.","Samsara не подключён. Добавьте его в Settings → Integrations."],
+ sm_s3:["Red lamp — stop / protect","Qizil chiroq — stop / protect","Красная лампа — стоп / защита"],
+ sm_s2:["Warning / check-engine light","Ogohlantirish / check-engine chirog‘i","Предупреждение / check engine"],
+ sm_s1:["Codes only","Faqat kodlar","Только коды"],
+ sm_l_stop:["Stop","Stop","Стоп"],sm_l_protect:["Protect","Protect","Защита"],sm_l_warning:["Warning","Warning","Предупреждение"],sm_l_emissions:["Emissions","Emissions","Выбросы"],
+ sm_cel:["Check-engine light","Check-engine chirog‘i","Лампа check engine"],
+ sm_nocode:["Lamp is on, no code reported","Chiroq yonib turibdi, kod yuborilmagan","Лампа горит, код не передан"],
+ sm_issue:["Make issue","Issue qilish","Создать проблему"],
+ sm_check:["Mark checked","Ko‘rildi deb belgilash","Отметить проверенным"],
+ sm_open_issue:["Open issue","Issue’ni ochish","Открыть проблему"],
+ sm_again:["Check again","Qayta ko‘rish","Проверить снова"],
+ sm_checked:["Checked ({0})","Ko‘rilganlar ({0})","Проверено ({0})"],
+ sm_checked_t:["Codes of {0} marked checked","{0} kodlari ko‘rildi deb belgilandi","Коды {0} отмечены проверенными"],
+ sm_by:["Checked by {0} · {1} ago","{0} ko‘rdi · {1} oldin","Проверил {0} · {1} назад"],
+ sm_none:["No fault codes right now — every truck is clean.","Hozir xato kodi yo‘q — hamma truck toza.","Сейчас кодов неисправностей нет — все грузовики чистые."],
+ sm_allchk:["Everything here is checked. New codes will show up by themselves.","Bu yerda hammasi ko‘rilgan. Yangi kodlar o‘zi chiqadi.","Здесь всё проверено. Новые коды появятся сами."]});
+document.head.insertAdjacentHTML("beforeend",`<style>
+.smc{font-size:calc(12.5px*var(--fz,1));margin-top:3px;word-break:break-word}
+.smk{font-weight:600;font-variant-numeric:tabular-nums}
+.smr{cursor:default;align-items:flex-start}
+.smr.smd{opacity:.72}
+.smb{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-self:flex-start}
+.smr .t b a{color:inherit}
+</style>`);
+/* <<< v6:sm1 */
+/* >>> v6:is3 */
+/* ===== F4-3: Issues → "Send to Telegram": the open issues to the fleet-team group or to the managers group(s) — only what each issue is, as a link to its entry ===== */
+// Who: the owner and the people the owner allowed to use integrations (the server checks it again). The links open the issue on the site for signed-in team members only.
+const ISQ={scope:"all",to:"work",only:"open"};
+const isqOn=()=>!!SERVER&&typeof canInt=="function"&&canInt()&&pageMode("issues")=="edit";
+const isqCos=()=>S.comps.filter(c=>!c.arch);
+// the issues of a choice: the same unit-number rule as the company picker at the top
+const isqList=(sc,only)=>{const real=DBR||DB,L=sc=="all"?real.issues:scopeDB(real,sc).issues,top=S.prio[0].id;return L.filter(i=>i.status!="closed"&&(only!="hot"||effPrio(i).id==top))};
+const isqGrp=(ok,label)=>`<span class="isqg ${ok?"ok":"no"}">${ic(ok?"check":"x",12)} ${esc(label)}</span>`;
+// what will happen with this choice → { html, ready }
+function isqPlan(){const sc=ISQ.scope,g=S.tg||{},n=isqList(sc,ISQ.only).length;
+ if(ISQ.to=="work")return{html:`<div class="mu">${esc(t("isq_work_h"))}</div><div style="margin-top:6px">${isqGrp(!!g.work,g.work?t("isq_set"):t("isq_unset"))}</div>`,ready:!!g.work&&n>0};
+ const L=sc=="all"?isqCos():isqCos().filter(c=>c.id==sc);let any=false;
+ const rows=L.map(c=>{const k=isqList(c.id,ISQ.only).length;if(k&&c.mgr)any=true;return `<div class="row isqr">${dot(c.c)} <b>${esc(c.n)}</b> <span class="mu">${k}</span><span class="sp"></span>${isqGrp(!!c.mgr,c.mgr?t("isq_set"):t("isq_unset"))}</div>`}).join("");
+ return{html:`<div class="mu" style="margin-bottom:4px">${esc(t("isq_mgr_h"))}</div>${rows}`,ready:any}}
+function isqDraw(){const cos=isqCos(),sc=ISQ.scope,p=isqPlan();
+ modal({title:t("isq_title"),icon:"send",w:520,body:`<div class="lbl" style="margin-top:0">${t("isq_which")}</div>${tabsH([["open",t("isq_open",isqList(sc,"open").length)],["hot",t("isq_hot",isqList(sc,"hot").length)]],ISQ.only,"isqOnly")}
+<div class="lbl" style="margin-top:14px">${t("isq_co")}</div><select class="sel" data-c="isqSc" aria-label="${esc(t("isq_co"))}" style="width:100%">${optH([["all",t("comp_all")],...cos.map(c=>[c.id,c.n])],sc)}</select>
+<div class="lbl" style="margin-top:14px">${t("isq_to")}</div>${tabsH([["work",t("isq_work")],["mgr",t("isq_mgr")]],ISQ.to,"isqTo")}<div style="margin-top:10px" id="isqp">${p.html}</div>
+<p class="mu isqn">${ic("lock",12)} ${esc(t("isq_note"))}</p>`,
+  foot:`<button class="b" data-a="mdClose">${t("cancel")}</button><button class="b bp" data-a="isqGo"${p.ready?"":" disabled"}>${ic("send",14)} ${t("isq_send")}</button>`})}
+A.isqOpen=()=>{if(!isqOn())return toast(t("sv_forbid"),"er");const cs=typeof curSel=="function"?curSel():"all";ISQ.scope=isqCos().some(c=>c.id==cs)?cs:"all";isqDraw()};
+A.isqOnly=el=>{ISQ.only=el.dataset.v=="hot"?"hot":"open";isqDraw()};
+A.isqTo=el=>{ISQ.to=el.dataset.v=="mgr"?"mgr":"work";isqDraw()};
+C.isqSc=el=>{ISQ.scope=el.value=="all"||isqCos().some(c=>c.id==el.value)?el.value:"all";isqDraw()};
+function isqErr(r){const j=r.j||{};
+ if(r.s==503)return t("pk_off");if(r.s==403)return t("sv_forbid");
+ if(j.error=="no_work")return t("isq_nowork");if(j.error=="no_mgr")return t("isq_nomgr",(j.skipped||[]).join(", "));
+ return r.s==200&&j.error?String(j.error).slice(0,140):t("srv")}
+A.isqGo=async el=>{if(!isqOn())return toast(t("sv_forbid"),"er");el.disabled=true;
+ const r=await api("POST","/api/issues/send",{scope:ISQ.scope,to:ISQ.to,only:ISQ.only},20000);el.disabled=false;const j=r.j||{};
+ if(r.s==200&&j.ok){if(j.none)return toast(t("isq_none"));closeMd();toast(t("isq_sent",j.n,j.chats)+((j.skipped||[]).length?" · "+t("isq_skip",j.skipped.join(", ")):""));return}
+ toast(isqErr(r),"er")};
+Object.assign(D,{
+ isq_btn:["Send to Telegram","Telegramga yuborish","Отправить в Telegram"],
+ isq_title:["Send the issue list to Telegram","Issue ro‘yxatini Telegramga yuborish","Отправить список проблем в Telegram"],
+ isq_which:["Which issues","Qaysi issuelar","Какие проблемы"],
+ isq_open:["All open ({0})","Hammasi ochiq ({0})","Все открытые ({0})"],
+ isq_hot:["High priority only ({0})","Faqat High priority ({0})","Только высокий приоритет ({0})"],
+ isq_co:["Company","Kompaniya","Компания"],
+ isq_to:["Send to","Qayerga","Куда отправить"],
+ isq_work:["Fleet team group","Fleet team guruhi","Группа команды"],
+ isq_mgr:["Managers group","Managers guruhi","Группа менеджеров"],
+ isq_work_h:["The whole fleet team group sees the list, the most urgent first.","Fleet team guruhidagilarning hammasi ro‘yxatni ko‘radi, avval eng shoshilinchlari.","Список увидит вся группа команды, срочные — первыми."],
+ isq_mgr_h:["Each company’s managers group gets only its own issues.","Har bir kompaniyaning managers guruhiga faqat o‘z issuelari boradi.","Группа менеджеров каждой компании получает только свои проблемы."],
+ isq_set:["group is set","guruh ulangan","группа указана"],
+ isq_unset:["no group yet — add it in Settings → Telegram","guruh yo‘q — Settings → Telegram’da kiriting","группы нет — добавьте в Settings → Telegram"],
+ isq_note:["Each line is the name of the issue, as a link. What was done and the details open on the site — only for signed-in team members.","Har bir qator — issue nomi, link sifatida. Nima qilingani va batafsil ma’lumot saytda ochiladi — faqat tizimga kirgan jamoa a’zolariga.","Каждая строка — название проблемы со ссылкой. Что сделано и подробности — на сайте, только для вошедших участников команды."],
+ isq_send:["Send now","Hozir yuborish","Отправить сейчас"],
+ isq_sent:["Sent: {0} issues to {1} group(s)","Yuborildi: {0} ta issue, {1} ta guruhga","Отправлено: {0} проблем, групп: {1}"],
+ isq_none:["Nothing to send in this choice.","Bu tanlovda yuboriladigan narsa yo‘q.","В этом выборе нечего отправлять."],
+ isq_skip:["no managers group: {0}","managers guruhi yo‘q: {0}","нет группы менеджеров: {0}"],
+ isq_nowork:["The fleet team group is not set — add it in Settings → Telegram.","Fleet team guruhi kiritilmagan — Settings → Telegram’da kiriting.","Группа команды не указана — добавьте её в Settings → Telegram."],
+ isq_nomgr:["No managers group for {0} — add it in Settings → Telegram.","{0} uchun managers guruhi yo‘q — Settings → Telegram’da kiriting.","Нет группы менеджеров для {0} — добавьте в Settings → Telegram."]});
+(()=>{const st=document.createElement("style");st.textContent=".isqg{display:inline-flex;align-items:center;gap:5px;font-size:calc(12.5px*var(--fz,1))}.isqg.ok{color:var(--gn,#3fb27f)}.isqg.no{color:var(--rd,#e5534b)}.isqr{gap:8px;padding:4px 0}.ir .t .uco{margin-right:8px}.isqn{margin:14px 0 0;font-size:calc(12px*var(--fz,1));display:flex;gap:6px;align-items:flex-start}";document.head.appendChild(st)})();
+/* <<< v6:is3 */
+/* >>> v6:vw1 */
+/* ===== F4-4: "Management" — a view-only person: everything the owner allows can be read, searched and followed (a video can be asked for), nothing can be changed.
+   The server refuses every write of this role; this part makes the screens say so: no edit buttons, drawers that open to read, no save loop. ===== */
+const vwOn=()=>!!SERVER&&typeof USER!="undefined"&&!!USER&&USER.role=="viewer"&&!USER.owner;
+const roleKey=r=>r=="admin"?"tm_admin":r=="viewer"?"tm_viewer":"tm_member";
+// besides what a read-only section allows (RO_A / RO_C / RO_I): open a record to read it, ask for a video from the library, copy a link, look at the Samsara codes
+const RO_VA=/^(openIssue|openInv|openDoc|openTrailer|openTruck|openTruck2|openVendor|openDriver2|irDet|lsOpen|pkOpen|alOpen|isLink|isnAll|smRefresh|smToggle|vlReq|vlClear|vlClearV|vlFind|vlFindV|vlJobsR|vlOld|vlOther|vlTab|vlTr|vlTrStop|coFold|mtTab|dcTab|inTab|pkTab|pmTab|pmF|pmFold|pmFoldAll|pmCsv|pmPdf|tlView|trSt|drDuty|vnOpen|vnShow|vnSideTog|vnDir|vnInv|upMore|upBack|upLiveRef|upDocs|ivOpenUnit|gqOpen)$/;
+const RO_VC=/^(vlF)$/, RO_VI=/^$/;
+const vwAllowed=(name,kind)=>{const re=kind=="c"?RO_C:kind=="i"?RO_I:RO_A,more=kind=="c"?RO_VC:kind=="i"?RO_VI:RO_VA;return re.test(name)||more.test(name)};
+// hide what cannot be used; disable what cannot be typed into. `box` = a page or a drawer. Not on Settings: there a person keeps their own account (password, language, 2-step sign-in).
+function vwSweep(box,inputs){if(!vwOn()||!box||V=="profile")return;
+ box.querySelectorAll("[data-a]").forEach(el=>{if(!vwAllowed(el.dataset.a,"a"))el.classList.add("vwh")});
+ box.querySelectorAll("[data-i]").forEach(el=>{if(!vwAllowed(el.dataset.i,"i")){el.disabled=true;el.readOnly=true}});
+ box.querySelectorAll("[data-c]").forEach(el=>{if(!vwAllowed(el.dataset.c,"c"))el.disabled=true});
+ if(inputs){box.querySelectorAll("input,select,textarea").forEach(el=>{if(!(el.dataset.i&&vwAllowed(el.dataset.i,"i"))&&!(el.dataset.c&&vwAllowed(el.dataset.c,"c"))){el.disabled=true;el.readOnly=true}});
+  // the box for writing a note is no use to someone who cannot write; the notes others wrote stay
+  const nb=box.querySelector("#sfcmt");if(nb){const r=nb.closest(".row");if(r)r.classList.add("vwh");const h=box.querySelector(".isn .hn");if(h)h.classList.add("vwh")}
+  // nothing to cancel: the panel is only looked at
+  const cl=box.querySelector(".df [data-a=drClose]");if(cl&&cl.textContent.trim()==t("cancel"))cl.textContent=t("close");
+  const b=box.querySelector(".dp .db");if(b&&!b.querySelector(".vwn"))b.insertAdjacentHTML("afterbegin",`<div class="note vwn" style="grid-column:auto;margin:0 0 12px">${ic("eye",14)} ${esc(t("vw_deny"))}</div>`)}}
+function vwStart(){if(!vwOn()||vwStart.on)return;vwStart.on=true;document.body.classList.add("vw");let q=0;
+ const go=()=>{q=0;if(!vwOn()){document.body.classList.remove("vw");return}document.body.classList.add("vw");try{vwSweep($("#c"));vwSweep($("#dr"),true);vwSweep($("#md"))}catch(e){console.error(e)}};
+ new MutationObserver(()=>{if(!q)q=requestAnimationFrame(go)}).observe(document.body,{childList:true,subtree:true});go()}
+{const _r=render;render=function(){const r=_r.apply(this,arguments);try{vwStart()}catch(e){console.error(e)}return r}}
+Object.assign(D,{
+ tm_viewer:["Management","Management","Руководство"],
+ tm_viewer_h:["Sees the sections you allow (Settings → Section access) and changes nothing. Only you can add this role.","Siz ruxsat bergan bo‘limlarni ko‘radi, hech narsani o‘zgartirmaydi. Bu rolni faqat siz qo‘sha olasiz.","Видит разрешённые вами разделы и ничего не меняет. Эту роль добавляете только вы."],
+ vw_deny:["View only: your role can look at everything allowed but cannot change anything.","Faqat ko‘rish: sizning rolingiz ruxsat berilgan hamma narsani ko‘radi, lekin hech narsani o‘zgartira olmaydi.","Только просмотр: ваша роль видит всё разрешённое, но ничего не меняет."]});
+(()=>{const st=document.createElement("style");st.textContent=".vwh{display:none!important}body.vw .qpb{display:none!important}";document.head.appendChild(st)})();
+/* <<< v6:vw1 */
+/* >>> v6:cf1 */
+/* ===== F4-5: company-wide rules (modules on/off, required documents, the PM "due soon" limit, budgets, fuel rules): the owner, or people the owner allowed ===== */
+const canCfg=()=>!(typeof SERVER!="undefined"&&SERVER&&USER)||USER.owner||(S.cfgEd||[]).includes(USER.id);
+KVS.push("cfgEd");
+// the same kind of panel as for priorities / companies; people with Management role cannot change anything, so they are not offered
+const cfgEdPanel=()=>{if(!(typeof SERVER!="undefined"&&SERVER&&USER))return "";
+ if(!USER.owner)return `<p class="mu" style="font-size:calc(12px*var(--fz,1));margin-top:10px">${t(canCfg()?"cf_allowed":"cf_lock")}</p>`;
+ const ed=S.cfgEd||[];
+ return `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--ln)"><div class="lbl">${t("cf_ed_t")}</div><p class="mu" style="margin-top:0;font-size:calc(12px*var(--fz,1))">${t("cf_ed_s")}</p><div style="display:flex;flex-wrap:wrap;gap:6px">${S.team.filter(m=>!m.owner&&m.r!="driver"&&m.r!="viewer").map(m=>`<button class="tmc ${ed.includes(m.id)?"":"off"}" data-a="cfgEd" data-id="${m.id}">${ed.includes(m.id)?ic("check",11):""}<span>${esc(m.n)}</span><span class="mu" style="font-size:calc(10px*var(--fz,1))">${t(roleKey(m.r))}</span></button>`).join("")||`<span class="mu">–</span>`}</div></div>`};
+A.cfgEd=el=>{if(!USER||!USER.owner)return;edTog("cfgEd",el,"cf_ed_on","cf_ed_off")};
+{const _m=modsBody;modsBody=function(){return _m.apply(this,arguments)+cfgEdPanel()}}
+Object.assign(D,{
+ cf_ed_t:["Who can change the company-wide rules","Umumiy qoidalarni kim o‘zgartira oladi","Кто может менять общие правила"],
+ cf_ed_s:["Modules on/off, required documents, the PM “due soon” limit, budgets and fuel rules. Only you can change these. Tick a person to let them change them too.","Modullarni yoqish/o‘chirish, kerakli hujjatlar, PM “yaqinlashmoqda” limiti, byudjetlar va yoqilg‘i qoidalari. Buni faqat siz o‘zgartira olasiz. Odamni belgilasangiz, u ham o‘zgartira oladi.","Включение модулей, обязательные документы, порог «скоро PM», бюджеты и правила топлива. Менять может только владелец. Отметьте человека, чтобы разрешить и ему."],
+ cf_lock:["Only the owner can change the company-wide rules, unless the owner allows you.","Umumiy qoidalarni faqat owner o‘zgartira oladi, agar sizga ruxsat bermagan bo‘lsa.","Общие правила меняет только владелец, если он не разрешил вам."],
+ cf_allowed:["The owner has allowed you to change the company-wide rules.","Owner sizga umumiy qoidalarni o‘zgartirishga ruxsat bergan.","Владелец разрешил вам менять общие правила."],
+ cf_ed_on:["{0} can now change the company-wide rules","{0} endi umumiy qoidalarni o‘zgartira oladi","{0} теперь может менять общие правила"],
+ cf_ed_off:["{0} can no longer change them","{0} endi o‘zgartira olmaydi","{0} больше не может их менять"]});
+/* <<< v6:cf1 */
+/* >>> v6:th1 */
+/* ===== F4-6: ONE history for a truck — issues, PM, service, invoices and the rest; search by date or word; click one and the details open on the right, with comments (time on your own device) and the invoice ===== */
+const thS=()=>{if(!PG.th||PG.th.tid!=TRK)PG.th={tid:TRK,q:"",k:"all",from:"",to:"",n:25};return PG.th};
+const thIdT=id=>{const n=parseInt(String(id||"").slice(0,8),36);return n>1.4e12&&n<4e12?n:0};
+const thMon=(d,l)=>{try{const[y,m,x]=d.split("-").map(Number);return new Date(y,m-1,x).toLocaleDateString(l,{month:"long"})}catch(e){return""}};
+const isnClock=v=>{try{return new Date(+v||v).toLocaleTimeString(LOC[S.lang]||undefined,{hour:"numeric",minute:"2-digit"})}catch(e){return""}};
+// every way a person may write a date: 12/5, 05.12.2026, 2026-12, dec 5, december
+function thDateWords(d){const[y,m,x]=d.split("-").map(Number);if(!y)return d;const p=n=>String(n).padStart(2,"0");
+ return [d,`${m}/${x}/${y}`,`${p(m)}/${p(x)}/${y}`,`${m}-${x}-${y}`,`${m}.${x}.${y}`,`${x}.${m}.${y}`,`${p(x)}.${p(m)}.${y}`,`${m}/${x}`,`${p(m)}/${p(x)}`,fd(d),thMon(d,"en-US"),thMon(d,LOC[S.lang]),`${thMon(d,"en-US")} ${x}`].join(" ")}
+const thCm=r=>(Array.isArray(r&&r.cmt)?r.cmt:[]);
+const thCmTxt=r=>thCm(r).map(c=>c&&c.txt).filter(Boolean).join(" ");
+const thIsPm=x=>!!x.pm||DB.plans.some(p=>p.truck==x.truck&&p.pm&&p.name&&p.name==x.plan)||/^\s*pm\b/i.test(String(x.plan||""));
+const thKey=e=>e.k+":"+e.id+":"+(e.ev||"");
+// everything that happened to one truck, newest first
+function thEvents(tr){const E=[],re=numRe(tr.num),KL={issue:t("th_k_issue"),pm:"PM",svc:t("th_k_svc"),inv:t("th_k_inv"),oth:t("th_k_oth")};
+ const add=e=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(e.d||""))return;e.kl=KL[e.k];e.hay=[e.title,e.sub,e.kl,thDateWords(e.d),e.x||""].join(" ").toLowerCase();E.push(e)};
+ DB.issues.filter(i=>re.test(String(i.title||""))).forEach(i=>{const cr=+i.created||thIdT(i.id),st=sfStageOf(i),m=member(i.owner),pr=effPrio(i)||{},what=String(i.desc||"").replace(/\s+/g," ").trim(),x=[i.title,i.desc,i.loc,m&&m.n,pr.n,thCmTxt(i)].filter(Boolean).join(" "),title=(what||i.title||"–").slice(0,140);
+  if(cr)add({k:"issue",ev:"open",id:i.id,d:ymd(new Date(cr)),at:cr,icon:"flag",col:"var(--am)",title,sub:[t("up_e_io"),pr.n].filter(Boolean).join(" · "),st,cm:thCm(i).length,sec:"issues",x});
+  if(i.status=="closed"&&+i.closedAt)add({k:"issue",ev:"close",id:i.id,d:ymd(new Date(+i.closedAt)),at:+i.closedAt,icon:"check",col:"var(--gn)",title,sub:t("up_e_ic")+(i.closedBy?" · "+i.closedBy:""),st,cm:thCm(i).length,sec:"issues",x})});
+ DB.svc.filter(x=>x.truck==tr.id).forEach(x=>{const pm=thIsPm(x);add({k:pm?"pm":"svc",id:x.id,d:x.date,at:0,icon:"wrench",col:"var(--gn)",title:x.plan||t("ls_note_only"),sub:[x.mi!==""&&x.mi!=null?nf(x.mi)+" "+t("miles_u"):"",x.vendor,x.note?String(x.note).replace(/\s+/g," ").slice(0,80):"",x.by].filter(Boolean).join(" · "),cost:+x.cost||0,cm:thCm(x).length,sec:"maintenance",x:[x.note,x.vendor,thCmTxt(x)].filter(Boolean).join(" ")})});
+ DB.plans.filter(p=>p.truck==tr.id&&p.pm).forEach(p=>{const L=Array.isArray(p.done)?p.done:[];
+  L.forEach(x=>add({k:"pm",id:p.id+"~"+x.id,pid:p.id,did:x.id,d:x.date,at:+x.at||0,icon:"wrench",col:"var(--gn)",title:p.name||t("th_pm_done"),sub:[t("th_pm_done"),x.mi!==""&&x.mi!=null?nf(x.mi)+" "+t("miles_u"):"",x.by].filter(Boolean).join(" · "),cm:thCm(x).length,sec:"pm",x:[x.note,thCmTxt(x)].filter(Boolean).join(" ")}));
+  // a PM saved before the site kept the list: the last one is still there
+  if(p.lastDate&&!L.some(x=>x.date==p.lastDate)&&!DB.svc.some(x=>x.truck==tr.id&&x.date==p.lastDate&&thIsPm(x)))add({k:"pm",id:p.id+"~last",pid:p.id,synth:true,d:p.lastDate,at:0,icon:"wrench",col:"var(--gn)",title:p.name||t("th_pm_done"),sub:[t("th_pm_done"),p.lastMi!==""&&p.lastMi!=null?nf(p.lastMi)+" "+t("miles_u"):""].filter(Boolean).join(" · "),cm:0,sec:"pm",x:p.note||""})});
+ upInv("truck",tr).forEach(x=>{if(x.svc&&byId(DB.svc,x.svc))return;const pt=(invParts(x).find(p=>p.k=="t")||{}).a;
+  add({k:"inv",id:x.id,d:x.date,at:0,icon:"receipt",col:"var(--bl)",title:x.desc||rsN(x),sub:[t("th_inv"),rsN(x),x.vendor,x.pend?t("ap_wait"):""].filter(Boolean).join(" · "),cost:pt!=null?pt:+x.amt||0,cm:thCm(x).length,sec:"invoices",x:[x.vendor,x.notes,x.num,rsN(x),thCmTxt(x)].filter(Boolean).join(" ")})});
+ upEvents("truck",tr).forEach((e,n)=>{if(["pin","folder","gauge","cam","swap","clip"].includes(e.icon))add({k:"oth",id:"o"+n+e.d,d:e.d,at:0,icon:e.icon,col:e.col,title:e.title,sub:e.sub,att:e.att,cm:0,x:""})});
+ return E.sort((a,b)=>b.d.localeCompare(a.d)||(b.at-a.at))}
+function thFilter(E,s){const w=String(s.q||"").toLowerCase().split(/\s+/).filter(Boolean);return E.filter(e=>(s.k=="all"||e.k==s.k)&&(!s.from||e.d>=s.from)&&(!s.to||e.d<=s.to)&&w.every(x=>e.hay.includes(x)))}
+function thRowH(e){const chips=[e.cm?`<span class="sfc">${ic("msg",11)} ${e.cm}</span>`:"",e.st&&e.st!="done"?`<span class="sfc y">${esc(t("sf_st_"+e.st))}</span>`:""].join(" ");
+ return `<div class="ir" data-a="thOpen" data-key="${esc(thKey(e))}"><span class="dt" style="background:${e.col}"></span><div class="t"><b>${esc(e.title)}</b><span class="mu" style="display:block;font-size:calc(12px*var(--fz,1))">${esc(fd(e.d))}${e.at&&e.k!="pm"?" · "+esc(isnClock(e.at)):""} · ${esc(e.kl)}${e.sub?" · "+esc(String(e.sub).slice(0,150)):""}</span></div>${chips}${e.cost?`<b>${money(e.cost)}</b>`:""}</div>`}
+function thCard(tr){const s=thS(),E=thEvents(tr),F=thFilter(E,s),cnt=k=>k=="all"?E.length:E.filter(e=>e.k==k).length,id=tr.id;
+ const ed=canEditTrucks()&&pageMode("maintenance")=="edit",on=s.q||s.from||s.to||s.k!="all";
+ const items=[["all",t("th_all"),cnt("all")],["issue",t("th_k_issue"),cnt("issue")],["pm","PM",cnt("pm")],["svc",t("th_k_svc"),cnt("svc")],["inv",t("th_k_inv"),cnt("inv")],["oth",t("th_k_oth"),cnt("oth")]];
+ let rows="",mk="";F.slice(0,s.n).forEach(e=>{const m=e.d.slice(0,7);if(m!=mk){mk=m;const[y,mo]=m.split("-").map(Number);rows+=`<div class="thm">${esc(new Date(y,mo-1,1).toLocaleDateString(LOC[S.lang],{month:"long",year:"numeric"}))}</div>`}rows+=thRowH(e)});
+ if(F.length>s.n)rows+=`<div style="padding:8px 16px 14px"><button class="b bs" data-a="thMore">${t("th_more",F.length-s.n)}</button></div>`;
+ if(!F.length)rows=`<div class="mu" style="padding:6px 16px 16px">${esc(E.length?t("th_none2"):t("th_none"))}</div>`;
+ return `<div class="card" id="tph"><div class="ch">${ic("clip",15)}<h2>${t("th_title")}</h2><span class="tg">${on?F.length+" / ":""}${E.length}</span><span class="sp"></span><button class="b bs" data-a="tpRep" data-id="${id}">${ic("file",13)} ${t("th_report")}</button>${ed?`<button class="b bs" data-a="lsOpen" data-id="${id}" style="border-color:var(--ac);color:var(--ac)">${ic("plus",13)} ${t("ls_title")}</button>`:""}</div>
+<div class="cp" style="padding-top:0"><div class="thf"><div class="gs" style="flex:1;min-width:200px;display:block">${ic("srch",15)}<input id="thq" data-i="thQ" value="${esc(s.q)}" placeholder="${esc(t("th_q"))}" aria-label="${esc(t("th_q"))}" autocomplete="off"></div><label class="thd"><span>${t("th_from")}</span><input type="date" data-c="thFrom" value="${esc(s.from)}"></label><label class="thd"><span>${t("th_to")}</span><input type="date" data-c="thTo" value="${esc(s.to)}"></label>${on?`<button class="b bs" data-a="thClr">${t("th_clear")}</button>`:""}</div>${tabsH(items,s.k,"thK")}</div>${rows}</div>`}
+// the card takes the place of the old "Truck history" and "Timeline" cards (cut by counting the div tags)
+function thCut(h,id){const k=h.indexOf('<div class="card" id="'+id+'">');if(k<0)return null;const re=/<div\b|<\/div>/g;re.lastIndex=k;let d=0,m;while((m=re.exec(h))){if(m[0]=="</div>"){d--;if(d==0)return[k,re.lastIndex]}else d++}return null}
+{const _f=PAGES.truck;PAGES.truck=function(){let h=_f.apply(this,arguments);const tr=byId(DB.trucks,TRK);if(!tr)return h;
+ try{const a=thCut(h,"tph");if(a){h=h.slice(0,a[0])+thCard(tr)+h.slice(a[1]);const b=thCut(h,"upt");if(b)h=h.slice(0,b[0])+h.slice(b[1])}}catch(e){console.error(e)}return h}}
+/* ---- the details, on the right ---- */
+function thFind(key){const tr=byId(DB.trucks,TRK);return tr?thEvents(tr).find(e=>thKey(e)==key):null}
+function thRec(e){if(e.k=="issue")return{rec:byId(DB.issues,e.id)};if(e.k=="inv")return{rec:byId(DB.inv,e.id)};
+ if(e.pid){const p=byId(DB.plans,e.pid);return{rec:p&&!e.synth?(p.done||[]).find(x=>x.id==e.did):null,host:p}}
+ if(e.k=="svc"||e.k=="pm")return{rec:byId(DB.svc,e.id)};return{rec:null}}
+const thCan=e=>{try{return !!e.sec&&pageMode(e.sec)=="edit"}catch(x){return false}};
+const thKv=(l,v)=>v?`<div class="kvr"><span>${esc(l)}</span><div>${v}</div></div>`:"";
+const thWhoWhen=(at,by)=>at?`${esc(isnWhen(at))}${by?` · <b>${esc(by)}</b>`:""}`:"";
+function thFeedH(rec,can){const F=isnFeed(rec||{});if(!F.length)return `<div class="mu">${t("th_cm_none")}</div>`;
+ return F.map(it=>{if(it.e){const x=it.x;return `<div class="isne"><span>${esc(t("lg_"+x.act))}</span>${x.by?` · <b>${esc(x.by)}</b>`:""}<span class="mu">${esc(isnWhen(x.at))}</span></div>`}
+  const c=it.c,mine=can&&(c.by==meName()||isOwnerU());
+  return `<div class="sfcmi${c.k=="done"?" isd":""}"><div class="row" style="gap:8px;flex-wrap:wrap"><b>${esc(c.by||"–")}</b>${c.k=="done"?`<span class="sfc g">${ic("check",11)} ${esc(t("is_closing"))}</span>`:""}<span class="mu" style="font-size:calc(11.5px*var(--fz,1))">${esc(isnWhen(c.at))}</span>${mine?`<button type="button" class="bi" style="margin-left:auto" data-a="thCmtDel" data-n="${it.n}" aria-label="${esc(t("del"))}">${ic("trash",13)}</button>`:""}</div><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.txt||"")}</div></div>`}).join("")}
+function thInvRows(L){return L.map(x=>`<div class="sfinv"><button type="button" class="lnk" data-a="sfOpenInv" data-id="${esc(x.id)}" style="color:var(--ac);font-weight:600">#${esc(x.num||"–")}</button><span>${esc(x.vendor||rsN(x))}</span><span class="mu">${esc(fd(x.date))}</span><b style="margin-left:auto">${money(+x.amt||0)}</b></div>`).join("")}
+const thIsSvc=e=>!e.pid&&(e.k=="svc"||e.k=="pm");
+function thInvH(e,tr,R){const rec=R.rec;let L=[],note="",mk="";const day=()=>{const q=upInv("truck",tr).filter(x=>x.date==e.d);if(q.length)note=t("th_inv_day");return q},mayInv=thCan(e)&&pageMode("invoices")=="edit";
+ if(e.k=="issue"&&rec){L=sfInvs(rec);if(mayInv)mk=`<button type="button" class="b bs" data-a="thIssInv" data-id="${esc(e.id)}">${ic("plus",13)} ${t("th_inv_new")}</button>`}
+ else if(thIsSvc(e)&&rec){L=DB.inv.filter(x=>x.svc==rec.id||x.id==rec.inv);if(!L.length)L=day();if(!L.length&&+rec.cost>0&&mayInv)mk=`<button type="button" class="b bs" data-a="thSvcInv" data-id="${esc(e.id)}">${ic("plus",13)} ${t("th_inv_new")}</button>`}
+ else if(e.k=="pm")L=day();
+ else if(e.k=="inv"&&rec)L=[rec];
+ return `<div class="lbl" style="margin-top:18px">${ic("receipt",13)} ${t("th_inv_t")}</div>${note?`<div class="hn" style="margin:0 0 4px">${esc(note)}</div>`:""}${L.length?thInvRows(L):`<div class="mu">${t("th_inv_none")}</div>`}${mk?`<div style="margin-top:8px">${mk}</div>`:""}`}
+function thPanelH(e,tr){const R=thRec(e),rec=R.rec,can=!!rec&&thCan(e);let kv="";
+ if(e.k=="issue"&&rec){const i=rec,p=effPrio(i),m=member(i.owner);
+  kv=thKv(t("th_l_opened"),thWhoWhen(+i.created||thIdT(i.id),i.cby||i.tgBy))+thKv(t("th_l_closed"),i.status=="closed"?thWhoWhen(+i.closedAt,i.closedBy):"")+thKv(t("th_l_prio"),p?tag(p.n,p.c):"")+thKv(t("th_l_stage"),tag(t("sf_st_"+sfStageOf(i))))+thKv(t("th_l_owner"),m?esc(m.n):"")+thKv(t("th_l_sched"),i.sched?esc(fd(i.sched)):"")+thKv(t("th_l_loc"),i.loc?esc(i.loc):"")+thKv(t("th_l_desc"),i.desc?`<div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(i.desc)}</div>`:"")}
+ else if(e.k=="svc"&&rec){const x=rec;kv=thKv(t("th_l_what"),esc(x.plan||t("ls_note_only")))+thKv(t("th_l_date"),esc(fd(x.date)))+thKv(t("th_l_mi"),x.mi!==""&&x.mi!=null?esc(nf(x.mi)+" "+t("miles_u")):"")+thKv(t("th_l_vendor"),esc(x.vendor||""))+thKv(t("th_l_cost"),+x.cost?money(+x.cost):"")+thKv(t("th_l_by"),esc(x.by||""))+thKv(t("th_l_note"),x.note?`<div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(x.note)}</div>`:"")}
+ else if(e.k=="pm"){const p=R.host,x=rec||(e.synth&&p?{date:p.lastDate,mi:p.lastMi,note:p.note}:null);
+  if(e.pid&&x){const ev=p&&+p.everyMi?+p.everyMi:0,mi=x.mi!==""&&x.mi!=null?+x.mi:null;kv=thKv(t("th_l_what"),esc(p.name||"PM"))+thKv(t("th_l_date"),esc(fd(x.date)))+thKv(t("th_l_mi"),mi!=null?esc(nf(mi)+" "+t("miles_u")):"")+thKv(t("th_l_every"),ev?esc(nf(ev)+" "+t("miles_u")):"")+thKv(t("th_l_next"),ev&&mi!=null?esc(nf(mi+ev)+" "+t("miles_u")):"")+thKv(t("th_l_by"),esc(x.by||""))+thKv(t("th_l_note"),x.note?`<div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(x.note)}</div>`:"")}
+  else if(rec){const s=rec;kv=thKv(t("th_l_what"),esc(s.plan||"PM"))+thKv(t("th_l_date"),esc(fd(s.date)))+thKv(t("th_l_mi"),s.mi!==""&&s.mi!=null?esc(nf(s.mi)+" "+t("miles_u")):"")+thKv(t("th_l_vendor"),esc(s.vendor||""))+thKv(t("th_l_cost"),+s.cost?money(+s.cost):"")+thKv(t("th_l_by"),esc(s.by||""))+thKv(t("th_l_note"),s.note?`<div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(s.note)}</div>`:"")}}
+ else if(e.k=="inv"&&rec){const x=rec;kv=thKv(t("th_l_amt"),money(+x.amt||0))+thKv(t("th_l_date"),esc(fd(x.date)))+thKv(t("th_l_vendor"),esc(x.vendor||""))+thKv(t("th_l_reason"),esc(rsN(x)))+thKv(t("th_l_num"),x.num?esc(x.num):"")+thKv(t("th_l_by"),esc(x.by||""))+thKv(t("th_l_note"),x.notes?`<div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(x.notes)}</div>`:"")+(x.pend?thKv(t("th_l_stage"),tag(t("ap_wait"),"var(--am)")):"")}
+ else kv=thKv(t("th_l_date"),esc(fd(e.d)))+thKv(t("th_l_what"),esc(e.title))+thKv(t("th_l_note"),e.sub?esc(e.sub):"");
+ const F=rec?isnFeed(rec):[],last=F.length?F[0]:null,lastB=last?(last.e?last.x:last.c):null;
+ const upd=lastB?`<div class="mu" style="margin-top:10px;font-size:calc(12px*var(--fz,1))">${ic("clock",12)} ${esc(t("th_l_upd"))}: ${esc(isnWhen(last.at))}${lastB.by?" · "+esc(lastB.by):""}</div>`:"";
+ const box=can?`<div class="row" style="gap:8px;align-items:flex-start;flex-wrap:nowrap;margin:8px 0 12px"><textarea id="thcmt" rows="2" maxlength="${ISN_TXT}" placeholder="${esc(t("th_cm_ph"))}" style="flex:1"></textarea><button type="button" class="b bp" data-a="thCmtAdd">${t("th_cm_add")}</button></div><div class="hn" style="margin:-6px 0 10px">${t("th_cm_h")}</div>`:"";
+ const cm=rec?`<div class="lbl" style="margin-top:18px">${ic("msg",13)} ${t("th_cm_t")}</div>${box}<div id="thfeed">${thFeedH(rec,can)}</div>`:"";
+ return `<div class="kvt sm">${kv}</div>${upd}${cm}${thInvH(e,tr,R)}`}
+function thFoot(e){const close=`<button class="b" data-a="drClose">${t("close")}</button>`;
+ if(e.k=="issue")return close+`<button class="b bp" data-a="openIssue" data-id="${esc(e.id)}">${ic("flag",14)} ${t("th_open_issue")}</button>`;
+ if(e.k=="inv")return close+`<button class="b bp" data-a="sfOpenInv" data-id="${esc(e.id)}">${ic("receipt",14)} ${t("th_open_inv")}</button>`;
+ const del=thIsSvc(e)&&thCan(e)?`<button class="b dng" data-a="thSvcDel" data-id="${esc(e.id)}">${ic("trash",14)} ${t("del")}</button>`:"";
+ if(e.k=="pm")return del+close+`<button class="b bp" data-a="thNav" data-v="pm">${ic("wrench",14)} ${t("th_open_pm")}</button>`;
+ if(e.k=="svc")return del+close;
+ return close+(e.att?`<button class="b bp" ${e.att}>${t("th_open")}</button>`:"")}
+function thOpenKey(key){const tr=byId(DB.trucks,TRK),e=thFind(key);if(!tr||!e){toast(t("tp_gone"),"er");return}
+ DR.th={key};drawer({title:esc(e.title),sub:`${esc(fd(e.d))} · ${esc(e.kl)}`,icon:e.icon,body:thPanelH(e,tr),foot:thFoot(e)})}
+function thRedraw(){const c=DR.th;if(!c||!$("#dr .dp"))return;const sc=($("#dr .db")||{}).scrollTop||0;thOpenKey(c.key);const b=$("#dr .db");if(b)b.scrollTop=sc}
+A.thOpen=el=>thOpenKey(el.dataset.key);
+A.thNav=el=>{closeDr();go(el.dataset.v)};
+A.thK=el=>{const s=thS();s.k=el.dataset.v;s.n=25;page()};
+A.thMore=()=>{thS().n+=25;page()};
+A.thClr=()=>{const s=thS();s.q="";s.k="all";s.from="";s.to="";s.n=25;page()};
+I.thQ=el=>{const s=thS();s.q=el.value;s.n=25;page()};
+C.thFrom=el=>{const s=thS();s.from=el.value;s.n=25;page()};
+C.thTo=el=>{const s=thS();s.to=el.value;s.n=25;page()};
+A.thCmtAdd=()=>{const c=DR.th,e=c&&thFind(c.key),x=$("#thcmt");if(!e||!x||!thCan(e))return;const R=thRec(e);if(!R.rec)return;if(!isnPush(R.rec,x.value)){x.focus();return}x.value="";refresh();thRedraw()};
+A.thCmtDel=el=>{const c=DR.th,e=c&&thFind(c.key);if(!e||!thCan(e))return;const R=thRec(e),r=R.rec;if(!r||!Array.isArray(r.cmt))return;const k=+el.dataset.n,x=r.cmt[k];if(!x||!(x.by==meName()||isOwnerU()))return;
+ r.cmt=r.cmt.filter((_,i)=>i!=k);if(!r.cmt.length)delete r.cmt;refresh();thRedraw();toastU(t("sf_cmt_gone"),()=>{r.cmt=[...(r.cmt||[])];r.cmt.splice(k,0,x);refresh();thRedraw()},6000)};
+A.thIssInv=el=>{const c=DR.th,e=c&&thFind(c.key);if(!e||e.k!="issue"||!thCan(e)||pageMode("invoices")!="edit")return;DR.issueId=e.id;A.sfIssInv()};
+A.thSvcInv=el=>{const c=DR.th,e=c&&thFind(c.key),tr=byId(DB.trucks,TRK);if(!e||!thIsSvc(e)||!tr||!thCan(e)||pageMode("invoices")!="edit")return;const x=byId(DB.svc,e.id);if(!x)return;sfSvcInv(x,tr);refresh();thRedraw()};
+A.thSvcDel=el=>{const c=DR.th,e=c&&thFind(c.key);if(!e||!thIsSvc(e)||!thCan(e))return;const x=byId(DB.svc,e.id);if(!x)return;ask(t("th_del_q"),()=>{DB.svc=DB.svc.filter(y=>y.id!=x.id);closeDr();refresh()})};
+/* a PM saved in the PM section is kept in the list (date, mileage, who); until now only the last one stayed */
+function thPmKeep(p,r,same){if(!p||!(p.lastDate||(p.lastMi!==""&&p.lastMi!=null)))return;
+ const dn=Array.isArray(p.done)?p.done.slice():[],mi=p.lastMi===""||p.lastMi==null?"":p.lastMi,date=p.lastDate||today(),prev=dn.find(x=>String(x.mi)==String(r.last??"")&&x.date==(r.date||""));
+ if(same&&prev){if(prev.date!=date)prev.date=date;if((p.note||"")!==(prev.note||""))prev.note=p.note||""}
+ else if(same&&date==(r.date||""))return;   // only the note or the interval changed on a PM saved before the list existed: nothing new was done
+ else if(!dn.some(x=>String(x.mi)==String(mi)&&x.date==date))dn.push({id:uid(),date,mi,by:meName(),at:Date.now(),note:p.note||""});
+ p.done=dn.sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,60)}
+/* ---- a truck deleted on the site and added again (from Samsara, by hand, by import) takes its invoices, services and parking back; Samsara itself is never touched ---- */
+let THSIG="";
+function thStamp(tr){const n=String(tr.num||"").trim().slice(0,40);if(!n)return;
+ DB.inv.forEach(x=>{if(x.truck==tr.id&&!x.truckT)x.truckT=n});
+ DB.svc.forEach(x=>{if(x.truck==tr.id&&!x.truckT)x.truckT=n});
+ (DB.park||[]).forEach(p=>{if(p.kind=="truck"&&p.uid==tr.id&&!p.unitT)p.unitT=n})}
+function thAdopt(){const key=v=>String(v||"").trim().toLowerCase(),by=new Map();DB.trucks.forEach(x=>{const k=key(x.num);if(k&&!by.has(k))by.set(k,x)});let n=0;
+ const gone=id=>!!id&&!byId(DB.trucks,id);
+ DB.inv.forEach(x=>{if(x.truckT&&gone(x.truck)){const tr=by.get(key(x.truckT));if(tr){x.truck=tr.id;x.truckT="";n++}}});
+ DB.svc.forEach(x=>{if(x.truckT&&gone(x.truck)){const tr=by.get(key(x.truckT));if(tr){x.truck=tr.id;delete x.truckT;n++}}});
+ (DB.park||[]).forEach(p=>{if(p.unitT&&p.kind=="truck"&&gone(p.uid)){const tr=by.get(key(p.unitT));if(tr){p.uid=tr.id;delete p.unitT;n++}}});
+ return n}
+{const _d=delTruck;delTruck=function(id){const tr=byId(DB.trucks,id);if(tr)thStamp(tr);return _d.apply(this,arguments)}}
+{const _sv=serverSave;serverSave=function(){let n=0;try{const g=DB.trucks.length+"|"+((DB.trucks[DB.trucks.length-1]||{}).id||"");if(g!==THSIG){THSIG=g;n=thAdopt()}}catch(e){}const r=_sv.apply(this,arguments);if(n)setTimeout(()=>{try{toast(t("th_adopt",n))}catch(e){}},0);return r}}
+Object.assign(D,{
+ th_q:["Search by date or issue name…","Sana yoki muammo nomi bo‘yicha qidirish…","Поиск по дате или названию проблемы…"],
+ th_from:["From","Dan","С"],th_to:["To","Gacha","По"],th_all:["All","Hammasi","Все"],th_clear:["Clear","Tozalash","Сбросить"],
+ th_k_issue:["Issues","Muammolar","Проблемы"],th_k_svc:["Service","Servis","Сервис"],th_k_inv:["Invoices","Invoicelar","Счета"],th_k_oth:["Other","Boshqa","Другое"],
+ th_none2:["Nothing matches. Try another date or word.","Hech narsa topilmadi. Boshqa sana yoki so‘z sinab ko‘ring.","Ничего не найдено. Попробуйте другую дату или слово."],
+ th_more:["Show more ({0})","Yana ko‘rsatish ({0})","Показать ещё ({0})"],
+ th_pm_done:["PM done","PM bajarildi","PM выполнен"],
+ th_l_opened:["Opened","Ochilgan","Открыта"],th_l_closed:["Closed","Yopilgan","Закрыта"],th_l_prio:["Priority","Muhimlik","Приоритет"],th_l_stage:["Stage","Bosqich","Этап"],th_l_owner:["Assigned to","Mas’ul","Ответственный"],th_l_sched:["Scheduled","Rejalashtirilgan","Запланировано"],th_l_loc:["Location","Joylashuv","Место"],th_l_desc:["Description","Tavsif","Описание"],
+ th_l_what:["What","Nima","Что"],th_l_date:["Date","Sana","Дата"],th_l_mi:["Mileage","Probeg","Пробег"],th_l_vendor:["Vendor / shop","Ustaxona","Мастерская"],th_l_cost:["Cost","Narx","Стоимость"],th_l_by:["Written by","Yozgan","Записал"],th_l_note:["Note","Izoh","Заметка"],
+ th_l_amt:["Amount","Summa","Сумма"],th_l_reason:["Reason","Sabab","Причина"],th_l_num:["Invoice #","Invoice №","Счёт №"],th_l_every:["PM every","PM oralig‘i","PM каждые"],th_l_next:["Next PM at","Keyingi PM","Следующий PM"],th_l_upd:["Last update","Oxirgi yangilanish","Последнее обновление"],
+ th_cm_t:["Comments and updates","Izohlar va yangilanishlar","Комментарии и обновления"],
+ th_cm_ph:["Write what was found, done or decided…","Nima topildi, qilindi yoki qaror qilindi — yozing…","Напишите, что найдено, сделано или решено…"],
+ th_cm_add:["Add comment","Izoh qo‘shish","Добавить комментарий"],th_cm_none:["No comments yet.","Hali izoh yo‘q.","Комментариев пока нет."],
+ th_cm_h:["Saved with your name and the time on your device.","Ismingiz va qurilmangiz vaqti bilan saqlanadi.","Сохраняется с вашим именем и временем на вашем устройстве."],
+ th_inv_t:["Invoice","Invoice","Счёт"],th_inv_none:["No invoice is linked yet.","Hali invoice bog‘lanmagan.","Счёт пока не привязан."],th_inv_day:["Invoices on this truck that day","Shu kuni shu truckdagi invoicelar","Счета по этому грузовику в этот день"],th_inv_new:["Create invoice","Invoice yaratish","Создать счёт"],
+ th_adopt:["Linked {0} earlier records (invoices, services, parking) back to this truck.","Oldingi {0} ta yozuv (invoice, servis, parking) shu truckka qayta bog‘landi.","К этому грузовику снова привязано записей: {0} (счета, сервис, парковка)."],
+ th_open_issue:["Open issue","Muammoni ochish","Открыть проблему"],th_open_inv:["Open invoice","Invoice’ni ochish","Открыть счёт"],th_open_pm:["Open PM","PM’ni ochish","Открыть PM"],th_open:["Open","Ochish","Открыть"]});
+document.head.insertAdjacentHTML("beforeend",`<style>.thf{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin:0 0 10px}.thd{display:flex;flex-direction:column;gap:3px;font-size:calc(11px*var(--fz,1));color:var(--mu)}.thd input{padding:7px 9px}.thm{padding:12px 16px 4px;font-size:calc(11px*var(--fz,1));letter-spacing:.06em;text-transform:uppercase;color:var(--mu);font-weight:600}</style>`);
+/* <<< v6:th1 */
+/* >>> v6:dt1 */
+/* ===== F4-8: one truck, one day, one bar (like Samsara): driving, stops, no data, speed. Slide the mouse along it and the truck moves on the map; click, and that moment is the start of the video. ===== */
+P.play='<path d="M7 4.5v15l12-7.5z"/>';P.pause='<path d="M8 5v14M16 5v14"/>';
+const DT_GAP=1200,DT_ZS=[["day",0,"dt_z_day"],["6h",21600,"dt_z_6h"],["1h",3600,"dt_z_1h"],["15m",900,"dt_z_15m"]];
+const dtP=n=>String(n).padStart(2,"0"),dtYmd=d=>d.getFullYear()+"-"+dtP(d.getMonth()+1)+"-"+dtP(d.getDate());
+const dtLoc=sec=>{const d=new Date(sec*1000);return dtYmd(d)+"T"+dtP(d.getHours())+":"+dtP(d.getMinutes())+":"+dtP(d.getSeconds())};   // the value of a datetime-local box, on the device's own clock
+const dtClk=(sec,full)=>new Date(sec*1000).toLocaleTimeString(LOC[S.lang]||undefined,full?{hour:"numeric",minute:"2-digit",second:"2-digit"}:{hour:"numeric",minute:"2-digit"});
+const dtDayLbl=ymd=>{const[y,m,d]=String(ymd).split("-").map(Number);return new Date(y,m-1,d).toLocaleDateString(LOC[S.lang]||undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"})};
+const dtDay=ymd=>{const[y,m,d]=String(ymd).split("-").map(Number);return[new Date(y,m-1,d).getTime()/1000,new Date(y,m-1,d+1).getTime()/1000]};
+const dtNew=()=>({zoom:"day",c:null,cur:null,pk:null,play:0,sp:300});
+const dtS=()=>{const s=vlS(),x=s.vsel,k=x?x.sid+"|"+(x.acc||""):"";if(!PG.dt||PG.dt.k!==k)PG.dt=Object.assign(dtNew(),{k,day:/^\d{4}-\d{2}-\d{2}/.test(s.vt||"")?s.vt.slice(0,10):dtYmd(new Date()),T:null,err:"",ld:0});return PG.dt};
+const dtTrDay=s=>{const k=s.trR||"";if(k=="today")return dtYmd(new Date());if(k=="yday"){const d=new Date();d.setDate(d.getDate()-1);return dtYmd(d)}const m=/^d:(\d{4}-\d{2}-\d{2})$/.exec(k);return m?m[1]:""};
+// the two places the bar lives: the Video Library's "Request video" tab, and the trail on a truck's live card
+const DTH={
+ v:()=>{const s=vlS(),x=s.vsel;if(!x||x.kind!="vehicle")return null;const st=dtS();
+  return{k:"v",st,lbl:"",T:st.T&&Array.isArray(st.T.pts)?st.T:null,rng:dtDay(st.day),map:()=>$("#dt_map"),
+   sel:()=>{const v=Date.parse(s.vt||"")/1000;return isFinite(v)&&dtYmd(new Date(v*1000))==st.day?[v,v+(+s.vlen||30)]:null},
+   pick:sec=>{s.vt=dtLoc(sec);st.pk=sec;const i=$("#vl_t");if(i)i.value=s.vt}}},
+ i:()=>{const s=vlS(),x=s.sel;if(!x||x.kind!="vehicle"||!vlTrOK(s))return null;const T=s.trl,st=s.dti&&s.dti.rk===T.rk?s.dti:(s.dti=Object.assign(dtNew(),{rk:T.rk})),dk=dtTrDay(s);   // a new period or day: the zoom and the cursor start again
+  return{k:"i",st,T,lbl:dk?dtDayLbl(dk):"",rng:dk?dtDay(dk):[Date.parse(T.from)/1000,Date.parse(T.to)/1000],map:()=>$("#vl_map"),sel:()=>st.pk!=null?[st.pk,st.pk]:null,pick:sec=>{st.pk=sec}}}};
+function dtWin(H){const[a,b]=H.rng,z=(DT_ZS.find(q=>q[0]==H.st.zoom)||DT_ZS[0])[1];if(!z||z>=b-a)return[a,b];
+ const c=H.st.c!=null?H.st.c:H.st.cur!=null?H.st.cur:H.st.pk!=null?H.st.pk:(a+b)/2,w0=Math.max(a,Math.min(b-z,c-z/2));return[w0,w0+z]}
+// where the truck was at a moment: inside a stop, between two points of the line, or nowhere we have data for
+function dtPos(T,sec){const P=T.pts,S0=T.stops||[];for(const p of S0)if(sec>=p.a&&sec<=p.b)return{la:p.la,lo:p.lo,mph:0,k:"stop",stop:p};
+ if(!P.length)return null;let i=0;while(i<P.length&&P[i][0]<sec)i++;
+ if(i==0)return P[0][0]-sec>DT_GAP?null:{la:P[0][1],lo:P[0][2],mph:P[0][3],k:"drive"};
+ if(i==P.length){const z=P[P.length-1];return sec-z[0]>DT_GAP?null:{la:z[1],lo:z[2],mph:z[3],k:"drive"}}
+ const a=P[i-1],b=P[i],d=b[0]-a[0],f=d>0?(sec-a[0])/d:0;
+ return{la:a[1]+(b[1]-a[1])*f,lo:a[2]+(b[2]-a[2])*f,mph:Math.round(a[3]+(b[3]-a[3])*f),k:d>DT_GAP?"gap":"drive"}}
+// the pieces of the line the truck really drove, and the holes (no data)
+function dtModel(T,r0,r1){const P=T.pts,S0=T.stops||[],D=[],cov=S0.map(p=>[p.a,p.b]);
+ for(let i=1;i<P.length;i++){const a=P[i-1][0],b=P[i][0];if(b-a<=DT_GAP&&!S0.some(p=>p.a<=a+2&&p.b>=b-2)){D.push(i);cov.push([a,b])}}
+ cov.sort((x,y)=>x[0]-y[0]);const G=[],end=Math.min(r1,Date.now()/1000);let at=Math.max(r0,P.length?Math.min(r0,P[0][0]):r0);at=r0;
+ for(const c of cov){if(c[0]-at>120)G.push([at,c[0]]);at=Math.max(at,c[1])}if(end-at>120)G.push([at,end]);return{D,G}}
+function dtTicks(w){const sp=w[1]-w[0],C=[60,120,300,600,900,1800,3600,7200,10800,21600,43200,86400],st=C.find(c=>sp/c<=9)||86400,off=-new Date(w[0]*1000).getTimezoneOffset()*60,out=[],loc=LOC[S.lang]||undefined;
+ for(let x=Math.ceil((w[0]+off)/st)*st-off;x<w[1];x+=st){const d=new Date(x*1000);
+  out.push([x,sp>129600?d.toLocaleString(loc,{weekday:"short",hour:"numeric"}):d.toLocaleTimeString(loc,{hour:"numeric",minute:st%3600?"2-digit":undefined})])}return out}
+function dtRoTxt(T,sec){const q=dtPos(T,sec),c=dtClk(sec,1);if(!q||q.k=="gap")return c+" · "+t("dt_nodata");
+ if(q.k=="stop")return c+" · "+t("dt_stopped")+" "+vlTrDur(q.stop.min)+" ("+dtClk(q.stop.a)+" → "+dtClk(q.stop.b)+")"+(q.stop.ad?" · "+q.stop.ad:"");
+ return c+" · "+q.mph+" mph · "+t("dt_driving")}
+function dtClipH(H){const q=H.k=="v"?H.sel():null;if(H.k!="v")return H.st.pk!=null?`<b>${esc(t("dt_pick_t",dtClk(H.st.pk,1)))}</b> <button class="b bs bp" data-a="dtVid">${ic("cam",13)} ${esc(t("dt_vid"))}</button>`:`<span class="mu">${esc(t("dt_hint2"))}</span>`;
+ if(!q)return `<span class="mu">${esc(t("dt_hint2"))}</span>`;const len=+vlS().vlen||30;
+ return `<b>${esc(t("dt_clip",dtClk(q[0],1),len<60?len+" s":Math.round(len/60)+" min"))}</b> <button class="b bs bp" data-a="vlReq">${ic("cam",13)} ${esc(t("dt_req"))}</button>`}
+function dtBlockH(k){const H=DTH[k]&&DTH[k]();if(!H||!H.T||!H.T.pts.length)return "";const T=H.T,st=H.st,w=dtWin(H),sp=w[1]-w[0],X=x=>(x-w[0])/sp*100,M=dtModel(T,H.rng[0],H.rng[1]),P=T.pts,mx=Math.max(40,T.max||0),Y=m=>(60-Math.min(1,m/mx)*52).toFixed(1);
+ let sv=`<defs><pattern id="dth${k}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="rgba(127,127,127,.4)" stroke-width="2"/></pattern></defs>`,lab="";
+ M.G.forEach(g=>{if(g[1]>w[0]&&g[0]<w[1])sv+=`<rect x="${(X(g[0])*10).toFixed(1)}" y="0" width="${((X(g[1])-X(g[0]))*10).toFixed(1)}" height="60" fill="url(#dth${k})"/>`});
+ let run=[];const flush=()=>{if(run.length>1){const f=run[0],l=run[run.length-1];sv+=`<path d="M${(X(f[0])*10).toFixed(1)} 60 ${run.map(p=>`L${(X(p[0])*10).toFixed(1)} ${Y(p[3])}`).join(" ")} L${(X(l[0])*10).toFixed(1)} 60Z" fill="rgba(37,99,235,.5)" stroke="#2563eb" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`}run=[]};
+ let prev=-2;M.D.forEach(i=>{if(i!=prev+1){flush();run=[P[i-1]]}run.push(P[i]);prev=i});flush();
+ (T.stops||[]).forEach(p=>{if(p.b<=w[0]||p.a>=w[1])return;const x=X(p.a),wd=X(p.b)-x;sv+=`<rect x="${(x*10).toFixed(1)}" y="0" width="${(wd*10).toFixed(1)}" height="60" fill="rgba(245,158,11,.5)"/><rect x="${(x*10).toFixed(1)}" y="0" width="${(wd*10).toFixed(1)}" height="3" fill="#f59e0b"/>`;
+  if(wd>=7)lab+=`<span class="dtsl" style="left:${Math.max(0,x).toFixed(2)}%;width:${Math.min(wd,100-Math.max(0,x)).toFixed(2)}%">${esc(vlTrDur(p.min))}</span>`});
+ const nowS=Date.now()/1000,fut=nowS<H.rng[1]&&nowS>w[0]&&nowS<w[1]?`<div class="dtfut" style="left:${X(nowS).toFixed(2)}%"></div>`:"",q=H.sel(),
+  selH=q&&q[1]>=w[0]&&q[0]<=w[1]?`<div class="dtsel" style="left:${X(q[0]).toFixed(3)}%;width:${Math.max(.25,(q[1]-q[0])/sp*100).toFixed(3)}%"></div>`:`<div class="dtsel" style="display:none"></div>`,
+  cur=st.cur!=null&&st.cur>=w[0]&&st.cur<=w[1]?`<div class="dtcur" style="left:${X(st.cur).toFixed(3)}%"></div>`:`<div class="dtcur" style="display:none"></div>`,
+  tk=dtTicks(w).map(([x,l])=>`<span class="dtt" style="left:${X(x).toFixed(2)}%">${esc(l)}</span>`).join("");
+ const zb=DT_ZS.map(([z,n,l])=>`<button class="b bs${st.zoom==z?" on":""}" data-a="dtZoom" data-h="${k}" data-z="${z}"${st.zoom==z?' aria-pressed="true"':""}>${esc(t(l))}</button>`).join(""),
+  pan=st.zoom!="day"?`<button class="bi" data-a="dtPan" data-h="${k}" data-d="-1" aria-label="${esc(t("dt_prev_w"))}">${ic("left",14)}</button><button class="bi" data-a="dtPan" data-h="${k}" data-d="1" aria-label="${esc(t("dt_next_w"))}">${ic("right",14)}</button>`:"";
+ return `<div class="dtw" data-h="${k}">${H.lbl?`<div class="dtdl">${esc(H.lbl)}</div>`:""}<div class="row dtct">${zb}${pan}<span class="sp"></span><button class="b bs${st.play?" on":""}" data-a="dtPlay" data-h="${k}">${ic(st.play?"pause":"play",13)} ${esc(t(st.play?"dt_pause":"dt_play"))}</button><select data-c="dtSp" data-h="${k}" aria-label="${esc(t("dt_sp"))}">${[60,300,900,3600].map(v=>`<option value="${v}" ${st.sp==v?"selected":""}>×${v}</option>`).join("")}</select></div>
+<div class="dtbar" data-a="dtPick" data-h="${k}" tabindex="0" role="slider" aria-label="${esc(t("dt_t"))}"><svg class="dtsv" viewBox="0 0 1000 60" preserveAspectRatio="none">${sv}</svg>${fut}${lab}${selH}${cur}<div class="dtax">${tk}</div></div>
+<div class="dtro" id="dtro_${k}">${st.cur!=null?esc(dtRoTxt(T,st.cur)):`<span class="mu" style="font-weight:400">${esc(t("dt_hint"))}</span>`}</div><div class="dtclip" id="dtclip_${k}" style="margin-top:6px">${dtClipH(H)}</div></div>`}
+const dtRepaint=k=>{const w=document.querySelector('.dtw[data-h="'+k+'"]');if(w)w.outerHTML=dtBlockH(k)};
+function dtSecAt(b,x,H){const r=b.getBoundingClientRect(),f=Math.max(0,Math.min(1,(x-r.left)/Math.max(1,r.width))),w=dtWin(H);return w[0]+f*(w[1]-w[0])}
+function dtMark(H,q){const el=H.map();if(!el||!el._m||!q||!window.L)return;const m=el._m,ll=[q.la,q.lo];
+ if(!el._dtm||el._dtm._map!==m)el._dtm=L.marker(ll,{icon:L.divIcon({className:"dtdot",html:"<i></i>",iconSize:[22,22],iconAnchor:[11,11]}),interactive:false,keyboard:false,zIndexOffset:2000}).addTo(m);
+ el._dtm.setLatLng(ll);try{if(!m.getBounds().pad(-.12).contains(ll))m.panTo(ll,{animate:false})}catch(e){}}
+// the cursor: where it stands on the bar, the line of text under the bar, the orange dot on the map
+function dtShow(H,sec){H.st.cur=sec;const b=document.querySelector('.dtbar[data-h="'+H.k+'"]');if(!b)return false;const w=dtWin(H),c=b.querySelector(".dtcur");
+ if(c){if(sec>=w[0]&&sec<=w[1]){c.style.display="block";c.style.left=((sec-w[0])/(w[1]-w[0])*100)+"%"}else c.style.display="none"}
+ const ro=$("#dtro_"+H.k);if(ro)ro.textContent=dtRoTxt(H.T,sec);dtMark(H,dtPos(H.T,sec));return true}
+document.addEventListener("pointermove",e=>{const b=e.target&&e.target.closest?e.target.closest(".dtbar"):null;if(!b)return;const H=DTH[b.dataset.h]&&DTH[b.dataset.h]();if(H&&H.T)dtShow(H,dtSecAt(b,e.clientX,H))});
+document.addEventListener("keydown",e=>{const b=e.target&&e.target.closest?e.target.closest(".dtbar"):null;if(!b)return;const H=DTH[b.dataset.h]&&DTH[b.dataset.h]();if(!H||!H.T)return;const w=dtWin(H),step=(w[1]-w[0])/(e.shiftKey?20:200);
+ if(e.key=="ArrowLeft"||e.key=="ArrowRight"){e.preventDefault();dtShow(H,Math.max(w[0],Math.min(w[1],(H.st.cur!=null?H.st.cur:w[0])+(e.key=="ArrowLeft"?-step:step))))}
+ else if(e.key=="Enter"||e.key==" "){e.preventDefault();if(H.st.cur!=null)dtDo(H,H.st.cur)}});
+function dtDo(H,sec){sec=Math.round(sec);H.pick(sec);H.st.cur=sec;if(H.k=="v")dtSelDraw();else dtRepaint("i");dtShow(H,sec)}
+A.dtPick=(el,e)=>{const H=DTH[el.dataset.h]&&DTH[el.dataset.h]();if(!H||!H.T||!e)return;dtDo(H,dtSecAt(el,e.clientX,H))};
+function dtSelDraw(){const H=V=="vlib"&&DTH.v?DTH.v():null;if(!H||!H.T)return;const sl=document.querySelector('.dtbar[data-h="v"] .dtsel'),w=dtWin(H),sp=w[1]-w[0],q=H.sel();
+ if(sl){if(q&&q[1]>=w[0]&&q[0]<=w[1]){sl.style.display="block";sl.style.left=((q[0]-w[0])/sp*100)+"%";sl.style.width=Math.max(.25,(q[1]-q[0])/sp*100)+"%"}else sl.style.display="none"}
+ const c=$("#dtclip_v");if(c)c.innerHTML=dtClipH(H)}
+A.dtZoom=el=>{const H=DTH[el.dataset.h]&&DTH[el.dataset.h]();if(!H||!H.T)return;const w=dtWin(H);H.st.c=H.st.cur!=null?H.st.cur:H.st.pk!=null?H.st.pk:(w[0]+w[1])/2;H.st.zoom=el.dataset.z;dtRepaint(H.k)};
+A.dtPan=el=>{const H=DTH[el.dataset.h]&&DTH[el.dataset.h]();if(!H||!H.T)return;const w=dtWin(H);H.st.c=(w[0]+w[1])/2+(+el.dataset.d)*(w[1]-w[0])/2;dtRepaint(H.k)};
+C.dtSp=el=>{const H=DTH[el.dataset.h]&&DTH[el.dataset.h]();if(H)H.st.sp=+el.value||300};
+// play: the truck drives along the day, fast
+let DT_RUN="",DT_LAST=0;
+function dtTick(ts){const k=DT_RUN,H=k&&DTH[k]&&DTH[k]();if(!H||!H.T||!H.st.play||!document.querySelector('.dtbar[data-h="'+k+'"]')){if(H)H.st.play=0;DT_RUN="";return}
+ const dt=DT_LAST?Math.min(.25,(ts-DT_LAST)/1000):0;DT_LAST=ts;const w=dtWin(H),end=Math.min(w[1],Date.now()/1000);let c=H.st.cur;if(c==null||c<w[0]||c>=end-1)c=w[0];c+=dt*H.st.sp;
+ if(c>=end){H.st.play=0;DT_RUN="";dtShow(H,end);dtRepaint(k);return}
+ dtShow(H,c);requestAnimationFrame(dtTick)}
+A.dtPlay=el=>{const H=DTH[el.dataset.h]&&DTH[el.dataset.h]();if(!H||!H.T)return;H.st.play=H.st.play?0:1;DT_RUN=H.st.play?H.k:"";DT_LAST=0;dtRepaint(H.k);if(H.st.play)requestAnimationFrame(dtTick)};
+/* ---- the Request video tab: pick the day, the map, the bar ---- */
+function dtLoad(){const x=vlS().vsel,st=dtS();if(!x||x.kind!="vehicle"||!x.acc||st.ld)return;const r=dtDay(st.day);if(r[0]*1000>Date.now()){st.err=t("dt_future");return}
+ const tk=st.tk=(st.tk||0)+1;st.ld=1;st.err="";
+ api("GET","/api/sam/trail?acc="+encodeURIComponent(x.acc)+"&sid="+encodeURIComponent(x.sid)+"&from="+encodeURIComponent(new Date(r[0]*1000).toISOString())+"&to="+encodeURIComponent(new Date(Math.min(r[1]*1000,Date.now())).toISOString())).then(q=>{
+  if(st.tk!==tk)return;st.ld=0;const j=q.j;if(q.s==200&&j&&Array.isArray(j.pts)){st.T=j;st.err=""}else{st.T=null;st.err=q.s==404?t("vl_tr_gone"):vlErr(q)}
+  if(V=="vlib"&&vlS().tab=="video"&&dtS()===st)page()})}
+function dtCardH(){const s=vlS(),x=s.vsel,st=dtS(),T=st.T&&Array.isArray(st.T.pts)?st.T:null,td=dtYmd(new Date());
+ if(!T&&!st.ld&&!st.err)setTimeout(()=>{if(V=="vlib"&&vlS().tab=="video"&&!st.T&&!st.ld&&!st.err)dtLoad()},0);
+ const nav=`<span class="dtdn"><button class="bi" data-a="dtDay" data-d="-1" aria-label="${esc(t("dt_prev"))}">${ic("left",13)}</button><input type="date" class="dtdate" data-c="dtDate" value="${esc(st.day)}" max="${td}" aria-label="${esc(t("dt_pickday"))}"><button class="bi" data-a="dtDay" data-d="1" ${st.day>=td?"disabled":""} aria-label="${esc(t("dt_next"))}">${ic("right",13)}</button><button class="b bs" data-a="dtDay" data-d="0">${esc(t("vl_tr_today"))}</button><button class="bi" data-a="dtRef" aria-label="${esc(t("vl_refresh"))}">${ic("refresh",13)}</button></span>`;
+ let body="";
+ if(st.ld||(!T&&!st.err))body=`<div class="mu" style="margin-top:10px">${t("vl_tr_load")}</div>`;
+ else if(st.err)body=`<div class="note" style="margin-top:10px;color:var(--rd)">${esc(st.err)}</div>`;
+ else if(!T.pts.length)body=`<div class="mu" style="margin-top:10px">${t("dt_none")}</div>`;
+ else body=`<div style="margin-top:8px;font-weight:600">${esc(t("vl_tr_sum",(+T.mi).toLocaleString("en-US",{maximumFractionDigits:1}),vlTrDur(T.drive),vlTrDur(T.stop),T.max))}</div><div id="dt_map" class="vlmap dtm"></div>${dtBlockH("v")}`
+  +((T.stops||[]).length?`<div class="lbl" style="margin:12px 0 4px">${t("vl_tr_stops",T.stops.length)}</div><div class="vltrs">${T.stops.map((p,i)=>`<button type="button" class="vlstop" data-a="dtStop" data-i="${i}"><b>${i+1}</b><span class="vlsd">${esc(vlTrDur(p.min))}</span><span class="mu">${esc(dtClk(p.a))} → ${esc(dtClk(p.b))} · ${p.ad?esc(p.ad):esc(p.la+", "+p.lo)}</span></button>`).join("")}</div>`:"");
+ return `<div class="card cp dtcard" style="margin-top:14px"><div class="row" style="gap:8px;flex-wrap:wrap"><div class="lbl" style="margin:0;flex:1">${ic("route",13)} ${t("dt_t")}</div>${nav}</div><div class="dtdl dtbd">${esc(dtDayLbl(st.day))}</div><p class="mu" style="margin:2px 0 0;font-size:calc(12.5px*var(--fz,1))">${t("dt_s")}</p>${body}</div>`}
+function dtMapInit(){const H=DTH.v&&DTH.v();if(!H||!H.T||!H.T.pts.length||!$("#dt_map"))return;
+ vnLeaflet().then(()=>{const el=$("#dt_map"),H2=DTH.v&&DTH.v();if(!el||!H2||!H2.T)return;if(el._m){try{el._m.remove()}catch(e){}}el._dtm=null;
+  const s=vlS(),T=H2.T,ll=T.pts.map(p=>[p[1],p[2]]),m=L.map(el,{zoomControl:true,attributionControl:false});el._m=m;
+  const AG="https://server.arcgisonline.com/ArcGIS/rest/services/",street=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,referrerPolicy:"origin"}),
+   sat=L.layerGroup([L.tileLayer(AG+"World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:19}),L.tileLayer(AG+"Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",{maxZoom:19}),L.tileLayer(AG+"Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",{maxZoom:19})]);
+  (s.vsat?sat:street).addTo(m);
+  L.polyline(ll,{color:"#fff",weight:8,opacity:.95,lineJoin:"round",lineCap:"round",interactive:false}).addTo(m);L.polyline(ll,{color:"#2563eb",weight:4.5,opacity:1,lineJoin:"round",lineCap:"round",interactive:false}).addTo(m);
+  const all=ll.slice();el._stops=[];
+  (T.stops||[]).forEach((p,i)=>{all.push([p.la,p.lo]);const mk=L.marker([p.la,p.lo],{icon:L.divIcon({className:"dtmk",html:`<b>${i+1}</b>`,iconSize:[24,24],iconAnchor:[12,12]})}).addTo(m);
+   mk.bindTooltip(esc(vlTrDur(p.min)+" · "+dtClk(p.a)+" → "+dtClk(p.b)+(p.ad?" · "+p.ad:"")),{direction:"top",offset:[0,-10]});mk.on("click",()=>A.dtStop({dataset:{i}}));el._stops.push(mk)});
+  try{m.fitBounds(L.latLngBounds(all),{padding:[30,30],maxZoom:16})}catch(e){m.setView(ll[0],12)}
+  const C0=L.control({position:"topright"});C0.onAdd=()=>{const d=L.DomUtil.create("div","vlmc");d.innerHTML=`<button type="button" data-k="map" class="${s.vsat?"":"on"}">${esc(t("vl_m_map"))}</button><button type="button" data-k="sat" class="${s.vsat?"on":""}">${esc(t("vl_m_sat"))}</button>`;
+   L.DomEvent.disableClickPropagation(d);d.onclick=e=>{const b=e.target.closest("button");if(!b)return;e.preventDefault();const want=b.dataset.k=="sat";if(want==!!s.vsat)return;s.vsat=want;sv("tf2_vlsat",want?"1":"");m.removeLayer(want?street:sat);(want?sat:street).addTo(m);d.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.k==b.dataset.k))};return d};C0.addTo(m);
+  setTimeout(()=>{if(el._m===m)try{m.invalidateSize()}catch(e){}},60);
+  if(H2.st.cur!=null)dtMark(H2,dtPos(T,H2.st.cur))}).catch(()=>{})}
+A.dtStop=el=>{const k=V=="vlib"&&vlS().tab=="video"?"v":"i",H=DTH[k]&&DTH[k](),p=H&&H.T&&(H.T.stops||[])[+el.dataset.i];if(!p)return;const d=p.b-p.a;
+ H.st.zoom=d<=2400?"1h":d<=14400?"6h":"day";H.st.c=(p.a+p.b)/2;H.st.cur=p.a;dtRepaint(k);dtShow(H,p.a);const mp=H.map();if(mp&&mp._m){mp._m.setView([p.la,p.lo],Math.max(mp._m.getZoom(),15),{animate:true});const mk=(mp._stops||[])[+el.dataset.i];if(mk)setTimeout(()=>{try{mk.openTooltip()}catch(e){}},300)}};
+const dtDayGo=ymd=>{const td=dtYmd(new Date());if(!ymd||ymd>td)return;const st=dtS();if(st.day===ymd)return;Object.assign(st,{day:ymd,T:null,err:"",ld:0,c:null,cur:null,pk:null,play:0,zoom:"day"});DT_RUN="";page()};
+A.dtDay=el=>{const st=dtS(),d=+el.dataset.d;if(!d)return dtDayGo(dtYmd(new Date()));const x=new Date(st.day+"T12:00:00");x.setDate(x.getDate()+d);dtDayGo(dtYmd(x))};
+C.dtDate=el=>dtDayGo(el.value);
+A.dtRef=()=>{const st=dtS();st.T=null;st.err="";st.ld=0;page()};
+{const _v=vlVideoH;vlVideoH=function(){let h=_v.apply(this,arguments);try{const x=vlS().vsel;if(x&&x.kind=="vehicle"&&x.acc&&h.indexOf('<div class="vlg">')>=0)h=h.replace('<div class="vlg">',()=>dtCardH()+'<div class="vlg">')}catch(e){console.error(e)}return h}}
+{const _a=PG_VL_AFTER;PG_VL_AFTER=function(){_a&&_a.apply(this,arguments);if(V=="vlib"&&vlS().tab=="video")dtMapInit()}}
+// the "when" and "length" boxes are the other way to choose the time: the bar follows them
+{const _f=C.vlF;C.vlF=function(){_f.apply(this,arguments);try{const s=vlS(),st=PG.dt;if(!st||V!="vlib"||s.tab!="video")return;const d=String(s.vt||"").slice(0,10);
+ if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&d!==st.day)dtDayGo(d);else dtSelDraw()}catch(e){}}}
+/* ---- the trail on a truck's live card: a day picker next to the periods, the same bar under the summary ---- */
+function dtTrSet(s,ymd){const td=dtYmd(new Date());if(!ymd||ymd>td)return;const y=new Date();y.setDate(y.getDate()-1);s.trR=ymd==td?"today":ymd==dtYmd(y)?"yday":"d:"+ymd;s.vv=null;DT_RUN="";vlTrLoad(s)}
+A.vlTrDayNav=el=>{const s=vlS(),x=new Date((dtTrDay(s)||dtYmd(new Date()))+"T12:00:00");x.setDate(x.getDate()+(+el.dataset.d));dtTrSet(s,dtYmd(x))};
+C.vlTrDay=el=>dtTrSet(vlS(),el.value);
+{const _t=vlTrH;vlTrH=function(x,I){const h=_t.apply(this,arguments);if(!h)return h;const s=vlS();if(!s.trR||s.trR=="off")return h;
+ const dk=dtTrDay(s),td=dtYmd(new Date()),ctl=`<span class="dtdn"><button class="bi" data-a="vlTrDayNav" data-d="-1" aria-label="${esc(t("dt_prev"))}">${ic("left",13)}</button><input type="date" class="dtdate" data-c="vlTrDay" value="${esc(dk)}" max="${td}" aria-label="${esc(t("dt_pickday"))}"><button class="bi" data-a="vlTrDayNav" data-d="1" ${dk&&dk>=td?"disabled":""} aria-label="${esc(t("dt_next"))}">${ic("right",13)}</button></span>`;
+ let o=h.replace(/(<div class="row vltrb">[\s\S]*?)(<\/div>)/,(m,a,b)=>a+ctl+b);
+ const blk=vlTrOK(s)&&s.trl.pts.length?dtBlockH("i"):"";
+ if(blk){const k=o.indexOf('<div class="lbl" style="margin:10px 0 4px">');o=k>=0?o.slice(0,k)+blk+o.slice(k):o.replace(/<\/div>$/,()=>blk+"</div>")}return o}}
+A.dtVid=()=>{const s0=vlS(),st=s0.dti,x=s0.sel,I=s0.info;if(!x||!st||st.pk==null)return;
+ const sel=Object.assign({},x,{kind:"vehicle",sid:x.sid||(I&&I.sid)||"",acc:x.acc||(I&&I.acc)||"",name:x.name||(I&&I.name)||""}),vt=dtLoc(st.pk);sv("tf2_vltab","video");DT_RUN="";
+ if(V!="vlib")go("vlib");   // the Video Library keeps its own state: the truck and the time are given to it after the page has changed
+ const s=vlS();s.vsel=sel;s.vt=vt;s.tab="video";page();vlJobs()};
+Object.assign(D,{
+ dt_t:["Find the time on the day's trail","Vaqtni kun izidan topish","Найти время по маршруту дня"],
+ dt_s:["Not sure when it happened? Pick the day, then slide the mouse along the bar: the truck moves on the map. Click where it matters: the video starts there.","Qachon bo‘lgani aniq emasmi? Kunni tanlang, so‘ng sichqonchani chiziq bo‘ylab yurgizing: truck xaritada harakatlanadi. Kerakli joyga bosing: video shu vaqtdan boshlanadi.","Не знаете, когда это было? Выберите день и ведите мышью по полосе: грузовик движется по карте. Нажмите в нужном месте: видео начнётся с него."],
+ dt_pickday:["Pick a day","Kunni tanlang","Выберите день"],dt_prev:["Previous day","Oldingi kun","Предыдущий день"],dt_next:["Next day","Keyingi kun","Следующий день"],
+ dt_prev_w:["Earlier","Oldinroq","Раньше"],dt_next_w:["Later","Keyinroq","Позже"],
+ dt_z_day:["Whole day","Butun kun","Весь день"],dt_z_6h:["6 h","6 soat","6 ч"],dt_z_1h:["1 h","1 soat","1 ч"],dt_z_15m:["15 min","15 daq","15 мин"],
+ dt_play:["Play","Ijro","Пуск"],dt_pause:["Pause","To‘xtatish","Пауза"],dt_sp:["Speed","Tezlik","Скорость"],
+ dt_driving:["driving","yurmoqda","в пути"],dt_stopped:["stopped","to‘xtagan","стоянка"],dt_nodata:["no GPS data","GPS ma’lumot yo‘q","нет данных GPS"],
+ dt_hint:["Move the mouse along the bar.","Sichqonchani chiziq bo‘ylab yurgizing.","Ведите мышью по полосе."],
+ dt_hint2:["Click the bar to choose when the video starts.","Video qachon boshlanishini chiziqqa bosib tanlang.","Нажмите на полосу, чтобы выбрать начало видео."],
+ dt_clip:["Video starts {0} · {1}","Video {0} dan boshlanadi · {1}","Видео с {0} · {1}"],dt_req:["Request this video","Shu videoni so‘rash","Запросить это видео"],
+ dt_pick_t:["Chosen: {0}","Tanlandi: {0}","Выбрано: {0}"],dt_vid:["Request video from here","Videoni shu vaqtdan so‘rash","Запросить видео отсюда"],
+ dt_none:["No GPS points on this day.","Bu kunda GPS nuqtalari yo‘q.","В этот день нет точек GPS."],dt_future:["That day has not come yet.","Bu kun hali kelmagan.","Этот день ещё не наступил."]});
+document.head.insertAdjacentHTML("beforeend",`<style>.dtdn{display:inline-flex;align-items:center;gap:4px;margin-left:auto}.dtdate{padding:5px 8px}.dtw{margin-top:12px}.dtdl{font-size:calc(15px*var(--fz,1));font-weight:700;margin:0 0 8px}.dtbd{font-size:calc(20px*var(--fz,1));margin:10px 0 0;letter-spacing:-.01em}.vlmap.dtm{height:clamp(220px,32vh,300px)}.dtct{gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}.dtct .b.on{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 20%,transparent);color:var(--ac);font-weight:600}.dtct select{padding:5px 8px;width:auto;min-width:78px}.dtdot i{display:block;box-sizing:border-box;width:22px;height:22px;border-radius:50%;background:#f97316;border:3px solid #fff;box-shadow:0 0 0 3px rgba(249,115,22,.35),0 1px 6px rgba(0,0,0,.5)}
+.dtbar{position:relative;height:98px;border:1px solid var(--ln);border-radius:10px;background:var(--p2);cursor:crosshair;overflow:hidden;touch-action:pan-y;user-select:none}.dtbar:focus-visible{outline:2px solid var(--ac)}
+.dtsv{position:absolute;left:0;top:0;width:100%;height:66px;display:block}.dtfut{position:absolute;top:0;right:0;height:66px;background:repeating-linear-gradient(135deg,transparent 0 6px,rgba(127,127,127,.16) 6px 12px);pointer-events:none}
+.dtsl{position:absolute;top:6px;height:18px;display:flex;align-items:center;justify-content:center;font-size:calc(11px*var(--fz,1));font-weight:600;color:var(--tx);pointer-events:none;overflow:hidden;white-space:nowrap}
+.dtsel{position:absolute;top:0;height:66px;min-width:3px;background:color-mix(in srgb,var(--ac) 30%,transparent);border-left:2px solid var(--ac);border-right:2px solid var(--ac);pointer-events:none}.dtcur{position:absolute;top:0;height:66px;width:0;border-left:2px solid #f97316;pointer-events:none}
+.dtax{position:absolute;left:0;right:0;top:66px;height:30px;pointer-events:none}.dtt{position:absolute;top:0;padding-left:4px;border-left:1px solid var(--ln);height:14px;font-size:calc(10.5px*var(--fz,1));color:var(--mu);white-space:nowrap;line-height:14px}
+.dtro{min-height:22px;margin-top:8px;font-size:calc(13px*var(--fz,1));font-weight:600}.dtmk b{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#f59e0b;color:#fff;border:2px solid #fff;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.4)}</style>`);
+/* <<< v6:dt1 */
 boot();
 </script></body></html>

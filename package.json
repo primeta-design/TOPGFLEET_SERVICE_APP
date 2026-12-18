@@ -31,9 +31,10 @@
     "test:c2": "node test/c2.js",
     "test:c3": "node test/c3.js",
     "test:c4": "node test/c4.js",
+    "test:c5": "node test/c5.js",
     "test:d2": "node test/d2.js",
     "test:e1": "node test/e1.js",
-    "test:all": "npm run test:i18n && npm run test:attn && npm run test:backup && npm run test:ai2 && npm run test:trash && npm run test:ops && npm run test:safety && npm run test:phasea && npm run test:b1 && npm run test:c1 && npm run test:c2 && npm run test:c3 && npm run test:c4 && npm run test:d2 && npm run test && npm run test:e2e && npm run test:v5 && npm run test:pti && npm run test:sam && npm run test:ws && npm run test:tg && npm run test:telem && npm run test:ui2 && npm run test:e1"
+    "test:all": "npm run test:i18n && npm run test:attn && npm run test:backup && npm run test:ai2 && npm run test:trash && npm run test:ops && npm run test:safety && npm run test:phasea && npm run test:b1 && npm run test:c1 && npm run test:c2 && npm run test:c3 && npm run test:c4 && npm run test:c5 && npm run test:d2 && npm run test && npm run test:e2e && npm run test:v5 && npm run test:pti && npm run test:sam && npm run test:ws && npm run test:tg && npm run test:telem && npm run test:ui2 && npm run test:e1"
   },
   "dependencies": {
     "express": "^4.21.2",

@@ -125,6 +125,12 @@ const plain = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<')
   await H.q("UPDATE records SET data = data - 'closedAt' - 'closedBy' || '{\"status\":\"open\"}'::jsonb WHERE ws='main' AND coll='issues' AND id='i1'");
   SENT.length = 0; await press('i:take:i2', 5002, mk(-1002002, 79, plain((out('sendMessage')[0] || { b: {} }).b.text) || 'Новая проблема\n• 4382 — Flat tire')); await sleep(400);
   { const d = await rec('i2'); ok(d.owner === mia, 'Mia can press a button of a Beta issue'); ok(out('editMessageText')[0] && /взял/.test(out('editMessageText')[0].b.text), 'the footer is in the group’s language (Russian)'); }
+  // a view-only (Management) person: linked to Telegram, the issue buttons are not for them
+  { const vic = (await boss.call('POST', '/api/users', { name: 'Vic', username: 'vic1', email: 'vic1@example.com', role: 'viewer', password: 'Purple-Anchor-42' })).j.id;
+    await H.q("INSERT INTO tg_chats(chat_id,user_id,digest) VALUES('5003',$1,true)", [vic]);
+    const before = JSON.stringify(await rec('i1'));
+    SENT.length = 0; await press('i:take:i1', 5003, mk(-1001001, 80, 'x\ny')); await press('i:done:i1', 5003, mk(-1001001, 80, 'x\ny')); await sleep(400);
+    ok(out('answerCallbackQuery').length === 2 && out('answerCallbackQuery').every(x => x.b.show_alert && /not allowed/.test(x.b.text)) && out('editMessageText').length === 0 && JSON.stringify(await rec('i1')) === before, 'a Management person cannot press the issue buttons: told so, the issue stays as it was'); }
   SENT.length = 0; await press('i:take:nope', 5001, msg1); await sleep(300); ok(out('answerCallbackQuery')[0] && /not on the site/.test(out('answerCallbackQuery')[0].b.text), 'an issue that is gone: told so');
   SENT.length = 0; await press('i:take:../etc', 5001, msg1); await press('rm -rf', 5001, msg1); await sleep(300); ok(out('answerCallbackQuery').length === 2 && out('answerCallbackQuery').every(x => !x.b.text) && out('editMessageText').length === 0, 'strange button data is answered quietly and ignored');
 

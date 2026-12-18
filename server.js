@@ -20,11 +20,14 @@ const LOGIN_MAX = +process.env.RATE_LOGIN_MAX || 12;
 const SESSION_HOURS = 12, PW_STAGE_MIN = 10, LOCK_AFTER = 5, LOCK_MIN = 15;
 const COLLS = new Set(['trucks', 'trailers', 'drivers', 'issues', 'plans', 'svc', 'docs', 'inv', 'vend', 'links', 'hist', 'insp', 'park']);
 const KV_FLEET = new Set(['pti', 'ck', 'ph']);          // fleet-wide documents (members may write)
-const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg', 'pmTrig', 'dvirTrig', 'pmCfg', 'pmWarn', 'mods', 'apprv', 'docReq', 'budget', 'fuel'];   // admin-only
+const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg', 'pmTrig', 'dvirTrig', 'pmCfg', 'pmWarn', 'mods', 'apprv', 'docReq', 'budget', 'fuel', 'cfgEd'];   // admin-only
+// company-wide rules every person works under (modules on/off, required documents, the PM "due soon" limit, budgets, fuel rules): the owner, or people the owner put on the list `cfgEd`
+const CFG_KEYS = new Set(['mods', 'docReq', 'pmWarn', 'budget', 'fuel']);
 // Telegram language and quiet hours (for the whole bot, and per company): 'en' | 'ru' | 'uz'; { on, from: 'HH:MM', to: 'HH:MM' }
 const langOk = v => v === undefined || v === '' || ['en', 'ru', 'uz'].includes(v);
 const quietOk = q => q === undefined || (q && typeof q === 'object' && !Array.isArray(q) && (q.on === undefined || typeof q.on === 'boolean') && ['from', 'to'].every(f => q[f] === undefined || q[f] === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(q[f])));
-const ROLES = new Set(['admin', 'member', 'driver']);
+// 'viewer' = "Management": sees the sections the owner allows, changes nothing (auth() refuses every write but the person's own account and video requests); only the owner adds it
+const ROLES = new Set(['admin', 'member', 'driver', 'viewer']);
 
 const app = express();
 app.set('trust proxy', 1);
@@ -141,23 +144,30 @@ async function sessionOf(req) {
   const r = await q(`SELECT s.token_hash,s.stage,s.act_ws,u.* FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN workspaces w ON w.id=u.ws WHERE s.token_hash=$1 AND s.expires_at>now() AND NOT u.disabled AND (u.ws='main' OR (w.id IS NOT NULL AND NOT w.disabled))`, [C.sha(tok)]);
   return r.rows[0] || null;
 }
+// What a view-only ("Management") person may still send: sign out, their own password / 2-step sign-in / sessions / profile / saved views / Telegram link,
+// the page's error report, and a video request from the Video Library (it only asks Samsara for a clip). Everything else that writes is refused here, for every route at once.
+const VIEWER_WRITES = [['POST', /^\/api\/(logout|password|usage|client-error)$/], ['POST', /^\/api\/2fa\/[a-z]+$/], ['POST', /^\/api\/me\/sessions\/close-others$/], ['DELETE', /^\/api\/me\/sessions\/[\w-]+$/],
+  ['PATCH', /^\/api\/me$/], ['PUT', /^\/api\/me\/views$/], ['POST', /^\/api\/tg\/(code|unlink|digest)$/], ['POST', /^\/api\/sam\/videos$/]];
+const viewerMay = req => req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || (() => { const p = String(req.originalUrl || req.url || '').split('?')[0].replace(/\/+$/, ''); return VIEWER_WRITES.some(([m, re]) => m === req.method && re.test(p)); })();
 const auth = (stage = 'full') => wrap(async (req, res, next) => {
   const s = await sessionOf(req);
   if (!s || s.stage !== stage) return res.status(401).json({ error: 'auth' });
+  if (s.role === 'viewer' && stage === 'full' && !viewerMay(req)) return res.status(403).json({ error: 'readonly' });   // (the 2-step sign-in steps run in the 'pw' stage: they only prove who is signing in)
   if (REQ2FA && s.is_owner && !s.totp_on && stage === 'full' && !(req.path === '/api/me' && req.method === 'GET') && !req.path.startsWith('/api/2fa/') && req.path !== '/api/password') return res.status(403).json({ error: '2fa_setup' });
   req.u = s; req.sh = s.token_hash;
   req.ws = (s.super && s.act_ws) ? s.act_ws : (s.ws || 'main');   // super-owner may be acting inside another workspace
   next();
 });
 const need = (...roles) => (req, res, next) => roles.includes(req.u.role) ? next() : res.status(403).json({ error: 'role' });
-const staff = need('admin', 'member');
+const staff = need('admin', 'member', 'viewer');
 const admin = need('admin');
 // Integrations (Telegram, Samsara/Motive accounts): the owner, plus people the owner allowed (kv intEd)
 const canInt = async u => { if (u.is_owner || u.super) return true; const v = await kvGet(u.ws || 'main', 'intEd'); return Array.isArray(v) && v.includes(u.id); };
 // Section access: the owner can switch any section off for any person (kv pageDeny: { userId: [section keys] })
 const SECTIONS = ['today', 'trucks', 'trailers', 'hookdrop', 'drivers', 'maintenance', 'pti', 'pm', 'vlib', 'inspections', 'documents', 'violations', 'invoices', 'vendors', 'parking'];
 const SECTION_COLLS = { today: ['issues'], hookdrop: ['links', 'hist'], trucks: ['trucks'], trailers: ['trailers'], drivers: ['drivers'], maintenance: ['plans', 'svc'], documents: ['docs'], inspections: ['insp'], invoices: ['inv'], vendors: ['vend'], parking: ['park'] };
-const roOf = async u => { if (u.is_owner || u.super) return []; const v = await kvGet(u.ws || 'main', 'pageRead'); const l = v && v[u.id]; return Array.isArray(l) ? l.filter(k => SECTIONS.includes(k)) : []; };
+// a Management (view-only) person reads every section, never edits one
+const roOf = async u => { if (u.is_owner || u.super) return []; if (u.role === 'viewer') return [...SECTIONS]; const v = await kvGet(u.ws || 'main', 'pageRead'); const l = v && v[u.id]; return Array.isArray(l) ? l.filter(k => SECTIONS.includes(k)) : []; };
 const denyOf = async u => { if (u.is_owner || u.super) return []; const v = await kvGet(u.ws || 'main', 'pageDeny'); const l = v && v[u.id]; return Array.isArray(l) ? l.filter(k => SECTIONS.includes(k)) : []; };
 const intOk = wrap(async (req, res, next) => { if (!(await canInt(req.u))) return res.status(403).json({ error: 'role' }); next(); });
 const ownerOnly = (req, res, next) => req.u.is_owner ? next() : res.status(403).json({ error: 'role' });
@@ -345,7 +355,7 @@ app.post('/api/users/:id/signout', auth(), admin, wrap(async (req, res) => {
 app.post('/api/users', auth(), admin, wrap(async (req, res) => {
   const b = req.body, username = String(b.username || '').trim().toLowerCase(), name = String(b.name || '').trim(), email = String(b.email || '').trim().toLowerCase() || (username + '@no-email.local');
   if (!okMail(email) || !/^[a-z0-9._-]{3,30}$/.test(username) || !name || name.length > 100 || !ROLES.has(b.role)) return res.status(400).json({ error: 'bad' });
-  if (b.role === 'admin' && !req.u.is_owner) return res.status(403).json({ error: 'role' });
+  if ((b.role === 'admin' || b.role === 'viewer') && !req.u.is_owner) return res.status(403).json({ error: 'role' });   // only the owner adds an admin or a Management person
   const bad = C.passwordProblem(b.password, { email, username, name }); if (bad) return res.status(400).json({ error: 'weak', why: bad });
   try {
     const id = C.uid();
@@ -365,7 +375,8 @@ app.patch('/api/users/:id', auth(), admin, wrap(async (req, res) => {
   if (t.is_owner && (b.disabled || (b.role && b.role !== 'admin'))) return res.status(400).json({ error: 'owner' });
   if (t.id === req.u.id && b.disabled) return res.status(400).json({ error: 'self' });
   const role = b.role && ROLES.has(b.role) ? b.role : t.role, disabled = typeof b.disabled === 'boolean' ? b.disabled : t.disabled;
-  if (role === 'admin' && t.role !== 'admin' && !own) return res.status(403).json({ error: 'role' });
+  if ((role === 'admin' || role === 'viewer') && role !== t.role && !own) return res.status(403).json({ error: 'role' });
+  if (t.role === 'viewer' && role !== 'viewer' && !own) return res.status(403).json({ error: 'role' });
   const name = b.name ? String(b.name).trim().slice(0, 100) : t.name;
   let cos = t.companies; if (b.companies !== undefined) { cos = cleanCompanies(b.companies); if (cos === undefined) return res.status(400).json({ error: 'bad' }); }
   const color = b.color !== undefined && /^#[0-9a-fA-F]{6}$/.test(String(b.color)) ? String(b.color).toLowerCase() : t.color;
@@ -407,7 +418,7 @@ app.get('/api/invites', auth(), admin, wrap(async (req, res) => {
   res.json({ invites: r.rows });
 }));
 app.post('/api/invites', limit('invite', 30, 3600e3), auth(), admin, wrap(async (req, res) => {
-  const b = req.body || {}, email = String(b.email || '').trim().toLowerCase().slice(0, 200), role = req.u.is_owner && b.role === 'admin' ? 'admin' : 'member';
+  const b = req.body || {}, email = String(b.email || '').trim().toLowerCase().slice(0, 200), role = req.u.is_owner && (b.role === 'admin' || b.role === 'viewer') ? b.role : 'member';
   if (!okMail(email)) return res.status(400).json({ error: 'bad' });
   const cos = b.companies === undefined ? null : cleanCompanies(b.companies); if (cos === undefined) return res.status(400).json({ error: 'bad' });
   if ((await q('SELECT 1 FROM users WHERE lower(email)=$1', [email])).rows.length) return res.status(409).json({ error: 'dupe' });
@@ -556,7 +567,8 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
     if (KV_FLEET.has(k)) { if (JSON.stringify(kv[k]).length > 400000) return res.status(400).json({ error: 'bad', key: k }); }
     else if (SETTING_KEYS.includes(k)) {
       let okk = req.u.role === 'admin' || !!req.u.is_owner;
-      if (k === 'prioEd' || k === 'compEd' || k === 'intEd' || k === 'stEd' || k === 'pkDel' || k === 'pkSend' || k === 'pinMove' || k === 'ptiTrigEd') { okk = !!req.u.is_owner; if (!(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(okId))) return res.status(400).json({ error: 'bad', key: k }); }
+      if (CFG_KEYS.has(k)) { const pe = await kvGet(req.ws, 'cfgEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); }   // company-wide rules: the owner, or people the owner allowed
+      if (k === 'prioEd' || k === 'compEd' || k === 'intEd' || k === 'stEd' || k === 'pkDel' || k === 'pkSend' || k === 'pinMove' || k === 'ptiTrigEd' || k === 'cfgEd') { okk = !!req.u.is_owner; if (!(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(okId))) return res.status(400).json({ error: 'bad', key: k }); }
       else if (k === 'stat') { const pe = await kvGet(req.ws, 'stEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); }   // truck statuses: owner, or people the owner approved
       else if (k === 'tstat') { const pe = await kvGet(req.ws, 'stEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); if (!(Array.isArray(kv[k]) && kv[k].length >= 1 && kv[k].length <= 40 && kv[k].every(x => x && okId(x.id) && typeof x.n === 'string' && x.n.length <= 60))) return res.status(400).json({ error: 'bad', key: k }); }   // trailer statuses: owner, or people the owner allowed
       else if (k === 'pmTrig' || k === 'dvirTrig') { const pe = await kvGet(req.ws, 'ptiTrigEd'); okk = !!req.u.is_owner || (Array.isArray(pe) && pe.includes(req.u.id)); if (!(typeof kv[k] === 'string' && kv[k].length <= 120)) return res.status(400).json({ error: 'bad', key: k }); }   // the PM mileage keyword: same people as the PTI trigger word
@@ -1084,6 +1096,13 @@ app.post('/api/tg/test', limit('tgtest', 20, 10 * 60e3), auth(), staff, intOk, w
   const mine = (await q('SELECT chat_id FROM tg_chats WHERE user_id=$1', [req.u.id])).rows; for (const m of mine) { const r = await TG.sendTo(X, m.chat_id, '✅ TOPGFLEET test message'); out.push({ group: 'you', ok: !!r.ok, error: r.ok ? null : r.description }); }
   res.json({ results: out });
 }));
+// The "Send the list" button of the Issues page: the open issues → the fleet-team group, or each company's managers group. Only what each issue is, as a link to its entry on the site.
+app.post('/api/issues/send', limit('issend', 20, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
+  if ([...await denyOf(req.u), ...await roOf(req.u)].includes('today')) return res.status(403).json({ error: 'section' });
+  const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.status(503).json({ error: 'off' });
+  const b = req.body || {}, { DB, S } = await loadAll(req.ws);
+  res.json(await TG.sendIssueList(X, DB, S, { scope: String(b.scope || 'all'), to: b.to, only: b.only }, baseUrl(req), allowedOf(req.u)));
+}));
 app.post('/api/tg/send-now', limit('tgnow', 20, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
   const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.status(503).json({ error: 'off' }); const { DB, S } = await loadAll(req.ws); const r = await TG.sendWorkersList(S, DB, true, X); res.json({ ok: !!r.ok, error: r.ok ? null : r.description });
 }));
@@ -1370,6 +1389,7 @@ app.get('/invite/:t', sendIndex);
 app.get('/fleet/:id', (req, res, next) => okId(req.params.id) ? sendIndex(req, res) : next());
 app.get('/trailer/:id', (req, res, next) => okId(req.params.id) ? sendIndex(req, res) : next());
 app.get('/driver/:id', (req, res, next) => okId(req.params.id) ? sendIndex(req, res) : next());
+app.get('/issue/:id', (req, res, next) => okId(req.params.id) ? sendIndex(req, res) : next());   // a link to one issue (Telegram lists): the page asks for a sign-in, then opens it
 app.get('/r/:tok', (req, res, next) => okTok(req.params.tok) ? (res.setHeader('Referrer-Policy', 'no-referrer'), sendIndex(req, res)) : next());
 app.get('/:page', (req, res, next) => PAGES.has(req.params.page) ? sendIndex(req, res) : next());
 app.use((req, res) => res.status(404).type('text').send('Not found'));

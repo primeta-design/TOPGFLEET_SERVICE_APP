@@ -2270,6 +2270,33 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(!q('.vltr') && A.ev('window.__trq.length') === n0 + 1, 'trail: a trailer has no trail bar and Samsara is not asked');
     A.ev('api=window.__api2;PG.vl=undefined;localStorage.removeItem("tf2_vltr");go("today")'); await sleep(100);
   }
+  // ---- F4-1: work notes (review) on an issue, the closing note, a link to one issue ----
+  {
+    A.ev('DB.issues.length=0;DB.issues.push({id:"wn1",title:"4381",desc:"Engine light",status:"open",pr:S.prio[0].id,created:Date.now()-864e5})');
+    A.ev('go("issues");issueForm("wn1")'); await sleep(150);
+    const sel = q => A.d.querySelector(q);
+    ok(sel('#dr .sfpost .lbl') && /work notes/i.test(sel('#dr .sfpost .lbl').textContent) && sel('#dr #sfcmt') && sel('#dr #sfcmt').getAttribute('maxlength') === '1000', 'the issue form has a "Work notes" box');
+    ok(A.ev('(()=>{const f=[...document.querySelectorAll("#dr .fg > .fd")],a=f.findIndex(x=>x.querySelector("#f_desc")),b=f.findIndex(x=>x.querySelector("#sfcmt"));return a>=0&&b==a+1})()'), 'the notes box sits right under the description');
+    ok(/Created/.test(sel('#sfcm').textContent), 'the history starts with when the issue was created');
+    A.ev('A.isnPush=isnPush'); ok(A.ev('(()=>{const i={};return [isnPush(i,"   "),isnPush(i,"x".repeat(1500)),i.cmt.length,i.cmt[0].txt.length,isnPush(i,"ok","done"),i.cmt[1].k,i.cmt[0].by.length>0].join()})()') === 'false,true,1,1000,true,done,true', 'a note is trimmed, capped at 1000 characters, empty ones are refused, "done" marks the closing note');
+    A.ev('sel=0'); setv(A, '#sfcmt', '  Cleaned the DEF connector  '); A.click('[data-a=sfCmtAdd]'); await sleep(100);
+    ok(A.ev('byId(DB.issues,"wn1").cmt.length') === 1 && A.ev('byId(DB.issues,"wn1").cmt[0].txt') === 'Cleaned the DEF connector' && /Cleaned the DEF connector/.test(sel('#sfcm').textContent), 'Add note saves it with the name and shows it');
+    ok(A.ev('/\\d{4}/.test(isnWhen(Date.now()))') && A.ev('isnWhen(Date.UTC(2026,11,17,20,5))').length > 12, 'times are written with the zone of the device');
+    setv(A, '#sfcmt', 'Road test OK'); A.click('[data-a=drToggle]'); await sleep(100);
+    ok(A.ev('(()=>{const i=byId(DB.issues,"wn1");return i.status+"|"+i.cmt[i.cmt.length-1].k+"|"+i.cmt[i.cmt.length-1].txt+"|"+i.log.map(x=>x.act).join()})()') === 'closed|done|Road test OK|stage_done', 'Close issue keeps the typed text as the closing note and logs the close');
+    ok(A.ev('isnLast(byId(DB.issues,"wn1"))').includes('Road test OK') && A.ev('issueRow(byId(DB.issues,"wn1"))').includes('class="mu isl"'), 'the row shows the last note');
+    ok(A.ev('(()=>{const i=byId(DB.issues,"wn1");i.log=[];delete i.created;i.cmt=Array.from({length:12},(_,k)=>({at:Date.now()-k*1000,by:"a",txt:"n"+k}));return sfCmH(i).split("sfcmi").length-1})()') === 5 && /Show all/.test(A.ev('sfCmH(byId(DB.issues,"wn1"))')), 'a long history shows the latest five, with "Show all"');
+    // the link
+    A.ev('closeDr();history.replaceState(null,"","/issue/wn1")');
+    ok(A.ev('viewFromHash()') === 'issues' && A.ev('ISS_DL') === 'wn1', '/issue/<id> is the Issues page and remembers the id');
+    A.ev('V="issues";render()'); await sleep(150);
+    ok(sel('#dr #sfcmt') && A.ev('ISS_DL') === null && A.ev('location.pathname') === '/issues', 'the page opens that issue, then the address is /issues');
+    A.ev('closeDr();history.replaceState(null,"","/issue/zzz-none");viewFromHash();V="issues";render()'); await sleep(150);
+    ok(!sel('#dr .dp') && /not found/i.test(sel('#ts').textContent), 'an issue that is not there says so');
+    A.ev('history.replaceState(null,"","/issues")');
+    ok(['is_hint','is_closing','is_addnote','is_link','is_link_ok','dl_gone_i','sf_cmt_t','sf_cmt_ph','sf_cmt_add','sf_cmt_none'].every(k => A.ev(`D.${k}&&D.${k}.length==3&&D.${k}.every(x=>x&&x.length>2)`)), 'the new texts exist in English, Uzbek and Russian');
+    A.ev('DB.issues.length=0;closeDr();go("today")'); await sleep(80);
+  }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} UI2 CHECKS PASSED`);
   srv.close(); await pg.stop(); process.exit(errs.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

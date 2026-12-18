@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS users (
   email       TEXT NOT NULL UNIQUE,
   username    TEXT NOT NULL UNIQUE,
   name        TEXT NOT NULL,
-  role        TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin','member','driver')),
+  role        TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin','member','driver','viewer')),
   is_owner    BOOLEAN NOT NULL DEFAULT FALSE,
   pass_hash   TEXT NOT NULL,
   totp_secret TEXT,
@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS invites (
   id         TEXT PRIMARY KEY,
   token_hash TEXT NOT NULL UNIQUE,
   email      TEXT NOT NULL,
-  role       TEXT NOT NULL CHECK (role IN ('admin','member')),
+  role       TEXT NOT NULL CHECK (role IN ('admin','member','viewer')),
   companies  JSONB,
   created_by TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -252,3 +252,19 @@ CREATE TABLE IF NOT EXISTS fuel_tx (
 );
 CREATE INDEX IF NOT EXISTS fuel_tx_d ON fuel_tx(ws, d);
 CREATE INDEX IF NOT EXISTS fuel_tx_batch ON fuel_tx(ws, batch);
+
+-- The "Management" role (sees what the owner allows, changes nothing; only the owner adds it): a database made before it existed has the old role checks, replaced once
+DO $$
+DECLARE c RECORD;
+BEGIN
+  FOR c IN SELECT conrelid::regclass::text AS t, conname FROM pg_constraint
+           WHERE contype = 'c' AND conrelid IN ('users'::regclass, 'invites'::regclass)
+             AND pg_get_constraintdef(oid) LIKE '%role%' AND pg_get_constraintdef(oid) NOT LIKE '%viewer%'
+  LOOP EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', c.t, c.conname); END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE contype = 'c' AND conrelid = 'users'::regclass AND pg_get_constraintdef(oid) LIKE '%viewer%') THEN
+    ALTER TABLE users ADD CONSTRAINT users_role_v2 CHECK (role IN ('admin','member','driver','viewer'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE contype = 'c' AND conrelid = 'invites'::regclass AND pg_get_constraintdef(oid) LIKE '%viewer%') THEN
+    ALTER TABLE invites ADD CONSTRAINT invites_role_v2 CHECK (role IN ('admin','member','viewer'));
+  END IF;
+END $$;
