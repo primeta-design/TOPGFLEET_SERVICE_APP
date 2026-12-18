@@ -1088,11 +1088,12 @@ app.post('/api/tg/digest', auth(), staff, wrap(async (req, res) => { await q('UP
 app.post('/api/tg/reconnect', limit('tgre', 10, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
   const X = await TG.botFor(req.ws), r = await TG.setWebhook(X, 'https://' + req.get('host')); audit(req.u.id, 'telegram.webhook', req.get('host'), { ok: !!r.ok }, req.ip); res.json({ ok: !!r.ok, error: r.ok ? null : r.description });
 }));
+// "Save and check" of the Telegram settings. It NEVER posts into a group (not the workers group, not a company's invoices or managers group, not a driver's group): the groups are only checked — is the bot in there? — and the one test message goes to the private chat of the person who pressed the button.
 app.post('/api/tg/test', limit('tgtest', 20, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
   const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.status(503).json({ error: 'off' });
   const { S } = await loadAll(req.ws), g = S.tg || {}, out = [];
   const tgts = [['workers', g.work]]; (S.comps || []).forEach(c => { if (c.inv) tgts.push([c.n + ' invoices', c.inv]); if (c.mgr) tgts.push([c.n + ' managers', c.mgr]); });
-  for (const [k, id] of tgts) if (id) { const r = await TG.sendTo(X, id, '✅ TOPGFLEET test message'); out.push({ group: k, ok: !!r.ok, error: r.ok ? null : r.description }); }
+  for (const [k, id] of tgts) if (id) { const r = await TG.chatCheck(X, id); out.push({ group: k, ok: !!r.ok, error: r.ok ? null : r.description }); }
   const mine = (await q('SELECT chat_id FROM tg_chats WHERE user_id=$1', [req.u.id])).rows; for (const m of mine) { const r = await TG.sendTo(X, m.chat_id, '✅ TOPGFLEET test message'); out.push({ group: 'you', ok: !!r.ok, error: r.ok ? null : r.description }); }
   res.json({ results: out });
 }));
