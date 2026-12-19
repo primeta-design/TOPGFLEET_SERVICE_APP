@@ -4223,7 +4223,7 @@ const rpTime=u=>{if(!u)return"";try{return new Date(u*1000).toLocaleString("en-U
 const rpRem=r=>(r.rem||[]).slice().sort().map(d=>{const x=new Date(d+"T12:00:00Z"),m=x.toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"UTC"}),h=(r.remAt||{})[d];return h?`${m} ${fmtHM(h)}`:m}).join(", ");
 const fmtHM=hm=>{const[h,mi]=String(hm).split(":").map(Number);return `${((h+11)%12)+1}:${String(mi).padStart(2,"0")} ${h<12?"AM":"PM"}`};
 function rpData(){const W=(ptS().data||{}).weeks||{},wks=rpWeeks(),cw=ptWeek(today());
- const T=DB.trucks.filter(x=>(x.tg&&!x.archived)||wks.some(w=>{const r=(W[w]||{})[x.id];return r&&((r.rem||[]).length||r.done)}));
+ const cs=curSel(),TS=cs!="all"&&!DBR?scopeDB(DB,cs).trucks:DB.trucks,T=TS.filter(x=>(x.tg&&!x.archived)||wks.some(w=>{const r=(W[w]||{})[x.id];return r&&((r.rem||[]).length||r.done)}));   /* click handlers (PDF, CSV) run outside the scoped page render: pick the company here too */
  const rows=T.map(tr=>{const cells=wks.map(w=>({w,r:(W[w]||{})[tr.id]||{}}));const exp=cells.filter(c=>c.w<cw||c.r.done||(c.r.rem||[]).length).length||cells.length;
   return {tr,cells,done:cells.filter(c=>c.r.done).length,exp,rem:cells.reduce((n,c)=>n+(c.r.rem||[]).length,0),remDone:cells.filter(c=>c.r.done).reduce((n,c)=>n+(c.r.rem||[]).length,0)}}).sort((a,b)=>natCmp(a.tr.num,b.tr.num));
  return {wks,rows}}
