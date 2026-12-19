@@ -3,7 +3,7 @@
   "short_name": "TOPGFLEET",
   "description": "Fleet management for trucking companies: trucks, trailers, drivers, issues, invoices, PTI and Telegram.",
   "id": "/",
-  "start_url": "/dashboard?source=pwa",
+  "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",

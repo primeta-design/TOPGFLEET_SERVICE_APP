@@ -10,7 +10,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
   let r = await get('/manifest.webmanifest');
   ok(r.s === 200 && /manifest\+json|application\/json/.test(r.h['content-type'] || ''), 'the manifest is served with a JSON type (' + (r.h['content-type'] || '') + ')');
   const man = r.j || {};
-  ok(man.name === 'TOPGFLEET' && man.display === 'standalone' && man.scope === '/' && /^\/dashboard/.test(man.start_url) && man.background_color && man.theme_color, 'manifest: name, standalone, scope, start page, colors');
+  ok(man.name === 'TOPGFLEET' && man.display === 'standalone' && man.scope === '/' && /^\/(\?|$)/.test(man.start_url) && man.background_color && man.theme_color, 'manifest: name, standalone, scope, start page (the site root, so the start page chosen in Settings -> Preferences applies), colors');
   ok(Array.isArray(man.icons) && man.icons.some(i => i.sizes === '192x192' && i.purpose === 'any') && man.icons.some(i => i.sizes === '512x512' && i.purpose === 'any') && man.icons.some(i => i.purpose === 'maskable'), 'manifest: 192 and 512 icons and a maskable one');
   for (const i of man.icons) { const x = await get(i.src); const sig = x.buf.slice(0, 8).toString('hex'); const w = x.buf.readUInt32BE(16), h = x.buf.readUInt32BE(20);
     ok(x.s === 200 && /image\/png/.test(x.h['content-type']) && sig === '89504e470d0a1a0a' && i.sizes === w + 'x' + h, 'icon ' + i.src + ' is a PNG of ' + i.sizes); }

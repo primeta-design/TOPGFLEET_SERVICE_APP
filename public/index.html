@@ -291,6 +291,31 @@ button.vnLk{background:none;border:0;padding:0;cursor:pointer;font:inherit;font-
 .pknote{color:var(--mu);vertical-align:middle;cursor:help}
 @media(max-width:700px){.pkt{display:none}.pkcards{display:grid}}
 .prgrip{cursor:grab;color:var(--mu);display:inline-flex;padding:2px 6px 2px 0;margin-right:4px}.prgrip:hover{color:var(--tx)}.prstk.prdrag{opacity:.45}.prstk.prover{outline:2px dashed var(--ac);outline-offset:2px}
+
+/* PF1: Preferences */
+.pfpr{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pfpr button{all:unset;cursor:pointer;box-sizing:border-box;text-align:center;border:1.5px solid var(--ln);border-radius:10px;padding:10px 6px 8px;display:flex;flex-direction:column;gap:2px;align-items:center;min-width:0}
+.pfpr button:hover{border-color:var(--mu)}
+.pfpr button.on{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 10%,transparent)}
+.pfpr button:focus-visible,.thc:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.pfpr b{line-height:1.15}
+.pfpr span{font-size:calc(12px*var(--fz,1));color:var(--tx)}
+.pfpr small{font-size:calc(11px*var(--fz,1));color:var(--mu)}
+.sg.pfsg button{padding:7px 16px;font-size:calc(13px*var(--fz,1))}
+@media(max-width:520px){.pfpr{grid-template-columns:repeat(2,1fr)}.szr{flex-wrap:wrap;gap:6px 12px}.szr .nm{flex:1 1 100%}.szr input[type=range]{flex:1 1 0;min-width:120px}}
+.tog{min-height:0}
+.sw button{min-height:0}
+#pf_ntf #pwcard>.lbl:first-child{margin-top:0!important}
+#pf_ntf label.ck{text-transform:none;letter-spacing:0;font-size:calc(13px*var(--fz,1));font-weight:600;color:var(--tx)}
+.nv{color:color-mix(in srgb,var(--tx) 84%,var(--bg))}
+html[data-dn=c] main{padding:12px 16px 80px}
+@media(max-width:700px){html[data-dn=c] main{padding:10px 12px 90px}}
+html[data-dn=c] td{padding-top:6px;padding-bottom:6px}
+html[data-dn=c] th{padding-top:5px;padding-bottom:5px}
+html[data-dn=c] .nv{padding-top:5px;padding-bottom:5px}
+html[data-dn=c] .cp{padding:12px 14px}
+html[data-dn=c] .card{margin-bottom:10px}
+html[data-rm=on] *,html[data-rm=on] *::before,html[data-rm=on] *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
 </style></head><body>
 <div id="app"></div><div id="dr"></div><div id="md"></div><div id="ts" role="status"></div><div id="prt" class="hide"></div>
 <script>
@@ -551,10 +576,10 @@ vn_add_t:["Add shop","Shop qo‘shish","Добавить магазин"],vn_add
 vn_phone:["Phone","Telefon","Телефон"],vn_web:["Website","Sayt","Сайт"],vn_notes:["Notes","Izohlar","Заметки"],vn_notes_ph:["Who to ask for, hours, payment terms…","Kimni so‘rash, ish vaqti, to‘lov shartlari…","К кому обращаться, часы, условия оплаты…"],
 vn_hint:["A shop typed in by hand has no pin on the map. To get one, search the shop on the map and save it from there.","Qo‘lda kiritilgan shopda xaritada belgi bo‘lmaydi. Belgi uchun shopni xaritadan topib saqlang.","У магазина, добавленного вручную, нет метки на карте. Чтобы она появилась, найдите магазин на карте и сохраните оттуда."],
 /* profile */
-pf_app:["Appearance","Ko‘rinish","Внешний вид"],pf_lang:["Language","Til","Язык"],pf_int:["Integrations","Integratsiyalar","Интеграции"],pf_comp:["Companies","Kompaniyalar","Компании"],pf_prio:["Issue priorities","Muammo prioritetlari","Приоритеты проблем"],pf_team:["Team","Jamoa","Команда"],pf_acc:["Account","Akkaunt","Аккаунт"],
-pf_app_s:["Choose a theme. Applies instantly and is saved on this device.","Mavzuni tanlang. Darhol qo‘llanadi va shu qurilmada saqlanadi.","Выберите тему. Применяется сразу и сохраняется на этом устройстве."],th_dark:["Dark","Qorong‘i","Тёмная"],th_light:["Light","Yorug‘","Светлая"],
+pf_app:["Appearance","Ko‘rinish","Внешний вид"],pf_lang:["Language & region","Til va hudud","Язык и регион"],pf_int:["Integrations","Integratsiyalar","Интеграции"],pf_comp:["Companies","Kompaniyalar","Компании"],pf_prio:["Issue priorities","Muammo prioritetlari","Приоритеты проблем"],pf_team:["Team","Jamoa","Команда"],pf_acc:["Account","Akkaunt","Аккаунт"],
+pf_app_s:["Choose how TOPGFLEET looks. It changes instantly and is saved on your account.","TOPGFLEET qanday ko‘rinishini tanlang. Darhol o‘zgaradi va akkauntingizda saqlanadi.","Выберите внешний вид TOPGFLEET. Меняется сразу и сохраняется в аккаунте."],th_dark:["Dark","Qorong‘i","Тёмная"],th_light:["Light","Yorug‘","Светлая"],
 pf_col:["Your colour","Sizning rangingiz","Ваш цвет"],pf_col_s:["Shown on your avatar and on the issues assigned to you. Saved to your account.","Avatarda va sizga biriktirilgan muammolarda ko‘rinadi. Akkauntga saqlanadi.","Показывается на аватаре и у назначенных вам проблем. Сохраняется в аккаунте."],pf_upd:["Profile updated successfully.","Profil muvaffaqiyatli yangilandi.","Профиль успешно обновлён."],
-pf_lang_s:["The whole interface switches instantly. Your choice is saved on this device.","Butun interfeys darhol almashadi. Tanlovingiz shu qurilmada saqlanadi.","Весь интерфейс переключается сразу. Выбор сохраняется на этом устройстве."],
+pf_lang_s:["The whole interface switches instantly. Saved on your account and used on every device.","Butun interfeys darhol almashadi. Akkauntingizda saqlanadi va barcha qurilmalarda ishlaydi.","Весь интерфейс переключается сразу. Сохраняется в аккаунте и действует на всех устройствах."],
 pf_int_s:["Connect the Samsara and Motive accounts your trucks report to. TOPGFLEET pulls vehicles (VIN, make, model), odometer readings every hour while the office is working, and safety events for the Violation Report. Each account is one API key.","Trucklaringiz ulangan Samsara va Motive akkauntlarini ulang. TOPGFLEET mashinalarni (VIN, marka, model), ofis ishlayotganda har soat probegni va Qoidabuzarliklar hisoboti uchun xavfsizlik hodisalarini oladi. Har bir akkaunt — bitta API kalit.","Подключите аккаунты Samsara и Motive. TOPGFLEET забирает машины (VIN, марка, модель), показания одометра каждый час в рабочее время и события безопасности для отчёта о нарушениях. Один аккаунт — один ключ API."],
 pf_noacc:["No account connected yet.","Hali akkaunt ulanmagan.","Аккаунт пока не подключён."],pf_addacc:["Add account","Akkaunt qo‘shish","Добавить аккаунт"],
 tm_title:["Connect a telematics account","Telematika akkauntini ulash","Подключить аккаунт телематики"],tm_prov:["Provider","Provayder","Провайдер"],tm_name:["Name (shown in the app)","Nomi (ilovada ko‘rinadi)","Название (в приложении)"],tm_key:["API key","API kalit","Ключ API"],
@@ -764,7 +789,7 @@ function effPrio(i){return prioOf(i.pr)||S.prio[S.prio.length-1]}   // always th
 const ROUTES={today:"dashboard",alerts:"alerts",trucks:"fleet",trailers:"trailers",hookdrop:"hook-drop",parking:"parking",drivers:"drivers",maintenance:"maintenance",pti:"pti",inspections:"inspections",documents:"documents",violations:"violation-report",invoices:"invoices",vendors:"vendors",aibot:"ai",aiexp:"ai-expenses",profile:"profile",companies:"companies",ptigrp:"pti-groups",ptirep:"pti-report",pm:"pm-service",pmres:"pm-resources",vlib:"video-library",workspaces:"workspaces"};
 const NAVS=[["g_operate",[["today","sun"],["trucks","truck"],["trailers","box"],["hookdrop","swap"],["parking","pin"],["drivers","card"]]],["g_maint",[["maintenance","wrench"],["inspections","clip"],["documents","folder"],["violations","shield"]]],["g_pti",[["pti","cam"],["ptigrp","users"],["ptirep","receipt"]]],["g_pm",[["pm","wrench"],["pmres","gauge"]]],["g_sam",[["vlib","film"]]],["g_records",[["invoices","receipt"],["vendors","store"]]],["g_ai",[["aibot","spark"],["aiexp","wallet"]]]];
 let V="today",PG={},WSX=null,USER=null,BRAND=null,SAMN=0;const INTK=[],inCopy=()=>!!(USER&&USER.mainWs===false);const PAGES={},A={},I={},C={};
-let TRK=null,TLR=null,DRV2=null,ISS_DL=null;const viewFromHash=()=>{const h=((typeof SERVER!="undefined"&&SERVER)?location.pathname:(location.hash||"")).replace(/^[#\/]+/,"").replace(/\/$/,"");const fm=h.match(/^fleet\/([A-Za-z0-9_-]{1,40})$/);if(fm){TRK=fm[1];return typeof pageAllowed=="function"?pageAllowed("truck"):"truck"}const tm=h.match(/^trailer\/([A-Za-z0-9_-]{1,40})$/);if(tm){TLR=tm[1];return typeof pageAllowed=="function"?pageAllowed("trailer"):"trailer"}const dm=h.match(/^driver\/([A-Za-z0-9_-]{1,40})$/);if(dm){DRV2=dm[1];return typeof pageAllowed=="function"?pageAllowed("driver"):"driver"}const im=h.match(/^issue\/([A-Za-z0-9_-]{1,40})$/);if(im){ISS_DL=im[1];return typeof pageAllowed=="function"?pageAllowed("issues"):"issues"}const k=Object.keys(ROUTES).find(k=>ROUTES[k]==h)||"today";return typeof pageAllowed=="function"?pageAllowed(k):k};
+let TRK=null,TLR=null,DRV2=null,ISS_DL=null;const viewFromHash=()=>{const h=((typeof SERVER!="undefined"&&SERVER)?location.pathname:(location.hash||"")).replace(/^[#\/]+/,"").replace(/\/$/,"");const fm=h.match(/^fleet\/([A-Za-z0-9_-]{1,40})$/);if(fm){TRK=fm[1];return typeof pageAllowed=="function"?pageAllowed("truck"):"truck"}const tm=h.match(/^trailer\/([A-Za-z0-9_-]{1,40})$/);if(tm){TLR=tm[1];return typeof pageAllowed=="function"?pageAllowed("trailer"):"trailer"}const dm=h.match(/^driver\/([A-Za-z0-9_-]{1,40})$/);if(dm){DRV2=dm[1];return typeof pageAllowed=="function"?pageAllowed("driver"):"driver"}const im=h.match(/^issue\/([A-Za-z0-9_-]{1,40})$/);if(im){ISS_DL=im[1];return typeof pageAllowed=="function"?pageAllowed("issues"):"issues"}const k=Object.keys(ROUTES).find(k=>ROUTES[k]==h)||(h===""&&typeof pfHome=="function"?pfHome():"today");return typeof pageAllowed=="function"?pageAllowed(k):k};
 function go(v){if(typeof pageAllowed=="function")v=pageAllowed(v);memSwap(v);const rt=v=="truck"?"fleet/"+TRK:v=="trailer"?"trailer/"+TLR:v=="driver"?"driver/"+DRV2:(ROUTES[v]||"dashboard");if(typeof SERVER!="undefined"&&SERVER){const p="/"+rt;if(location.pathname!=p)history.pushState(null,"",p)}else{const h="#"+rt;if(location.hash!=h)history.replaceState(null,"",h)}closeDr();closeMd();render()}
 function shell(){return scoped(shell0)}
 function shell0(){const n=alertList().length,iso=DB.issues.filter(i=>i.status!="closed"),ish=iso.filter(i=>effPrio(i).id==S.prio[0].id).length;
@@ -1385,7 +1410,7 @@ const pfOwn=()=>!(typeof SERVER!="undefined"&&SERVER&&USER)||USER.owner;
 const pfL=()=>PF.filter(x=>x[0]!="lang"&&x[0]!="disp"&&(x[0]!="pacc"||(typeof SERVER!="undefined"&&SERVER&&USER&&USER.owner))&&(x[0]!="flds"||pfOwn()));
 const THN={charcoal:"Charcoal",midnight:"Midnight",forest:"Forest",daylight:"Daylight",paper:"Paper",mist:"Mist"};
 const secH=(id,ti,body)=>`<section id="pf_${id}" class="card cp" style="margin-bottom:16px"><h3 style="margin:0 0 12px;font-size:calc(15px*var(--fz,1))">${t(ti)}</h3>${body}</section>`;
-const thumb=k=>{const c=TH[k];return `<button class="thc ${S.theme==k?"on":""}" data-a="setTheme" data-v="${k}" aria-label="${THN[k]}"><div style="height:44px;border-radius:6px;background:${c[0]};border:1px solid ${c[3]};position:relative"><div style="position:absolute;left:6px;top:6px;width:18px;bottom:6px;border-radius:3px;background:${c[1]}"></div><div style="position:absolute;right:8px;top:10px;width:30px;height:6px;border-radius:3px;background:${c[7]}"></div></div><small style="display:block;margin-top:6px">${THN[k]}</small></button>`};
+const thumb=k=>{const c=TH[k];return `<button class="thc ${pfOnTh(k)?"on":""}" data-a="setTheme" data-v="${k}" aria-label="${THN[k]}" aria-pressed="${pfOnTh(k)}"><div style="height:44px;border-radius:6px;background:${c[0]};border:1px solid ${c[3]};position:relative"><div style="position:absolute;left:6px;top:6px;width:18px;bottom:6px;border-radius:3px;background:${c[1]}"></div><div style="position:absolute;right:8px;top:10px;width:30px;height:6px;border-radius:3px;background:${c[7]}"></div></div><small style="display:block;margin-top:6px">${THN[k]}</small></button>`};
 let _tzL=null;
 function tzList(){if(_tzL)return _tzL;let L=[];try{L=Intl.supportedValuesOf("timeZone")}catch(e){}
  if(!L.length)L=["Pacific/Honolulu","America/Anchorage","America/Los_Angeles","America/Denver","America/Chicago","America/New_York","America/Toronto","America/Mexico_City","Europe/London","Europe/Berlin","Europe/Moscow","Asia/Tashkent","Asia/Dubai","Asia/Kolkata","Asia/Tokyo","Australia/Sydney"];
@@ -1402,9 +1427,9 @@ ${ed?`<div class="row" style="margin-top:14px"><button class="b bp" data-a="tgSa
 PAGES.profile=()=>{const accs=S.tmAcc||[],me=(typeof SERVER!="undefined"&&SERVER&&USER)?{name:USER.name,user:USER.username,mail:USER.email,role:USER.role,owner:USER.owner,co:USER.companies}:{name:S.name,user:S.user,mail:S.mail,role:"admin",owner:true,co:null};
  return `<div class="pg"><div class="pfw"><nav class="pfn" id="pfn">${pfL().map(([id,k,i])=>`<button class="nv" data-a="pfGo" data-v="${id}" id="pn_${id}">${ic(i,16)}<span class="lb">${t(k)}</span></button>`).join("")}</nav><div>
 <div class="card" style="padding:16px;display:flex;align-items:center;gap:14px;margin-bottom:14px;flex-wrap:wrap">${typeof myPhoto=="function"?myPhoto(me):avHtml(me.name,S.col,54)}<div style="flex:1;min-width:180px"><h2 style="margin:0;font-size:calc(18px*var(--fz,1))">${esc(me.name)}</h2><div class="mu">${esc(me.mail)}</div></div><div class="bd" style="margin:0">${tag(t(me.owner?"tm_owner":roleKey(me.role)),"var(--ac)")}${(me.co&&me.co.length?me.co.map(id=>compOf(id)).filter(Boolean):[]).map(x=>tag(x.n,x.c)).join("")||tag(t("cp_all"),"var(--mu)")}</div></div>
-${secH("app","pf_app",`<p class="mu" style="margin-top:0">${t("pf_app_s")}</p><div class="lbl">${t("th_dark")}</div><div class="ths">${["charcoal","midnight","forest"].map(thumb).join("")}</div><div class="lbl" style="margin-top:14px">${t("th_light")}</div><div class="ths">${["daylight","paper","mist"].map(thumb).join("")}</div>
-<div class="lbl" style="margin-top:16px">${t("pf_col")}</div><p class="mu" style="margin-top:0">${t("pf_col_s")}</p><div class="sw">${USERC.map(c=>`<button class="${S.col==c?"on":""}" style="background:${c}" data-a="setCol" data-v="${c}" aria-label="${c}"></button>`).join("")}</div>${(USER&&USER.owner)?(()=>{const lg=PG.brandLogo!==undefined?PG.brandLogo:(BRAND&&BRAND.logo)||"";return `<div class="lbl" style="margin-top:18px">${ic("spark",13)} ${t("brand_t")}</div><p class="mu" style="margin-top:0">${t("brand_s")}</p><div class="row" style="flex-wrap:nowrap;gap:10px;align-items:center"><div class="logo" style="width:38px;height:38px;flex:none">${lg?`<img src="${esc(lg)}" alt="" style="width:38px;height:38px;object-fit:contain;border-radius:8px">`:logo(38)}</div><input id="brn" value="${BRAND&&BRAND.name?esc(BRAND.name):""}" maxlength="40" placeholder="${esc(t("brand_name"))}" style="flex:1;min-width:0"></div><div class="row" style="gap:8px;margin-top:10px"><button class="b" data-a="brandLogo">${ic("image",14)} ${t("brand_logo")}</button>${lg?`<button class="b" data-a="brandLogoRm">${t("brand_logo_rm")}</button>`:""}<button class="b bp" data-a="brandSave">${t("brand_save")}</button></div>`})():""}${typeof pwCard=="function"?pwCard():""}`)}
-${secH("lang","pf_lang",`<p class="mu" style="margin-top:0">${t("pf_lang_s")}</p>${tabsH(LG.map((l,i)=>[l,LN[i]]),S.lang,"lang")}`)}
+${secH("app","pf_app",`<p class="mu" style="margin-top:0">${t("pf_app_s")}</p>${pfAutoRow()}<div class="lbl">${t("th_dark")}</div><div class="ths">${["charcoal","midnight","forest"].map(thumb).join("")}</div><div class="lbl" style="margin-top:14px">${t("th_light")}</div><div class="ths">${["daylight","paper","mist"].map(thumb).join("")}</div>
+<div class="lbl" style="margin-top:16px">${t("pf_col")}</div><p class="mu" style="margin-top:0">${t("pf_col_s")}</p><div class="sw">${USERC.map(c=>`<button class="${S.col==c?"on":""}" style="background:${c}" data-a="setCol" data-v="${c}" aria-label="${c}"></button>`).join("")}</div>${(USER&&USER.owner)?(()=>{const lg=PG.brandLogo!==undefined?PG.brandLogo:(BRAND&&BRAND.logo)||"";return `<div class="lbl" style="margin-top:18px">${ic("spark",13)} ${t("brand_t")}</div><p class="mu" style="margin-top:0">${t("brand_s")}</p><div class="row" style="flex-wrap:nowrap;gap:10px;align-items:center"><div class="logo" style="width:38px;height:38px;flex:none">${lg?`<img src="${esc(lg)}" alt="" style="width:38px;height:38px;object-fit:contain;border-radius:8px">`:logo(38)}</div><input id="brn" value="${BRAND&&BRAND.name?esc(BRAND.name):""}" maxlength="40" placeholder="${esc(t("brand_name"))}" style="flex:1;min-width:0"></div><div class="row" style="gap:8px;margin-top:10px"><button class="b" data-a="brandLogo">${ic("image",14)} ${t("brand_logo")}</button>${lg?`<button class="b" data-a="brandLogoRm">${t("brand_logo_rm")}</button>`:""}<button class="b bp" data-a="brandSave">${t("brand_save")}</button></div>`})():""}`)}
+${secH("lang","pf_lang",`<p class="mu" style="margin-top:0">${t("pf_lang_s")}</p>${tabsH(LG.map((l,i)=>[l,LN[i]]),S.lang,"lang")}${pfTzRow()}`)}
 ${secH("int","pf_int",`<p class="mu" style="margin-top:0">${t("pf_int_s")}</p>${telemSec()}<div class="lbl" style="margin-top:20px">${ic("send",13)} Telegram</div>${tgSec()}${typeof inEdPanel=="function"?inEdPanel():""}${typeof ptTrigSec=="function"?ptTrigSec():""}`)}
 ${secH("comp","pf_comp",`<p class="mu" style="margin-top:0">${t("co_s")}</p><p class="mu" style="margin-top:0">${ic("send",12)} ${t("co_inv_s")} <button class="lnk" data-a="pfGo" data-v="int">${t("sf_tg_t")} →</button></p><div class="cpBox">${typeof teamsBlock=="function"?teamsBlock():""}<div class="lbl" style="margin-top:16px">${t("companies")}</div>${S.comps.map((c,i)=>{const used=DB.trucks.some(x=>x.company==c.id)||DB.trailers.some(x=>x.company==c.id);return `<div class="pr" data-g="comps" data-n="${i}"><span class="gr" data-g="comps" data-n="${i}" title="${esc(t("drag"))}" aria-label="${esc(t("drag"))}">⠿</span><input type="color" value="${c.c}" data-c="coColor" data-n="${i}" aria-label="color"${canComp()?"":" disabled"}><input type="text" value="${esc(c.n)}" data-c="coName" data-n="${i}"${canComp()?"":" readonly"}><span class="mu costat">${t("co_stat",DB.trucks.filter(x=>x.company==c.id).length,DB.trailers.filter(x=>x.company==c.id).length,issN(c.id))}</span><button class="bi" data-a="coArch" data-n="${i}" title="${esc(t(c.arch?"co_unarch":"co_arch_h"))}" aria-label="${esc(t(c.arch?"co_unarch":"co_arch"))}" style="${c.arch?"color:var(--am)":""}"${canComp()?"":" disabled"}>${ic("arch",15)}</button><button class="bi" data-a="coDel" data-n="${i}" ${used||S.comps.length<2||!canComp()?"disabled":""} title="${used?esc(t("co_used")):""}" aria-label="${t("del")}">${ic("trash",15)}</button></div>`}).join("")}<div class="pr"><input type="color" id="ncc" value="#3b82f6"${canComp()?"":" disabled"}><input id="ncn" placeholder="${esc(t("co_new"))}" data-enter="coAdd"${canComp()?"":" readonly"}><button class="b" data-a="coAdd"${canComp()?"":" disabled"}>${t("co_add")}</button></div>${typeof compEdPanel=="function"?compEdPanel():""}</div>`)}
 ${secH("prio","pf_prio",`<p class="mu" style="margin-top:0">${t("pr_s")}</p><div class="prioBox">${prioInner()}</div><p class="mu" style="font-size:calc(12px*var(--fz,1))">${t("pr_s2")}</p>${typeof prEdPanel=="function"?prEdPanel():""}`)}
@@ -1413,6 +1438,8 @@ ${secH("acc","pf_acc",accBody())}
 ${pfL().some(x=>x[0]=="pacc")&&typeof paccBody=="function"?secH("pacc","pf_pacc",paccBody()+(typeof stEdPanel=="function"?stEdPanel():"")+(typeof pkDelPanel=="function"?pkDelPanel():"")+(typeof pkSendPanel=="function"?pkSendPanel():"")+(typeof pinMovePanel=="function"?pinMovePanel():"")):""}
 ${pfOwn()?secH("flds","pf_flds",fldBody()):""}
 ${secH("disp","pf_disp",dispBody())}
+${secH("home","pf_home",homeBody())}
+${secH("ntf","pf_ntf",typeof pwCard=="function"?pwCard():"")}
 </div></div></div>`};
 A.setTheme=el=>{S.theme=el.dataset.v;save();theme();page()};A.setCol=el=>{S.col=el.dataset.v;const m=S.team.find(x=>x.u==S.user)||S.team[0];if(m)m.c=el.dataset.v;refresh();toast(t("saved"))};
 A.brandLogo=()=>{const inp=document.createElement("input");inp.type="file";inp.accept="image/png,image/jpeg,image/webp,image/svg+xml";inp.onchange=()=>{const f=inp.files&&inp.files[0];if(!f)return;if(f.size>40*1024){toast(t("brand_big"),"er");return}const rd=new FileReader();rd.onload=()=>{const u=String(rd.result||"");if(u.length>60000){toast(t("brand_big"),"er");return}PG.brandLogo=u;page()};rd.readAsDataURL(f)};inp.click()};
@@ -2543,7 +2570,7 @@ Object.assign(D,{
  d_req_s:["What every truck and every trailer must have on file. A missing one is counted under “Missing”.", "Har bir truck va trailerda bo‘lishi shart hujjatlar. Yetishmaydigani «Missing» da hisoblanadi.", "Что должно быть у каждого трака и прицепа. Недостающее считается во вкладке «Missing»."],
  d_req_b:["Required", "Majburiy", "Обязательные"],
  iv_from:["From", "Dan", "От"],
- pf_pref:["Preferences", "Ko‘rinish va til", "Внешний вид и язык"],
+ pf_pref:["Preferences", "Shaxsiy sozlamalar", "Личные настройки"],
  m_pmsvc:["PM & service", "PM va servis", "ТО и сервис"],
  td_on:["{0} drivers on duty", "{0} haydovchi ishda", "На смене водителей: {0}"],
  td_on1:["{0} driver on duty", "{0} haydovchi ishda", "На смене водителей: {0}"],
@@ -2848,16 +2875,16 @@ const SZK=[["fz","sz_text"]];
 const SZR={fz:[50,150],mz:[50,150],pz:[50,150]};
 const szGet=()=>{const z=S.sz||{},c=(k,v)=>Math.max(SZR[k][0],Math.min(SZR[k][1],Math.round(+v)||100));return{fz:c("fz",z.fz),mz:c("mz",z.mz),pz:c("pz",z.pz)}};
 function szApply(){const z=szGet(),r=document.documentElement.style;r.setProperty("--fz",z.fz/100);r.setProperty("--mz",z.mz/100);r.setProperty("--pz",z.pz/100)}
-function dispBody(){const z=szGet();return `<p class="mu" style="margin-top:0">${t("sz_s")}</p>${SZK.map(([k,l])=>`<div class="szr"><span class="nm">${t(l)}</span><input type="range" min="${SZR[k][0]}" max="${SZR[k][1]}" step="1" value="${z[k]}" data-i="szSet" data-k="${k}" id="szr_${k}" style="--p:${(z[k]-SZR[k][0])/(SZR[k][1]-SZR[k][0])}" aria-label="${t(l)}"><span class="szn"><input type="number" min="${SZR[k][0]}" max="${SZR[k][1]}" step="1" inputmode="numeric" value="${z[k]}" data-i="szSet" data-c="szFix" data-k="${k}" id="szv_${k}" aria-label="${t(l)} %"><b>%</b></span></div>`).join("")}<p class="mu" style="font-size:calc(12px*var(--fz,1));margin:8px 0 0">${t("sz_rng1",SZR.fz.join("–"))}</p><div class="row" style="margin-top:12px"><button class="b" data-a="szReset">${t("sz_reset")}</button></div>`}
+function dispBody(){const z=szGet(),f=pfG(),k="fz",sub="font-size:calc(12px*var(--fz,1));margin:8px 0 0";return `<p class="mu" style="margin-top:0">${t("sz_s")}</p><div class="lbl" style="margin-top:14px">${t("sz_text")}</div>${pfPre(z.fz)}<div class="szr" style="margin-top:8px;border-top:0;padding:6px 0 0"><span class="nm">${t("pf_sz_ft")}</span><input type="range" min="${SZR[k][0]}" max="${SZR[k][1]}" step="1" value="${z[k]}" data-i="szSet" data-k="${k}" id="szr_${k}" style="--p:${(z[k]-SZR[k][0])/(SZR[k][1]-SZR[k][0])}" aria-label="${t("sz_text")}"><span class="szn"><input type="number" min="${SZR[k][0]}" max="${SZR[k][1]}" step="1" inputmode="numeric" value="${z[k]}" data-i="szSet" data-c="szFix" data-k="${k}" id="szv_${k}" aria-label="${t("sz_text")} %"><b>%</b></span></div><p class="mu" style="${sub}">${t("sz_rng1",SZR.fz.join("–"))}</p><div class="lbl" style="margin-top:22px">${t("pf_dn_t")}</div>${pfSg([["n",t("pf_dn_n")],["c",t("pf_dn_c")]],f.dn,"pfDn")}<p class="mu" style="${sub}">${t("pf_dn_h")}</p><label class="row" style="padding:14px 0 2px;gap:10px;flex-wrap:nowrap;align-items:flex-start;margin-top:14px;border-top:1px solid var(--ln)"><button type="button" class="tog ${f.rm?"on":""}" data-a="pfRm" role="switch" aria-checked="${f.rm}" aria-label="${esc(t("pf_rm_t"))}" style="margin-top:2px"><i></i></button><span style="flex:1"><b>${t("pf_rm_t")}</b><div class="mu" style="font-size:calc(12px*var(--fz,1))">${t("pf_rm_h")}</div></span></label><div class="row" style="margin-top:14px"><button class="b" data-a="szReset">${t("sz_reset")}</button></div>`}
 const szClamp=(k,v)=>Math.max(SZR[k][0],Math.min(SZR[k][1],Math.round(+v)||100));
 function szPaint(k,v){const r=$("#szr_"+k);if(r){r.value=v;r.style.setProperty("--p",(v-SZR[k][0])/(SZR[k][1]-SZR[k][0]))}}
 function szSetK(k,v){szPaint(k,v);S.sz={...szGet(),[k]:v};szApply();sv("tf2_sz",S.sz);clearTimeout(szApply.tm);szApply.tm=setTimeout(savePrefs,500)}
 I.szSet=el=>{const k=el.dataset.k,isN=el.type=="number",raw=el.value;if(isN&&(raw===""||+raw<SZR[k][0]||+raw>SZR[k][1]))return;const v=szClamp(k,raw);if(isN){const r=$("#szr_"+k);if(r)r.value=v}else{const n=$("#szv_"+k);if(n)n.value=v}szSetK(k,v)};
 C.szFix=el=>{const k=el.dataset.k,v=szClamp(k,el.value);el.value=v;const r=$("#szr_"+k);if(r)r.value=v;szSetK(k,v)};
-A.szReset=()=>{S.sz={fz:100,mz:100,pz:100};szApply();sv("tf2_sz",S.sz);savePrefs();page();toast(t("pf_reset_ok"))};
+A.szReset=()=>{S.sz={fz:100,mz:100,pz:100};szApply();sv("tf2_sz",S.sz);if(typeof pfSet=="function"){pfSet({dn:"n",rm:false});pfDom()}savePrefs();page();toast(t("pf_reset_ok"))};
 try{const q=JSON.parse(localStorage.getItem("tf2_sz")||"null");if(q)S.sz=q}catch(e){}
-Object.assign(D,{pf_disp:["Display","Ko'rinish o'lchamlari","Размеры интерфейса"],sz_s:["Adjust sizes to fit you. Saved on your account and used on every device.","O'zingizga moslab sozlang. Akkauntingizda saqlanadi va barcha qurilmalarda ishlaydi.","Настройте под себя. Сохраняется в аккаунте и действует на всех устройствах."],sz_text:["Text size","Yozuv o'lchami","Размер текста"],sz_menu:["Menu size","Menyu o'lchami","Размер меню"],sz_page:["Section / page size","Bo'lim / sahifa o'lchami","Размер разделов / страницы"],sz_rng:["Allowed: text {0}%, menu {1}%, section/page {2}%. Drag the slider or type a number.","Ruxsat: yozuv {0}%, menyu {1}%, bo‘lim/sahifa {2}%. Surgichni torting yoki raqam yozing.","Допустимо: текст {0}%, меню {1}%, разделы {2}%. Двигайте ползунок или введите число."],sz_reset:["Reset to default","Asl holiga qaytarish","Сбросить по умолчанию"]});
-function savePrefs(){if(SERVER&&USER&&S.in)api("PATCH","/api/me",{prefs:{theme:S.theme,lang:S.lang,sz:szGet()}}).then(r=>{if(r.s==200&&r.j&&r.j.user)USER.prefs=r.j.user.prefs})}
+Object.assign(D,{pf_disp:["Display","Ekran","Экран"],sz_s:["Make the screen comfortable for you. Saved on your account and used on every device.","Ekranni o‘zingizga qulay qiling. Akkauntingizda saqlanadi va barcha qurilmalarda ishlaydi.","Сделайте экран удобным для себя. Сохраняется в аккаунте и действует на всех устройствах."],sz_text:["Text size","Yozuv o'lchami","Размер текста"],sz_menu:["Menu size","Menyu o'lchami","Размер меню"],sz_page:["Section / page size","Bo'lim / sahifa o'lchami","Размер разделов / страницы"],sz_rng:["Allowed: text {0}%, menu {1}%, section/page {2}%. Drag the slider or type a number.","Ruxsat: yozuv {0}%, menyu {1}%, bo‘lim/sahifa {2}%. Surgichni torting yoki raqam yozing.","Допустимо: текст {0}%, меню {1}%, разделы {2}%. Двигайте ползунок или введите число."],sz_reset:["Reset to default","Asl holiga qaytarish","Сбросить по умолчанию"]});
+function savePrefs(){if(SERVER&&USER&&S.in)api("PATCH","/api/me",{prefs:{theme:S.theme,lang:S.lang,sz:szGet(),pf:pfG()}}).then(r=>{if(r.s==200&&r.j&&r.j.user)USER.prefs=r.j.user.prefs})}
 async function afterLogin(user){USER=user;applyPrefs(user);if(user.need2fa){S.in=true;V=viewFromHash();render();force2fa();return}const ok=await loadRemote();if(!ok){render();return}
  S.in=true;V=viewFromHash();render();
  if(!user.totp&&user.role=="admin")setTimeout(()=>toast(t("sv_no2fa")),900)}
@@ -4653,7 +4680,7 @@ const PF_ME=["acc","app"],PF_CO=["int","comp","team","prio","pacc","flds","mods"
 PF.push(["mods","pf_mods","layers"],["log","pf_log","clip"],["data","pf_data","dl"],["ai","tb_ai","spark"]);
 const pfVis=id=>id=="mods"||id=="trash"||id=="sys"?isAdm():id=="log"||id=="data"?!!(USER&&USER.owner):id=="ai"?(navOk0("aibot")||navOk0("aiexp")):true;
 function pfTabs(){const c=$("#c");if(!c||!(V=="profile"||V=="companies"))return;if(PG.pft=="lang"||PG.pft=="disp")PG.pft="app";const L=pfL().map(x=>x[0]).filter(pfVis),cur=L.includes(PG.pft)?PG.pft:PF_ME.find(k=>L.includes(k))||L[0];PG.pft=cur;
- c.querySelectorAll("section[id^=pf_]").forEach(s=>s.style.display=s.id=="pf_"+cur||(cur=="app"&&(s.id=="pf_lang"||s.id=="pf_disp"))?"":"none");
+ c.querySelectorAll("section[id^=pf_]").forEach(s=>s.style.display=s.id=="pf_"+cur||(cur=="app"&&/^pf_(lang|disp|home|ntf)$/.test(s.id))?"":"none");
  {const h=c.querySelector("h1.sr"),it=PF.find(x=>x[0]==cur);if(h&&it)h.textContent=t("settings")+" — "+t(it[1])}
  const me=c.querySelector(".pfw > div > .card");if(me)me.style.display=PF_ME.includes(cur)?"":"none";
  const nav=$("#pfn");if(nav&&!nav.dataset.grp){nav.dataset.grp=1;const all={};nav.querySelectorAll("[id^=pn_]").forEach(x=>all[x.id.slice(3)]=x);nav.innerHTML="";[["pf_g_me",PF_ME],["pf_g_co",PF_CO]].forEach(([g,ids])=>{const B=ids.filter(id=>L.includes(id)).map(id=>all[id]).filter(Boolean);if(!B.length)return;nav.insertAdjacentHTML("beforeend",`<div class="pfg">${t(g)}</div>`);B.forEach(x=>nav.appendChild(x))})}
@@ -8251,5 +8278,82 @@ document.head.insertAdjacentHTML("beforeend",`<style>.dtdn{display:inline-flex;a
 .dtax{position:absolute;left:0;right:0;top:66px;height:30px;pointer-events:none}.dtt{position:absolute;top:0;padding-left:4px;border-left:1px solid var(--ln);height:14px;font-size:calc(10.5px*var(--fz,1));color:var(--mu);white-space:nowrap;line-height:14px}
 .dtro{min-height:22px;margin-top:8px;font-size:calc(13px*var(--fz,1));font-weight:600}.dtmk b{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#f59e0b;color:#fff;border:2px solid #fff;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.4)}</style>`);
 /* <<< v6:dt1 */
+/* >>> v6:pf1 */
+/* ===== PF1: Settings → Preferences — one place for how the site looks and behaves for ME: theme (also "match my device"), language & region, text size / density / motion, the start page, the app & notifications ===== */
+Object.assign(D,{
+ pf_auto_t:["Match my device","Qurilmamga moslash","Как на устройстве"],
+ pf_auto_h:["Switches between a dark and a light theme the way your device does.","Qurilmangiz kabi qorong‘i va yorug‘ mavzu o‘rtasida o‘zi almashadi.","Переключает тёмную и светлую тему так же, как ваше устройство."],
+ pf_auto_on:["Your device is in {0} mode now, so {1} is shown. Pick the dark and the light theme you like.","Qurilmangiz hozir {0} rejimda, shuning uchun {1} ko‘rsatilmoqda. Qorong‘i va yorug‘ mavzudan o‘zingizga yoqqanini tanlang.","Сейчас устройство в {0} режиме, поэтому показана тема {1}. Выберите тёмную и светлую темы."],
+ pf_m_d:["dark","qorong‘i","тёмном"],pf_m_l:["light","yorug‘","светлом"],
+ pf_tz:["Times in comments, history and the video library follow this device’s time zone: {0}.","Izohlar, tarix va video kutubxonadagi vaqtlar shu qurilmaning vaqt mintaqasi bo‘yicha ko‘rsatiladi: {0}.","Время в комментариях, истории и видеотеке показывается по часовому поясу этого устройства: {0}."],
+ pf_sz_s:["Small","Kichik","Мелкий"],pf_sz_n:["Default","Odatiy","Обычный"],pf_sz_l:["Large","Katta","Крупный"],pf_sz_x:["Extra large","Juda katta","Очень крупный"],
+ pf_sz_ft:["Fine-tune","Aniq sozlash","Точная настройка"],
+ pf_dn_t:["Density","Zichlik","Плотность"],pf_dn_n:["Comfortable","Qulay","Свободная"],pf_dn_c:["Compact","Zich","Компактная"],
+ pf_dn_h:["Compact fits more rows and cards on the screen — handy for long lists on a laptop.","Zich rejim ekranga ko‘proq qator va kartochka sig‘diradi — noutbukda uzun ro‘yxatlar uchun qulay.","Компактный режим вмещает на экран больше строк и карточек — удобно для длинных списков на ноутбуке."],
+ pf_rm_t:["Reduce motion","Harakatni kamaytirish","Меньше анимации"],
+ pf_rm_h:["Turns off animations and smooth transitions.","Animatsiya va silliq o‘tishlarni o‘chiradi.","Отключает анимации и плавные переходы."],
+ pf_home:["Start page","Boshlang‘ich sahifa","Стартовая страница"],
+ pf_home_s:["The page TOPGFLEET opens on when you sign in or open the site. Saved on your account.","Tizimga kirganingizda yoki saytni ochganingizda TOPGFLEET shu sahifadan boshlanadi. Akkauntingizda saqlanadi.","Эта страница открывается при входе и при открытии сайта. Сохраняется в аккаунте."],
+ pf_ntf:["App & notifications","Ilova va bildirishnomalar","Приложение и уведомления"]
+});
+
+/* ---- my preferences beyond theme / language / size: stored on this device (tf2_pf) and on my account (prefs.pf) ---- */
+const PF_DEF={auto:false,thD:"charcoal",thL:"daylight",dn:"n",rm:false,home:"today"};
+const PF_SZ=[[90,"pf_sz_s"],[100,"pf_sz_n"],[115,"pf_sz_l"],[130,"pf_sz_x"]];
+function pfNorm(o){o=o&&typeof o=="object"?o:{};const r={...PF_DEF};
+ if(o.auto===true)r.auto=true;
+ if(TH[o.thD]&&TH[o.thD][6]=="d")r.thD=o.thD;
+ if(TH[o.thL]&&TH[o.thL][6]=="l")r.thL=o.thL;
+ if(o.dn=="c")r.dn="c";
+ if(o.rm===true)r.rm=true;
+ if(typeof o.home=="string"&&/^[a-z0-9_-]{1,20}$/.test(o.home))r.home=o.home;
+ return r}
+function pfG(){let o=S.pf;if(!o){try{o=JSON.parse(localStorage.getItem("tf2_pf")||"null")}catch(e){}}return S.pf=pfNorm(o)}
+function pfSet(p){S.pf=pfNorm({...pfG(),...p});sv("tf2_pf",S.pf);return S.pf}
+try{const q=JSON.parse(localStorage.getItem("tf2_pf")||"null");if(q)S.pf=pfNorm(q)}catch(e){}
+
+/* ---- what the device says (dark / light) and the two settings that live on <html>: density and motion ---- */
+const pfMq=()=>{try{return window.matchMedia("(prefers-color-scheme: dark)")}catch(e){return null}};
+const pfDev=()=>{const m=pfMq();return m&&!m.matches?"l":"d"};
+function pfDom(){const f=pfG(),h=document.documentElement;h.dataset.dn=f.dn;h.dataset.rm=f.rm?"on":"off"}
+{const _th=theme;theme=function(){const f=pfG();if(f.auto){const w=pfDev()=="d"?f.thD:f.thL;if(TH[w])S.theme=w}_th();pfDom()}}
+{const m=pfMq(),on=()=>{if(!pfG().auto)return;theme();if(typeof V!="undefined"&&V=="profile"&&S.in)page()};if(m){if(m.addEventListener)m.addEventListener("change",on);else if(m.addListener)m.addListener(on)}}
+const pfOnTh=k=>{const f=pfG();return f.auto?(k==f.thD||k==f.thL):S.theme==k};
+// picking a theme remembers it as my dark or my light theme; with "match my device" the other mode's theme is only stored (it shows when the device switches)
+{const _st=A.setTheme;A.setTheme=el=>{const k=el.dataset.v;if(!TH[k])return;const dk=TH[k][6]=="d";pfSet({[dk?"thD":"thL"]:k});
+ if(pfG().auto&&(pfDev()=="d")!=dk){savePrefs();page();toast(t("saved"));return}
+ _st(el)}}
+{const _ap=applyPrefs;applyPrefs=function(u){_ap(u);const p=(u&&u.prefs)||{};
+ if(p.pf&&typeof p.pf=="object"){S.pf=pfNorm(p.pf);sv("tf2_pf",S.pf)}else if(u&&u.prefs){S.pf=pfNorm(null);sv("tf2_pf",null)}
+ pfDom()}}
+
+/* ---- Appearance: "match my device" ---- */
+function pfAutoRow(){const f=pfG(),dm=pfDev()=="d",cur=dm?f.thD:f.thL;
+ return `<label class="row" style="padding:4px 0 14px;gap:10px;flex-wrap:nowrap;align-items:flex-start"><button type="button" class="tog ${f.auto?"on":""}" data-a="pfAuto" role="switch" aria-checked="${f.auto}" aria-label="${esc(t("pf_auto_t"))}" style="margin-top:2px"><i></i></button><span style="flex:1"><b>${t("pf_auto_t")}</b><div class="mu" style="font-size:calc(12px*var(--fz,1))">${f.auto?t("pf_auto_on",t(dm?"pf_m_d":"pf_m_l"),THN[cur]||cur):t("pf_auto_h")}</div></span></label>`}
+A.pfAuto=()=>{const f=pfG();if(f.auto)pfSet({auto:false});else{const m=(TH[S.theme]||TH.charcoal)[6]=="d"?"thD":"thL";pfSet({auto:true,[m]:S.theme})}theme();savePrefs();page()};
+
+/* ---- Language & region: the device's time zone, which every time on the site follows ---- */
+function pfTzInfo(){let z="",a="";try{z=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}
+ try{const m=new Date().toLocaleTimeString("en-US",{timeZoneName:"short"}).match(/(?:[A-Z]{2,5}|GMT[+-]\d{1,2}(?::\d\d)?|UTC[+-]\d{1,2}(?::\d\d)?)$/);if(m)a=m[0]}catch(e){}
+ return z?z+(a?" ("+a+")":""):(a||"UTC")}
+function pfTzRow(){return `<p class="mu" style="font-size:calc(12px*var(--fz,1));margin:14px 0 0">${ic("clock",13)} ${t("pf_tz",esc(pfTzInfo()))}</p>`}
+
+/* ---- Display: text size (presets + fine-tune), density, reduce motion ---- */
+const pfSg=(items,cur,act)=>`<div class="sg pfsg" role="group">${items.map(([v,l])=>`<button type="button" class="${cur===v?"on":""}" data-a="${act}" data-v="${v}" aria-pressed="${cur===v}">${l}</button>`).join("")}</div>`;
+const pfPre=z=>`<div class="pfpr" role="group" aria-label="${esc(t("sz_text"))}">${PF_SZ.map(([v,l],i)=>`<button type="button" class="${z==v?"on":""}" data-a="pfSz" data-v="${v}" aria-pressed="${z==v}"><b style="font-size:${14+i*3}px">Aa</b><span>${t(l)}</span><small>${v}%</small></button>`).join("")}</div>`;
+function pfSzMark(){const v=szGet().fz;document.querySelectorAll("#pf_disp [data-a=pfSz]").forEach(b=>{const on=+b.dataset.v==v;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)})}
+{const _sk=szSetK;szSetK=function(k,v){_sk(k,v);pfSzMark()}}
+A.pfSz=el=>{szSetK("fz",szClamp("fz",el.dataset.v));page()};
+A.pfDn=el=>{pfSet({dn:el.dataset.v=="c"?"c":"n"});pfDom();savePrefs();page()};
+A.pfRm=()=>{pfSet({rm:!pfG().rm});pfDom();savePrefs();page()};
+
+/* ---- Start page: where the site opens when I sign in or open it ---- */
+function pfHomeList(){const G=[];MENU.forEach(([g,it])=>{const L=it.map(x=>x[0]).filter(k=>{const tg=menuTarget(k);return !!tg&&pageAllowed(tg)==tg});if(L.length)G.push([g,L])});return G}
+function pfHome(){if(!S.in)return "today";try{const k=pfG().home;if(k&&k!="today"){const tg=menuTarget(k);if(tg&&pageAllowed(tg)==tg)return tg}}catch(e){}return "today"}
+function homeBody(){const G=pfHomeList(),cur=pfG().home,has=G.some(([g,L])=>L.includes(cur));
+ return `<p class="mu" style="margin-top:0">${t("pf_home_s")}</p><select data-c="pfHome" aria-label="${esc(t("pf_home"))}" style="max-width:340px;width:100%">${G.map(([g,L])=>`<optgroup label="${esc(t(g))}">${L.map(k=>`<option value="${k}"${(has?k==cur:k=="today")?" selected":""}>${esc(t(MENU_L[k]||k))}</option>`).join("")}</optgroup>`).join("")}</select>`}
+C.pfHome=el=>{if(!/^[a-z0-9_-]{1,20}$/.test(el.value))return;pfSet({home:el.value});savePrefs();toast(t("saved"))};
+pfDom();
+/* <<< v6:pf1 */
 boot();
 </script></body></html>

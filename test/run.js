@@ -134,6 +134,17 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpg-')); try { fs.chmodSync(
   jar = admJ; r = await call('PATCH', '/api/me', { prefs: { theme: 'forest', lang: 'uz' } }); ok(r.s === 200 && r.j.user.prefs.theme === 'forest' && r.j.user.prefs.lang === 'uz', 'theme and language are saved on the account');
   r = await call('PATCH', '/api/me', { prefs: { theme: 'evil', lang: 'xx' } }); ok(r.s === 200 && r.j.user.prefs.theme === 'forest', 'invalid theme is ignored');
   r = await call('GET', '/api/me'); ok(r.s === 200 && r.j.user.prefs.theme === 'forest' && r.j.user.prefs.lang === 'uz', 'saved theme comes with the account (any device)');
+  // Settings -> Preferences: match-my-device theme, density, reduced motion and the start page are kept on the account, and only valid values
+  r = await call('PATCH', '/api/me', { prefs: { pf: { auto: true, thD: 'midnight', thL: 'paper', dn: 'c', rm: true, home: 'trucks' } } });
+  ok(r.s === 200 && r.j.user.prefs.pf && r.j.user.prefs.pf.auto === true && r.j.user.prefs.pf.thD === 'midnight' && r.j.user.prefs.pf.thL === 'paper' && r.j.user.prefs.pf.dn === 'c' && r.j.user.prefs.pf.rm === true && r.j.user.prefs.pf.home === 'trucks', 'preferences: match-my-device, density, reduced motion and start page are saved on the account');
+  r = await call('PATCH', '/api/me', { prefs: { pf: { auto: 'yes', thD: 'daylight', thL: 'charcoal', dn: 'x', rm: 1, home: '../etc/passwd' } } });
+  ok(r.s === 200 && r.j.user.prefs.pf.auto === true && r.j.user.prefs.pf.thD === 'midnight' && r.j.user.prefs.pf.thL === 'paper' && r.j.user.prefs.pf.dn === 'c' && r.j.user.prefs.pf.rm === true && r.j.user.prefs.pf.home === 'trucks', 'preferences: wrong values (a light theme as the dark one, a path as the start page, ...) are ignored');
+  r = await call('PATCH', '/api/me', { prefs: { pf: { thD: 'forest', home: 'vlib' } } });
+  ok(r.s === 200 && r.j.user.prefs.pf.thD === 'forest' && r.j.user.prefs.pf.home === 'vlib' && r.j.user.prefs.pf.dn === 'c' && r.j.user.prefs.theme === 'forest' && r.j.user.prefs.lang === 'uz', 'preferences: a partial update keeps the rest (and the theme and language)');
+  r = await call('PATCH', '/api/me', { prefs: { theme: 'forest' } }); r = await call('GET', '/api/me');
+  ok(r.s === 200 && r.j.user.prefs.pf && r.j.user.prefs.pf.home === 'vlib' && r.j.user.prefs.pf.thD === 'forest', 'preferences: saving the theme alone does not wipe them');
+  r = await call('PATCH', '/api/me', { prefs: { pf: { auto: false, dn: 'n', rm: false, home: 'today', thD: 'charcoal', thL: 'daylight' } } });
+  ok(r.s === 200 && r.j.user.prefs.pf.auto === false && r.j.user.prefs.pf.dn === 'n' && r.j.user.prefs.pf.rm === false && r.j.user.prefs.pf.home === 'today', 'preferences: back to the defaults');
   r = await call('GET', '/issues', undefined, { jar: {} }); ok(r.s === 200 && /<html/i.test(r.b), 'SPA route /issues (a reload on the Issues tab)');
   r = await call('GET', '/issue/abc123', undefined, { jar: {} }); ok(r.s === 200 && /<html/i.test(r.b) && !/abc123/.test(r.b), 'a link to one issue (/issue/<id>) serves the page, with nothing of the issue in it');
   r = await call('GET', '/issue/bad%20id', undefined, { jar: {} }); ok(r.s === 404, 'a malformed issue id is 404');
