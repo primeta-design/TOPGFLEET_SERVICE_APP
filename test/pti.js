@@ -290,11 +290,9 @@ global.fetch = async (u, o) => {
     await msg(T9, T9N, photo('BL1', { media_group_id: mg2 })); await sleep(1000);
     ok((await clips()) === c3 + 1, '(a photo on its own is a PTI clip, as before)');
     { const p = (await call('GET', '/api/pti')).j; const md = Object.values(p.weeks || {}).map(w => (w.t9 || {}).md || []).flat(); ok(md.length >= 1 && md.every(x => Array.isArray(x) && x.length === 3 && x[0] > 1e9 && ['v', 'p', 'd'].includes(x[1])), 'the time of every photo / video the driver sent is shown for the report (' + md.length + ')'); }
-    { const p = (await call('GET', '/api/pti')).j, wk9 = Object.keys(p.weeks).filter(w => (p.weeks[w].t9 || {}).md).pop(), ent = ((p.weeks[wk9].t9 || {}).md || []).filter(x => x[2]).pop();
-      ok(!!ent, 'each file carries its Telegram message id (the link on the report)');
-      if (ent) { FILEGETS.length = 0; let r2 = await call('GET', '/api/pti/media?truck=t9&week=' + wk9 + '&mid=' + ent[2]); ok(r2.s === 200 && FILEGETS.length === 1, 'the link opens the file (fetched from Telegram)');
-        r2 = await call('GET', '/api/pti/media?truck=t9&week=' + wk9 + '&mid=999999'); ok(r2.s === 404, 'an unknown file is not found');
-        r2 = await call('GET', '/api/pti/media?truck=t9&week=bad&mid=1'); ok(r2.s === 400, 'bad input is refused'); } }
+    { const p = (await call('GET', '/api/pti')).j, ent = Object.values(p.weeks || {}).map(w => (w.t9 || {}).md || []).flat().filter(x => x[2]).pop();
+      ok(!!ent && ent[2] > 0, 'each file carries its Telegram message id (the report links to that message in the group)');
+      ok(!JSON.stringify(p).includes('"fid"') && !/PH1|BL1/.test(JSON.stringify(Object.values(p.weeks || {}).map(w => (w.t9 || {}).md))), 'no Telegram file id is sent to the browser'); }
     await msg(T9, T9N, photo('BL2', { caption: 'DVIR tire sidewall bulge', media_group_id: mg2 })); await sleep(1500);
     L = await dv(); const bl = L.filter(x => /sidewall/.test(x.note || ''));
     ok(bl.length === 1 && bl[0].files && bl[0].files.length === 2 && (await clips()) === c3, 'the first photo of that album joins the report and leaves the PTI count');

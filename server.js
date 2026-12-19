@@ -1206,13 +1206,6 @@ app.post('/api/pti/media', auth(), staff, intOk, express.raw({ type: Object.keys
   await q('INSERT INTO files(id,name,mime,size,path,uploaded_by,ws) VALUES($1,$2,$3,$4,$5,$6,$7)', [id, name, mime, req.body.length, id, req.u.id, req.ws]);
   audit(req.u.id, 'pti.media', id, { name, size: req.body.length }, req.ip); res.json({ id, name, mime });
 }));
-app.get('/api/pti/media', auth(), staff, ptiGuard(false), wrap(async (req, res) => {   // a photo / video a driver sent, opened from the PTI report
-  const truck = String(req.query.truck || ''), week = String(req.query.week || ''), mid = String(req.query.mid || '');
-  if (!okId(truck) || !okWeek(week) || !/^\d{1,12}$/.test(mid) || !(await ptiTrucks(req.u, req.ws)).has(truck)) return res.status(400).json({ error: 'bad' });
-  const f = await req.pti.mediaFile(truck, week, mid); if (f.err) return res.status(f.err === 'big' ? 413 : 404).type('text').send(f.err === 'big' ? 'This file is too big for the bot to download (over 20 MB). Open it in the Telegram group.' : 'This file is no longer available.');
-  const safe = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|quicktime|webm))$/.test(f.mime);
-  res.set({ 'Content-Type': safe ? f.mime : 'application/octet-stream', 'Content-Disposition': `${safe ? 'inline' : 'attachment'}; filename="${f.name.replace(/[^\w.\-]/g, '_')}"`, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'private, max-age=3600' }).end(f.buf);
-}));
 app.get('/api/pti/preview', auth(), staff, intOk, tgX, wrap(async (req, res) => {
   const chat = String(req.query.chat || ''), day = +req.query.day || 0; if (!/^-?\d{5,20}$/.test(chat) || day < 0 || day > 7) return res.status(400).json({ error: 'bad' });
   if (!req.pti) return res.status(503).json({ error: 'off' }); res.json({ ok: true, p: await req.pti.preview(chat, day || undefined) });
