@@ -8685,7 +8685,9 @@ Object.assign(D,{
  pt_media_last:["last {0}","oxirgisi {0}","последнее {0}"],
  pt_remn:["{0} reminders","{0} marta eslatilgan","Напоминаний: {0}"],
  pt_media_ph:["photo","rasm","фото"],
- pt_media_leg:["Exact time of every file (video unless marked photo).","Har bir fayl aniq vaqti bilan (belgilanmagani video).","Точное время каждого файла (без пометки - видео)."],
+ pt_media_vd:["video","video","видео"],
+ pt_media_fl:["file","fayl","файл"],
+ pt_media_leg:["Exact time of every file. Click video / photo to open it.","Har bir fayl aniq vaqti bilan. Video / photo ni bossangiz o‘sha fayl ochiladi.","Точное время каждого файла. Нажмите video / photo, чтобы открыть."],
  pt_rem1:["1 reminder","1 marta eslatilgan","Напоминание: 1"],
  pt_media_show:["Show by day and hour","Kun va soat bo‘yicha ko‘rish","По дням и часам"]
 });
@@ -8695,8 +8697,9 @@ const mdOpen=()=>PG.mdO||(PG.mdO=new Set());
 function mdH(x,wk){const L=(x.r&&x.r.md)||[];if(!L.length)return `<span class="mu">–</span>`;
  const v=L.filter(a=>a[1]=="v").length,p=L.length-v,k=x.tr.id+"|"+wk,open=mdOpen().has(k),
   sum=[v?t("pt_media_v",v):"",p?t("pt_media_p",p):""].filter(Boolean).join(" · "),last=mdF(L[L.length-1],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
- let det="";if(open){const D2=new Map();L.forEach(a=>{const d=mdF(a,{month:"short",day:"numeric"}),tm=mdF(a,{hour:"numeric",minute:"2-digit"})+(a[1]=="v"?"":" ·p"),m=D2.get(d)||D2.set(d,new Map()).get(d);m.set(tm,(m.get(tm)||0)+1)});
-  det=`<div style="margin-top:6px;font-size:calc(11.5px*var(--fz,1));line-height:1.7">${[...D2.entries()].map(([d,m])=>`<div><b>${esc(d)}</b> · ${[...m.entries()].map(([tm,n])=>`${esc(tm.replace(" ·p",""))}${tm.endsWith(" ·p")?` <span class="mu">(${esc(t("pt_media_ph"))})</span>`:""}${n>1?` <span class="mu">×${n}</span>`:""}`).join(", ")}</div>`).join("")}<div class="mu" style="font-size:calc(10.5px*var(--fz,1))">${esc(t("pt_media_leg"))}</div></div>`}
+ let det="";if(open){const D2=new Map();L.forEach(a=>{const d=mdF(a,{month:"short",day:"numeric"});(D2.get(d)||D2.set(d,[]).get(d)).push(a)});
+  const lk=a=>{const w=a[1]=="v"?t("pt_media_vd"):a[1]=="p"?t("pt_media_ph"):t("pt_media_fl"),tm=esc(mdF(a,{hour:"numeric",minute:"2-digit"}));return a[2]?`${tm} <a href="/api/pti/media?truck=${encodeURIComponent(x.tr.id)}&week=${encodeURIComponent(wk)}&mid=${a[2]}" target="_blank" rel="noopener" style="color:var(--ac,#8b7cf6);text-decoration:underline">${esc(w)}</a>`:`${tm} <span class="mu">${esc(w)}</span>`};
+  det=`<div style="margin-top:6px;font-size:calc(11.5px*var(--fz,1));line-height:1.75">${[...D2.entries()].map(([d,A])=>`<div><b>${esc(d)}</b> · ${A.map(lk).join(" · ")}</div>`).join("")}<div class="mu" style="font-size:calc(10.5px*var(--fz,1))">${esc(t("pt_media_leg"))}</div></div>`}
  return `<div style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1"><div style="font-size:calc(12px*var(--fz,1));font-weight:600">${esc(sum)}</div><div class="mu" style="font-size:calc(11px*var(--fz,1))">${esc(t("pt_media_last",last))}</div>${det}</div><button class="b bs" data-a="rpMd" data-k="${esc(k)}" title="${esc(t("pt_media_show"))}" aria-expanded="${open}" style="padding:2px 8px;line-height:1">${open?"▴":"▾"}</button></div>`}
 A.rpMd=el=>{const s=mdOpen(),k=el.dataset.k;s.has(k)?s.delete(k):s.add(k);page()};
 /* <<< v6:md1 */
