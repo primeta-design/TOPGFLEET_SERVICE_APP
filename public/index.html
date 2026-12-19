@@ -4824,7 +4824,7 @@ A.pmBulk=()=>{if(typeof pageMode=="function"&&pageMode("pm")!="edit")return;cons
 A.vpTy=el=>{PG.vty=el.dataset.v;page()};
 const vpRows=()=>{const ty=PG.vty||"";return ((PG.vr&&PG.vr.events)||[]).filter(e=>!ty||e.labels.includes(ty))};
 A.vpCsv=()=>{closePops();download("violations.csv",csv([t("vr_time"),t("vr_unit"),t("vr_drv"),t("vr_ev"),"Lat","Lng"],vpRows().map(e=>[e.time,e.num||e.vehicle||"",e.driver||"",e.labels.join("; "),e.lat??"",e.lng??""])))};
-A.vpPdf=()=>{closePops();pdfOf(A.vpCsv,t("violations"))};
+A.vpPdf=()=>{closePops();vrpExport()};
 /* Documents: a table — a row per unit, a column per document type, the expiry date coloured in the cell; a missing one is one click to add */
 {const _dc=PAGES.documents;PAGES.documents=()=>{const s=dcS(),view=s.view||ld("tf2_dcv",innerWidth<=600?"cards":"table"),vt=tabsH([["table",t("t_view_t")],["cards",t("t_view_b")]],view,"dcView");
  const U=unitsDocs(),q=s.q.toLowerCase(),n={all:U.length,exp:U.filter(u=>u.exp).length,soon:U.filter(u=>u.soon).length,miss:U.filter(u=>u.miss.length).length};
@@ -8509,5 +8509,46 @@ const ivfFilt=s=>!!(s.q||s.rs||s.pm||s.who||s.unit||s.a||s.b||(s.per&&s.per!="al
 const ivfClr=()=>ivfFilt(ivS2())?`<button class="b bs" data-a="ivClearAll" style="margin-left:auto">${ic("x",12)} ${t("clear")}</button>`:"";
 A.ivClearAll=()=>{const s=ivS2();Object.assign(s,{q:"",per:"all",a:"",b:"",rs:"",pm:"",who:"",unit:"",edit:false,pg:1});page()};
 /* <<< v6:ivf1 */
+/* >>> v6:vrp1 */
+/* ---------- Violation Report PDF: a summary page first (totals, what happened, who, which days), then every event ---------- */
+function vrpRank(doc,title,rows,tot,note){ // rows: [label, count, {event: count}]
+ if(!rows.length)return;const mx=Math.max(1,...rows.map(r=>r[1])),lw=96,rw=70,bx=doc.M+lw+8,bw=doc.W-doc.M-rw-bx;
+ doc.need(60);doc.text(title,doc.M,11,{b:1});doc.y-=8;doc.hr();doc.y-=14;
+ if(note){doc.text(doc.fit(note,doc.W-2*doc.M,8),doc.M,8,{c:"#777777"});doc.y-=14}
+ rows.forEach(([k,v,ev],i)=>{doc.need(34);doc.text(doc.fit(k,lw,9.5,1),doc.M,9.5,{b:1});doc.rect(bx,doc.y-3,bw,10,"#eceef3");doc.rect(bx,doc.y-3,Math.max(1.5,bw*v/mx),10,BARC[0]);
+  doc.text(v+"   "+Math.round(v/tot*100)+"%",doc.W-doc.M,9.5,{right:1,b:1});doc.y-=12;
+  const ln=Object.entries(ev||{}).sort((a,b)=>b[1]-a[1]).map(([l,n])=>l+" "+n).join("   ·   ");if(ln)doc.text(doc.fit(ln,doc.W-2*doc.M-lw-8,7.5),bx,7.5,{c:"#666666"});doc.y-=14});
+ doc.y-=6}
+function vrpPdf(E,info){
+ const doc=PDFDoc().page(),tot=E.length||1,evC={},byT={},byD={},byDay={};let noDrv=0;
+ const loc=(e)=>e.lat!=null&&e.lng!=null?(+e.lat).toFixed(4)+", "+(+e.lng).toFixed(4):"";
+ E.forEach(e=>{const ls=e.labels&&e.labels.length?e.labels:["Other"],tk=String(e.num||e.vehicle||"?"),dn=(e.driver||"").trim(),dk=e.time?new Date(e.time).toLocaleDateString("en-US",{month:"short",day:"numeric"}):"?";
+  ls.forEach(l=>evC[l]=(evC[l]||0)+1);
+  const T=byT[tk]||(byT[tk]=[0,{}]);T[0]++;ls.forEach(l=>T[1][l]=(T[1][l]||0)+1);
+  if(dn){const D=byD[dn]||(byD[dn]=[0,{}]);D[0]++;ls.forEach(l=>D[1][l]=(D[1][l]||0)+1)}else noDrv++;
+  const k2=e.time?new Date(e.time).toISOString().slice(0,10):"?";(byDay[k2]=byDay[k2]||[dk,0])[1]++});
+ const trucks=Object.entries(byT).sort((a,b)=>b[1][0]-a[1][0]||natCmp(a[0],b[0])),drivers=Object.entries(byD).sort((a,b)=>b[1][0]-a[1][0]||natCmp(a[0],b[0]));
+ doc.text("Violation Report",doc.M,20,{b:1});doc.y-=18;
+ doc.text("TOPGFLEET  ·  "+(info.co?info.co+"  ·  ":"")+info.period+(info.ty?"  ·  only "+info.ty:"")+"  ·  made "+new Date().toLocaleString("en-US"),doc.M,9,{c:"#777777"});doc.y-=22;
+ const kp=[["Violations",String(E.length)],["Trucks involved",String(trucks.length)],["Drivers named",String(drivers.length)],["Event types",String(Object.keys(evC).length)]],kw=(doc.W-2*doc.M-3*10)/4;
+ kp.forEach(([k,v],i)=>{const x=doc.M+i*(kw+10);doc.rect(x,doc.y-30,kw,44,"#f3f4f8");const sv=doc.y;doc.y=sv-2;doc.text(k,x+10,8,{c:"#777777"});doc.y=sv-20;doc.text(v,x+10,13,{b:1});doc.y=sv});doc.y-=52;
+ const top=trucks[0];if(top)doc.text(doc.fit("Most violations: truck "+top[0]+" with "+top[1][0]+" ("+Math.round(top[1][0]/tot*100)+"% of all). "+trucks.length+" truck"+(trucks.length==1?"":"s")+" had at least one.",doc.W-2*doc.M,9,0),doc.M,9,{c:"#333333"});doc.y-=22;
+ pdfHBars(doc,"What happened (by event type)",Object.entries(evC).sort((a,b)=>b[1]-a[1]),n=>String(n));
+ vrpRank(doc,"By truck - who had the most, and what they did",trucks.slice(0,20).map(([k,v])=>[k,v[0],v[1]]),tot,trucks.length>20?"Top 20 of "+trucks.length+" trucks. Every event is listed in the table after this summary.":"");
+ if(drivers.length)vrpRank(doc,"By driver - who had the most, and what they did",drivers.slice(0,20).map(([k,v])=>[k,v[0],v[1]]),tot,noDrv?noDrv+" of "+E.length+" events have no driver named by the telematics.":"");
+ else{doc.need(50);doc.text("By driver",doc.M,11,{b:1});doc.y-=8;doc.hr();doc.y-=14;doc.text("The telematics did not name a driver for any of these events. Ranking is by truck.",doc.M,9,{c:"#777777"});doc.y-=22}
+ const dk=Object.keys(byDay).sort().slice(-14);if(dk.length>1)pdfVBars(doc,"By day",dk.map(k=>[byDay[k][0],byDay[k][1]]),n=>String(n));
+ // every event
+ const cx=[doc.M,doc.M+104,doc.M+156,doc.M+262],head=()=>{doc.rect(doc.M-4,doc.y-5,doc.W-2*doc.M+8,16,"#eef0f6");["Time","Truck","Driver","Event"].forEach((h,i)=>doc.text(h,cx[i],8.5,{b:1}));doc.text("Location",doc.W-doc.M,8.5,{right:1,b:1});doc.y-=17};
+ doc.page();doc.text("All "+E.length+" events",doc.M,14,{b:1});doc.y-=22;head();
+ E.forEach(e=>{if(doc.y-14<doc.M+16){doc.page();head()}
+  const tm=e.time?new Date(e.time).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
+  doc.text(tm,cx[0],8.5,{c:"#555555"});doc.text(doc.fit(String(e.num||e.vehicle||""),cx[2]-cx[1]-6,8.5,1),cx[1],8.5,{b:1});doc.text(doc.fit(e.driver||"-",cx[3]-cx[2]-6,8.5),cx[2],8.5,{c:e.driver?"#111111":"#999999"});
+  doc.text(doc.fit((e.labels||[]).join(", ")+(e.g!=null&&+e.g>0?"  "+(+e.g).toFixed(2)+" g":""),doc.W-doc.M-cx[3]-110,8.5),cx[3],8.5,{c:"#c0392b"});doc.text(loc(e),doc.W-doc.M,8.5,{right:1,c:"#777777"});doc.y-=13});
+ return doc.bytes("TOPGFLEET · Violation Report")}
+function vrpExport(){const E=vpRows();if(!E.length)return toast(t("pdf_empty"),"er");
+ const R=vpRange(),f=d=>d.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}),co=vpCo(),c=co&&compOf(co);
+ saveBlob("violations-"+fdate()+".pdf",vrpPdf(E,{period:R?f(R[0])+" - "+f(R[1]):"",co:c?c.n:"",ty:PG.vty||""}),"application/pdf")}
+/* <<< v6:vrp1 */
 boot();
 </script></body></html>
