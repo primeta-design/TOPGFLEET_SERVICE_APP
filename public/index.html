@@ -2446,7 +2446,7 @@ Object.assign(D,{pacc_lv_none:["No access","Ruxsat yo‘q","Нет доступ�
 pacc_deny:["You don’t have access to do this. This section is read only for you.","Sizda bu amalga ruxsat yo‘q. Bu bo‘lim siz uchun faqat o‘qish.","У вас нет доступа к этому действию. Раздел только для чтения."],
 pacc_banner:["Read only: you can look at this section but not change anything in it.","Faqat o‘qish: bu bo‘limni ko‘rasiz, lekin hech narsani o‘zgartira olmaysiz.","Только чтение: раздел можно смотреть, но нельзя ничего менять."],
 pacc_md_s:["Choose for each person: No access, Only read (can look, cannot change) or Can edit. Saved at once.","Har odam uchun tanlang: Ruxsat yo‘q, Faqat o‘qish (ko‘radi, o‘zgartira olmaydi) yoki Tahrirlay oladi. Darrov saqlanadi.","Для каждого выберите: Нет доступа, Только чтение (смотрит, не меняет) или Может менять. Сохраняется сразу."]});
-const RO_A=/^(rpMd|sfOpenInv|sfRepSee|vpSet|vpRe|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivDrill|ivHist|ivClearAll|pgUn|vpGrp|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView|thOpen|thNav|thK|thMore|thClr|dtPick|dtZoom|dtPan|dtPlay|dtDay|dtRef|dtStop|dtVid|vlTrDayNav)$/;
+const RO_A=/^(rpMdV|sfOpenInv|sfRepSee|vpSet|vpRe|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivDrill|ivHist|ivClearAll|pgUn|vpGrp|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView|thOpen|thNav|thK|thMore|thClr|dtPick|dtZoom|dtPan|dtPlay|dtDay|dtRef|dtStop|dtVid|vlTrDayNav)$/;
 const RO_C=/^(ivF|tlF|inF|trSort|ivSel|ivAll|ivDate|vpDate|advComp|tgF|thFrom|thTo|dtDate|dtSp|vlTrDay)$/;
 const RO_I=/^(vsI|trq|tlq|iq|gq|drQ|dcQ|hdQ|inQ|ivQ|ivUnit|vnQ|vnQ0|vnN0|vnPlQ|tgF|thQ)$/;
 function roBlock(re,name,more){if(!aiSrv()||USER.owner)return false;const vw=USER.role=="viewer";if(vw?V=="profile":pageMode(V)!="read")return false;if(re.test(name)||(more&&more.test(name)))return false;toast(t(vw?"vw_deny":"pacc_deny"),"er");return true}
@@ -8677,31 +8677,52 @@ C.prTop=el=>{if(!canInt())return;const v=el.value.trim();if(v&&!/^\d{1,12}$/.tes
 A.prNow=async el=>{if(!canInt())return;if(!S.tg.ptiRepGrp)return toast(t("prw_nogrp"),"er");if(el&&el.disabled)return;if(el)el.disabled=true;await flushNow();const r=await api("POST","/api/tg/pti-report-now");if(r.s==200&&r.j&&r.j.ok)toast(t("prw_sent"));else toast(errT(r),"er");if(el)el.disabled=false};
 /* <<< v6:prp1 */
 /* >>> v6:md1 */
-/* PTI report: the photos / videos the driver sent after our reminder (to check) - compact, opens with the caret */
+/* PTI report: the photos / videos the driver sent after our reminder (to check). The table keeps one short line with an eye;
+   the eye opens a panel on the right: the driver group, the driver, the unit (read only) and every file with its exact time, linked to the Telegram message */
 Object.assign(D,{
  pt_media:["Photos / videos sent (to check)","Yuborilgan rasm / video (tekshirish uchun)","Присланные фото / видео (на проверку)"],
  pt_media_v:["{0} videos","{0} video","Видео: {0}"],
  pt_media_p:["{0} photos / files","{0} rasm / fayl","Фото / файлов: {0}"],
  pt_media_last:["last {0}","oxirgisi {0}","последнее {0}"],
  pt_remn:["{0} reminders","{0} marta eslatilgan","Напоминаний: {0}"],
- pt_media_ph:["photo","rasm","фото"],
- pt_media_vd:["video","video","видео"],
- pt_media_fl:["file","fayl","файл"],
- pt_media_leg:["Exact time of every file. Click video / photo to open that message in the Telegram chat.","Har bir fayl aniq vaqti bilan. Video / photo ni bossangiz Telegram chatdagi o‘sha xabar ochiladi.","Точное время каждого файла. Нажмите video / photo - откроется это сообщение в чате Telegram."],
  pt_rem1:["1 reminder","1 marta eslatilgan","Напоминание: 1"],
- pt_media_show:["Show by day and hour","Kun va soat bo‘yicha ko‘rish","По дням и часам"]
+ pt_media_vd:["video","video","видео"],
+ pt_media_ph:["photo","rasm","фото"],
+ pt_media_fl:["file","fayl","файл"],
+ pt_md_view:["View the files, group and driver","Fayllar, guruh va driverni ko‘rish","Файлы, группа и водитель"],
+ pt_md_grp:["Driver group","Driver guruhi","Группа водителя"],
+ pt_md_drv:["Driver","Driver","Водитель"],
+ pt_md_unit:["Unit ID","Unit ID","ID юнита"],
+ pt_md_gid:["Telegram group ID","Telegram guruh ID","ID группы Telegram"],
+ pt_md_after:["Sent after the first reminder ({0})","Birinchi eslatmadan keyin yuborilgan ({0})","Отправлено после первого напоминания ({0})"],
+ pt_md_leg:["Exact time of every file. Click video / photo to open that message in the Telegram chat.","Har bir fayl aniq vaqti bilan. Video / photo ni bossangiz Telegram chatdagi o‘sha xabar ochiladi.","Точное время каждого файла. Нажмите video / photo - откроется это сообщение в чате Telegram."],
+ pt_md_nolink:["This group is an ordinary Telegram group, so Telegram gives no link to its messages.","Bu oddiy Telegram guruhi, shuning uchun Telegram xabarlariga link bermaydi.","Это обычная группа Telegram - у её сообщений нет ссылок."]
 });
 const mdTz=()=>(S.tg&&S.tg.tz)||undefined;
 const mdF=(a,o)=>new Date(a[0]*1000).toLocaleString("en-US",{...o,timeZone:mdTz()});
-const mdOpen=()=>PG.mdO||(PG.mdO=new Set());
+/* the cell: one line, the eye in front opens the panel */
 function mdH(x,wk){const L=(x.r&&x.r.md)||[];if(!L.length)return `<span class="mu">–</span>`;
- const v=L.filter(a=>a[1]=="v").length,p=L.length-v,k=x.tr.id+"|"+wk,open=mdOpen().has(k),
-  sum=[v?t("pt_media_v",v):"",p?t("pt_media_p",p):""].filter(Boolean).join(" · "),last=mdF(L[L.length-1],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
- let det="";if(open){const D2=new Map();L.forEach(a=>{const d=mdF(a,{month:"short",day:"numeric"});(D2.get(d)||D2.set(d,[]).get(d)).push(a)});
-  const cg=String(x.tr.tg||"").match(/^-100(\d{5,})$/),lk=a=>{const w=a[1]=="v"?t("pt_media_vd"):a[1]=="p"?t("pt_media_ph"):t("pt_media_fl"),tm=esc(mdF(a,{hour:"numeric",minute:"2-digit"})),u=a[2]&&cg?`https://t.me/c/${cg[1]}/${a[2]}`:"";   /* only a supergroup message has a link in Telegram; no link = plain label */return u?`${tm} <a href="${u}" target="_blank" rel="noopener" style="color:var(--ac,#8b7cf6);text-decoration:underline">${esc(w)}</a>`:`${tm} <span class="mu">${esc(w)}</span>`};
-  det=`<div style="margin-top:6px;font-size:calc(11.5px*var(--fz,1));line-height:1.75">${[...D2.entries()].map(([d,A])=>`<div><b>${esc(d)}</b> · ${A.map(lk).join(" · ")}</div>`).join("")}<div class="mu" style="font-size:calc(10.5px*var(--fz,1))">${esc(t("pt_media_leg"))}</div></div>`}
- return `<div style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1"><div style="font-size:calc(12px*var(--fz,1));font-weight:600">${esc(sum)}</div><div class="mu" style="font-size:calc(11px*var(--fz,1))">${esc(t("pt_media_last",last))}</div>${det}</div><button class="b bs" data-a="rpMd" data-k="${esc(k)}" title="${esc(t("pt_media_show"))}" aria-expanded="${open}" style="padding:2px 8px;line-height:1">${open?"▴":"▾"}</button></div>`}
-A.rpMd=el=>{const s=mdOpen(),k=el.dataset.k;s.has(k)?s.delete(k):s.add(k);page()};
+ const v=L.filter(a=>a[1]=="v").length,p=L.length-v,sum=[v?t("pt_media_v",v):"",p?t("pt_media_p",p):""].filter(Boolean).join(" · "),last=mdF(L[L.length-1],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+ return `<div style="display:flex;gap:8px;align-items:flex-start"><button class="b bs" data-a="rpMdV" data-k="${esc(x.tr.id+"|"+wk)}" title="${esc(t("pt_md_view"))}" aria-label="${esc(t("pt_md_view"))}" style="padding:5px 8px;line-height:1">${ic("eye",14)}</button><div><div style="font-size:calc(12px*var(--fz,1));font-weight:600">${esc(sum)}</div><div class="mu" style="font-size:calc(11px*var(--fz,1))">${esc(t("pt_media_last",last))}</div></div></div>`}
+/* the panel on the right */
+A.rpMdV=el=>{const [id,wk]=String(el.dataset.k||"").split("|"),tr=byId(DB.trucks,id);if(!tr)return;
+ const r=((((ptS().data||{}).weeks||{})[wk])||{})[id]||{},L=r.md||[];if(!L.length)return;
+ const co=compOf(tr.company),num=tr.num.replace(/\s*[-–]\s*$/,""),drv=DB.drivers.filter(d=>d.truck==tr.id).map(d=>d.name).filter(Boolean).join(" & "),
+  gs=((ptS().data||{}).groups||[]),g=gs.find(q=>q.truck==tr.id)||gs.find(q=>String(q.chat)==String(tr.tg)),
+  cg=String(tr.tg||"").match(/^-100(\d{5,})$/),
+  fa=(l,v,w)=>`<div${w?' class="w2"':""}><small>${l}</small><span>${v}</span></div>`,
+  info=(canInt()?fa(t("pt_md_grp"),g&&g.title?`<b>${esc(g.title)}</b>`:"–",1):"")+fa(t("pt_md_drv"),drv?`<b>${esc(drv)}</b>`:"–",1)+fa(t("pt_md_unit"),`<b>${esc(num)}</b> ${ic("lock",11)}`)+(tr.tg?fa(t("pt_md_gid"),`<span style="font-family:monospace;font-size:calc(12px*var(--fz,1))">${esc(String(tr.tg))}</span>`):"");
+ const D2=new Map();L.forEach(a=>{const d=mdF(a,{weekday:"short",month:"short",day:"numeric"});(D2.get(d)||D2.set(d,[]).get(d)).push(a)});
+ const lk=a=>{const w=a[1]=="v"?t("pt_media_vd"):t("pt_media_ph"),tm=esc(mdF(a,{hour:"numeric",minute:"2-digit"})),u=a[2]&&cg?`https://t.me/c/${cg[1]}/${a[2]}`:"";
+  return `<span style="display:inline-block;margin:3px 14px 3px 0;white-space:nowrap"><b>${tm}</b> ${u?`<a href="${u}" target="_blank" rel="noopener" style="color:var(--ac,#8b7cf6);text-decoration:underline">${esc(w)}</a>`:`<span class="mu">${esc(w)}</span>`}</span>`};
+ const days=[...D2.entries()].map(([d,A])=>`<div style="padding:8px 0;border-top:1px solid var(--ln)"><div style="margin-bottom:2px"><b>${esc(d)}</b> <span class="mu">· ${A.length}</span></div><div style="line-height:1.8;font-size:calc(12.5px*var(--fz,1))">${A.map(lk).join("")}</div></div>`).join("");
+ const v=L.filter(a=>a[1]=="v").length,p=L.length-v,sum=[v?t("pt_media_v",v):"",p?t("pt_media_p",p):""].filter(Boolean).join(" · "),
+  rem=(r.rem||[]).slice().sort(),first=rem.length?rpRem({rem:[rem[0]],remAt:r.remAt}):"";
+ drawer({icon:"eye",title:esc(num),sub:`${co?esc(co.n)+" · ":""}${esc(ptRange(wk))}`,
+  body:`<div class="ivdr"><div class="ivcard" style="margin-top:0"><div class="ivgr">${info}</div></div>
+<div class="ivcard"><div class="ivch"><span>${esc(t("pt_media"))}</span><span style="text-transform:none;letter-spacing:0">${esc(sum)}</span></div>${first?`<div class="mu" style="font-size:calc(12px*var(--fz,1));margin-bottom:6px">${esc(t("pt_md_after",first))}</div>`:""}<div>${days}</div>
+<div class="mu" style="font-size:calc(11.5px*var(--fz,1));margin-top:8px">${esc(t("pt_md_leg"))}${cg?"":" "+esc(t("pt_md_nolink"))}</div></div></div>`,
+  foot:`<button class="b" data-a="drClose" style="flex:1">${t("close")}</button>`})};
 /* <<< v6:md1 */
 boot();
 </script></body></html>
