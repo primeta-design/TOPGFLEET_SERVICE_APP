@@ -18,8 +18,8 @@ global.fetch = async (u, o) => {
   const boss = H.client(); let r = await boss.login(); ok(r.s === 200, 'owner signs in');
 
   /* the PDF itself */
-  const mk = (n, dn) => Array.from({ length: n }, (_, i) => ({ num: String(4000 + i), driver: 'Driver ' + i, done: i < dn, rem: i % 3, remTxt: '12/14 9:00 AM', sentTxt: '12/15 10:20 AM', by: 'Mia', n: 2, why: i % 2 ? 'Status is OFF' : 'Reminded - no PTI sent' }));
-  const rep = { wk: '2026-12-06', period: 'Dec 6 - Dec 12, 2026', made: '12/13/2026 9:00 AM CST', byDay: [0, 3, 5, 2, 1, 0, 0], why: [['Status is OFF', 4], ['Reminded, no PTI sent', 3]], cos: [{ id: 'c1', name: 'Alpha Freight', color: '#3b82f6', rows: mk(40, 30) }, { id: 'c2', name: 'Beta Haul & Sons', color: '#16a34a', rows: mk(6, 6) }] };
+  const mk = (n, dn) => Array.from({ length: n }, (_, i) => ({ num: String(4000 + i), driver: 'Driver ' + i, done: i < dn, rem: i % 3, remTxt: '12/14 9:00 AM', sentTxt: '12/15 10:20 AM', by: 'Mia', n: 2, files: i % 2 ? ['12/12  3 videos, 2 photos/files · 9:41 AM - 10:15 AM', '12/13  1 video · 8:02 AM'] : [] }));
+  const rep = { wk: '2026-12-06', period: 'Dec 6 - Dec 12, 2026', made: '12/13/2026 9:00 AM CST', byDay: [0, 3, 5, 2, 1, 0, 0], why: [['No reminder yet', 4], ['1 reminder', 3], ['3 or more reminders', 2]], cos: [{ id: 'c1', name: 'Alpha Freight', color: '#3b82f6', rows: mk(40, 30) }, { id: 'c2', name: 'Beta Haul & Sons', color: '#16a34a', rows: mk(6, 6) }] };
   const pdf = PR.build(rep); ok(Buffer.from(pdf).slice(0, 5).toString() === '%PDF-' && pdf.length > 3000, 'a real PDF is made');
   const tx = PR.text(rep, s => String(s).replace(/&/g, '&amp;')); ok(/Alpha Freight/.test(tx) && /Beta Haul &amp; Sons/.test(tx) && /36 \/ 46/.test(tx) && tx.indexOf('Alpha Freight') < tx.indexOf('Beta Haul'), 'the message: totals and every company, worst first');
   ok(PR.tot([]).p === 0 && PR.build({ ...rep, cos: [] }).length > 500, 'no units: still a valid file');
