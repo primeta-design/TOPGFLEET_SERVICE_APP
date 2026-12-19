@@ -297,7 +297,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   A.ev('DB.inv.pop()');
   // ---- Parking: a new invoice for parking opens Book parking (the booking and its payment in one form); "free" amount ----
   A.ev('invForm()'); await sleep(120);
-  A.click('#f_reason + .row button:nth-child(2)'); await sleep(250);
+  A.click([...A.d.querySelectorAll('#f_reason + .row button')].find(b => b.textContent.trim() === 'Parking')); await sleep(250);
   ok(/Book parking/.test(A.d.querySelector('#dr').textContent) && !!A.d.querySelector('#f_bnum') && A.d.querySelector('#f_paid').checked, 'the Parking chip opens Book parking with the payment ticked');
   { const n0 = A.ev('DB.inv.length'), v0 = A.ev('DB.vend.length'), tid = A.ev('DB.trucks[0].id');
     setv(A, '#f_tn', A.ev('byId(DB.trucks,"' + tid + '").num')); A.ev('FS.items=[{id:"abc888",name:"a.png",type:"image/png",size:5,done:1}];fsDraw()');
