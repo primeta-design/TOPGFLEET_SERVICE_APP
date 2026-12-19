@@ -2446,7 +2446,7 @@ Object.assign(D,{pacc_lv_none:["No access","Ruxsat yo‘q","Нет доступ�
 pacc_deny:["You don’t have access to do this. This section is read only for you.","Sizda bu amalga ruxsat yo‘q. Bu bo‘lim siz uchun faqat o‘qish.","У вас нет доступа к этому действию. Раздел только для чтения."],
 pacc_banner:["Read only: you can look at this section but not change anything in it.","Faqat o‘qish: bu bo‘limni ko‘rasiz, lekin hech narsani o‘zgartira olmaysiz.","Только чтение: раздел можно смотреть, но нельзя ничего менять."],
 pacc_md_s:["Choose for each person: No access, Only read (can look, cannot change) or Can edit. Saved at once.","Har odam uchun tanlang: Ruxsat yo‘q, Faqat o‘qish (ko‘radi, o‘zgartira olmaydi) yoki Tahrirlay oladi. Darrov saqlanadi.","Для каждого выберите: Нет доступа, Только чтение (смотрит, не меняет) или Может менять. Сохраняется сразу."]});
-const RO_A=/^(sfOpenInv|sfRepSee|vpSet|vpRe|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivDrill|ivHist|ivClearAll|ivDrill|ivHist|ivClearAll|ivDrill|ivHist|ivClearAll|ivDrill|ivHist|ivClearAll|ivDrill|ivHist|ivClearAll|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView|thOpen|thNav|thK|thMore|thClr|dtPick|dtZoom|dtPan|dtPlay|dtDay|dtRef|dtStop|dtVid|vlTrDayNav)$/;
+const RO_A=/^(sfOpenInv|sfRepSee|vpSet|vpRe|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivDrill|ivHist|ivClearAll|pgUn|vpGrp|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView|thOpen|thNav|thK|thMore|thClr|dtPick|dtZoom|dtPan|dtPlay|dtDay|dtRef|dtStop|dtVid|vlTrDayNav)$/;
 const RO_C=/^(ivF|tlF|inF|trSort|ivSel|ivAll|ivDate|vpDate|advComp|tgF|thFrom|thTo|dtDate|dtSp|vlTrDay)$/;
 const RO_I=/^(vsI|trq|tlq|iq|gq|drQ|dcQ|hdQ|inQ|ivQ|ivUnit|vnQ|vnQ0|vnN0|vnPlQ|tgF|thQ)$/;
 function roBlock(re,name,more){if(!aiSrv()||USER.owner)return false;const vw=USER.role=="viewer";if(vw?V=="profile":pageMode(V)!="read")return false;if(re.test(name)||(more&&more.test(name)))return false;toast(t(vw?"vw_deny":"pacc_deny"),"er");return true}
@@ -3796,7 +3796,7 @@ PAGES.violations=()=>{if(PG.vp&&PG.vr&&!PG.vr.busy&&(PG.vrCo||"")!=vpCo()){PG.vr
  else if(R.err)body=`<div class="note er" style="margin:14px">${t(R.err)}</div>`;else if(!R.accounts)body=empty("shield",t("sa_noacc"));
  else{const E=R.events||[],cnt={};E.forEach(e=>e.labels.forEach(l=>cnt[l]=(cnt[l]||0)+1));
   body=`${(R.errors||[]).map(e=>`<div class="note er" style="margin:12px 14px 0">${esc(e.acc)}: ${esc(tlErr(e.err))}</div>`).join("")}<div class="ch"><h2>${t("vr_total",E.length)}</h2><span class="sp"></span>${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([l,n])=>`<span class="tg">${esc(l)} · ${n}</span>`).join(" ")}</div>
-${E.length?`<div class="tw"><table><tr><th>${t("vr_time")}</th><th>${t("vr_unit")}</th><th>${t("vr_drv")}</th><th>${t("vr_ev")}</th><th>${t("vr_loc")}</th><th>${t("vr_vid")}</th></tr>${E.map(e=>`<tr><td style="white-space:nowrap">${esc(new Date(e.time).toLocaleString([],{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}))}</td><td>${e.truck?`<button class="lnk" data-a="tvOpen" data-id="${e.truck}"><b>${esc(e.num)}</b></button>`:esc(e.vehicle||"–")}</td><td>${esc(e.driver||"–")}</td><td>${e.labels.length?e.labels.map(l=>`<span class="tg" style="color:var(--rd)">${esc(l)}</span>`).join(" "):"–"}${e.g!=null?` <span class="mu">${(+e.g).toFixed(2)} g</span>`:""}</td><td>${e.lat!=null?`<a class="lnk" href="https://www.google.com/maps?q=${e.lat},${e.lng}" target="_blank" rel="noopener noreferrer">${ic("pin",12)} ${t("vr_map")}</a>`:"–"}</td><td>${e.video?`<a class="lnk" href="${esc(e.video)}" target="_blank" rel="noopener noreferrer">${ic("eye",12)} ${t("vr_vid")}</a>`:"–"}</td></tr>`).join("")}</table></div>`:`<div class="mu" style="padding:0 16px 16px">${t("vr_none")}</div>`}`}
+${E.length?`<div class="tw"><table><tr><th>${t("vr_time")}</th><th>${t("vr_unit")}</th><th>${t("vr_drv")}</th><th>${t("vr_ev")}</th><th>${t("vr_loc")}</th><th>${t("vr_vid")}</th></tr>${vpGroup(E).map(e=>e.__g?vpGrpRow(e):`<tr><td style="white-space:nowrap">${esc(new Date(e.time).toLocaleString([],{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}))}</td><td>${e.truck?`<button class="lnk" data-a="tvOpen" data-id="${e.truck}"><b>${esc(e.num)}</b></button>`:esc(e.vehicle||"–")}</td><td>${esc(e.driver||"–")}</td><td>${e.labels.length?e.labels.map(l=>`<span class="tg" style="color:var(--rd)">${esc(l)}</span>`).join(" "):"–"}${e.g!=null?` <span class="mu">${(+e.g).toFixed(2)} g</span>`:""}</td><td>${e.lat!=null?`<a class="lnk" href="https://www.google.com/maps?q=${e.lat},${e.lng}" target="_blank" rel="noopener noreferrer">${ic("pin",12)} ${t("vr_map")}</a>`:"–"}</td><td>${e.video?`<a class="lnk" href="${esc(e.video)}" target="_blank" rel="noopener noreferrer">${ic("eye",12)} ${t("vr_vid")}</a>`:"–"}</td></tr>`).join("")}</table></div>`:`<div class="mu" style="padding:0 16px 16px">${t("vr_none")}</div>`}`}
  return `<div class="pg n"><h1 style="font-size:calc(20px*var(--fz,1));margin:4px 0 6px">${t("violations")}</h1><p class="mu" style="margin:0 0 14px">${t("v_note")}</p>
 <div class="row" style="margin-bottom:14px">${sgH(opts,p,"vpSet")}${p=="c"?`<input type="date" data-c="vpDate" data-k="a" value="${PG.vpA||""}" style="width:150px" aria-label="from"><span class="mu">${t("iv_to")}</span><input type="date" data-c="vpDate" data-k="b" value="${PG.vpB||""}" style="width:150px" aria-label="to">`:""}${p?`<button class="bi" data-a="vpRe" title="${esc(t("refresh"))}" aria-label="${esc(t("refresh"))}">${ic("refresh",15)}</button>`:""}</div>
 <div class="card">${body}</div></div>`};
@@ -4121,6 +4121,7 @@ ${ed?`<div class="card cp" style="margin-top:16px"><div class="lbl">${ic("cog",1
 <div class="fd" style="margin-top:12px"><label>${t("pt_ogrp")}</label><input data-c="ptGrp" list="ptgl" value="${esc(g.ptiGrp||"")}" placeholder="-100…" style="max-width:260px;font-family:monospace"><datalist id="ptgl">${((ptS().data||{}).groups||[]).filter(x=>!x.truck).map(x=>`<option value="${esc(x.chat)}">${esc(x.alias||x.title||"")}</option>`).join("")}</datalist><div class="mu" style="font-size:calc(12px*var(--fz,1));margin-top:4px">${t("pt_ogrp_h")}</div>${g.ptiGrp&&!/^-100\d/.test(String(g.ptiGrp))?`<div class="note" style="margin-top:8px;font-size:calc(12px*var(--fz,1));border-color:var(--am)">⚠ ${t("pt_ogrp_old")}</div>`:""}</div>${g.ptiGrp?ptTopicsH():""}
 <div class="mu" style="font-size:calc(12px*var(--fz,1));margin-top:10px">${String(S.ptiTrig||"").trim()?t("pt_trig_at",`<b style="color:var(--tx)">${esc(S.ptiTrig)}</b>`):`<span style="color:var(--am)">${t("pt_trig_none")}</span>`} · ${t("pt_win")} ${canPtiTrig()?`<button class="b bs" data-a="tgWords">${ic("pen",13)} ${t("sf_tw_edit")}</button>`:""}</div>
 <div class="lbl" style="margin-top:16px">${t("p_cnt")}</div><p class="mu" style="margin:0 0 8px">${t("p_cnt2")}</p><div class="row">${S.stat.map(st=>`<label class="ck"><input type="checkbox" data-c="ptiOff" data-id="${st.id}" ${S.ptiOff.includes(st.id)?"checked":""} ${dis}> ${dot(st.c)}${esc(st.n)}</label>`).join("")}</div><div class="note" style="margin-top:12px;font-size:calc(12px*var(--fz,1))">${t("pt_priv")}</div></div>`:""}
+${ed?prCard():""}
 ${ed?"":`<div class="card cp" style="margin-top:16px"><div class="lbl">${t("p_cnt")}</div><p class="mu" style="margin:0 0 10px">${t("p_cnt2")}</p><div class="row">${S.stat.map(st=>`<label class="ck"><input type="checkbox" data-c="ptiOff" data-id="${st.id}" ${S.ptiOff.includes(st.id)?"checked":""} ${dis}> ${dot(st.c)}${esc(st.n)}</label>`).join("")}</div></div>`}</div>`};
 Object.assign(D,{pt_win:["A team member replies to the driver’s PTI photo / video with this word: the photos and videos the driver sent 5 minutes before and after it go to the PTI group.","Team a’zosi driverning PTI rasm / videosiga shu so‘z bilan reply qiladi: driver undan 5 daqiqa oldin va keyin yuborgan rasm va videolar PTI guruhiga ketadi.","Сотрудник отвечает этим словом на фото / видео PTI: фото и видео за 5 минут до и после уходят в группу PTI."]});
 const prSave=()=>{if(!canInt())return false;save();return true};
@@ -4182,8 +4183,8 @@ A.prPrev=()=>{const g=$("#prv_g").value,d=$("#prv_d").value,o=$("#prv_out");if(!
 /* --- Groups --- */
 const ptAgo=ms=>{if(!ms)return"–";const m=Math.round((Date.now()-ms)/60000);return m<60?m+" min":m<1440?Math.round(m/60)+" h":Math.round(m/1440)+" d"};
 const ptTagH=g=>(g.tags||[]).length?`${(g.tags||[]).map(x=>`<span class="tg" style="color:var(--ac);border-color:var(--ac)">${esc(x.u?"@"+x.u:x.n||x.id)}</span>`).join(" ")} <small class="mu">${t("pg_man")}</small>`:(g.sug||[]).length?`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${(g.sug||[]).map(x=>esc(x.u?"@"+x.u:x.n||x.id)).join(", ")} · ${t("pg_sug")}</span>`:`<span style="color:var(--am);font-size:calc(12px*var(--fz,1))">${t("pg_none")}</span>`;
-PAGES.ptigrp=()=>{const s=ptS();ptLoad();const data=s.data,ed=canInt(),all=((data||{}).groups||[]),ign=all.filter(x=>x.ign),G=all.filter(x=>!x.ign||s.showIgn),T=DB.trucks.filter(x=>!x.archived),on=T.filter(x=>x.tg),off=T.filter(x=>!x.tg).sort((a,b)=>natCmp(a.num,b.num));
- const vis=G.filter(x=>{const tr=x.truck&&byId(DB.trucks,x.truck);return tr?true:ed}).sort((a,b)=>{const ta=a.truck&&byId(DB.trucks,a.truck),tb=b.truck&&byId(DB.trucks,b.truck);return (!ta)-(!tb)||natCmp(ta?ta.num:a.title,tb?tb.num:b.title)});
+PAGES.ptigrp=()=>{const s=ptS();ptLoad();const data=s.data,ed=canInt(),all=((data||{}).groups||[]),ign=all.filter(x=>x.ign),G=all.filter(x=>!x.ign||s.showIgn),T=DB.trucks.filter(x=>!x.archived&&(!pgCo()||x.company==pgCo())),on=T.filter(x=>x.tg),off=T.filter(x=>!x.tg).sort((a,b)=>natCmp(a.num,b.num));
+ const vis=G.filter(x=>{const tr=x.truck&&byId(DB.trucks,x.truck);return pgShow(x,tr,ed)}).sort((a,b)=>{const ta=a.truck&&byId(DB.trucks,a.truck),tb=b.truck&&byId(DB.trucks,b.truck);return (!ta)-(!tb)||natCmp(ta?ta.num:a.title,tb?tb.num:b.title)});
  const row=x=>{const tr=x.truck&&byId(DB.trucks,x.truck)&&byId(DB.trucks,x.truck).tg==x.chat?byId(DB.trucks,x.truck):null,co=tr&&compOf(tr.company);
   return `<tr class="rw" ${x.ign?'style="opacity:.55"':""}><td><b>${esc(x.alias||x.title||"–")}</b>${x.alias&&x.title?`<div class="mu" style="font-size:calc(11px*var(--fz,1))">${esc(x.title)}</div>`:""}<div class="mu" style="font-size:calc(11px*var(--fz,1))"><code>${esc(x.chat)}</code></div></td>
 <td>${co?tag(co.n,co.c):`<span class="mu">–</span>`}</td><td>${tr?`<b data-a="openTruck2" data-id="${tr.id}" style="cursor:pointer">${esc(tr.num)}</b>`:(()=>{const sg=ed&&ptSuggest(x.alias||x.title);return sg?`<button class="b bs bp" data-a="pgLink" data-c2="${esc(x.chat)}" data-t="${sg.id}">${ic("link",12)} ${t("pg_link",esc(sg.num))}</button>`:`<span style="color:var(--am)">${t("pt_pick")}</span>`})()}</td><td>${ptTagH(x)}</td>
@@ -4191,7 +4192,7 @@ PAGES.ptigrp=()=>{const s=ptS();ptLoad();const data=s.data,ed=canInt(),all=((dat
 <td style="text-align:right;white-space:nowrap">${ed?(x.ign?`<button class="b bs" data-a="pgUnhide" data-c2="${esc(x.chat)}">${t("pg_unhide")}</button>`:`<button class="b bs" data-a="pgEdit" data-c2="${esc(x.chat)}">${ic("pen",13)} ${t("pg_edit")}</button>`):""}</td></tr>`};
  return `<div class="pg w"><div class="row" style="margin:4px 0 14px;flex-wrap:wrap;gap:10px"><h1 style="margin:0;font-size:calc(20px*var(--fz,1));flex:1">${t("ptigrp")}</h1>${ed&&data&&data.bot?`<a class="b bp" href="https://t.me/${esc(data.bot)}?startgroup=true" target="_blank" rel="noopener">${ic("plus",14)} ${t("pg_addbot")}</a>`:""}${ed?`<button class="b" data-a="pgAdd">${ic("plus",14)} ${t("pt_addg")}</button>`:""}</div>
 <div class="stt"><div><b>${vis.filter(x=>x.truck).length}</b><small>${t("pg_t")}</small></div><div><b style="color:var(--gn)">${on.length} / ${T.length}</b><small>${t("pg_with")}</small></div><div><b style="color:var(--rd)">${off.length}</b><small>${t("pg_without")}</small></div><div><b>${vis.filter(x=>x.truck&&(x.tags||[]).length).length}</b><small>${t("pg_tagged")}</small></div></div>
-${!data&&typeof SERVER!="undefined"&&SERVER?`<div class="card cp mu">${t("pt_load")}</div>`:`<div class="card tw pgt" style="margin-top:12px"><table style="min-width:980px"><tr><th>${t("pg_grp")}</th><th>${t("tr_comp")}</th><th>${t("pg_unit")}</th><th>${t("pg_drv")}</th><th>${t("pg_bot")}</th><th>${t("pg_last")}</th><th></th></tr>${vis.map(row).join("")||`<tr><td colspan="7">${empty("users",t("pt_none"))}</td></tr>`}</table></div><div class="pgcards">${vis.map(pgCard).join("")||`<div class="card cp">${empty("users",t("pt_none"))}</div>`}</div>
+${pgcNote(G,ed)}${!data&&typeof SERVER!="undefined"&&SERVER?`<div class="card cp mu">${t("pt_load")}</div>`:`<div class="card tw pgt" style="margin-top:12px"><table style="min-width:980px"><tr><th>${t("pg_grp")}</th><th>${t("tr_comp")}</th><th>${t("pg_unit")}</th><th>${t("pg_drv")}</th><th>${t("pg_bot")}</th><th>${t("pg_last")}</th><th></th></tr>${vis.map(row).join("")||`<tr><td colspan="7">${empty("users",t("pt_none"))}</td></tr>`}</table></div><div class="pgcards">${vis.map(pgCard).join("")||`<div class="card cp">${empty("users",t("pt_none"))}</div>`}</div>
 ${ed&&ign.length?`<div style="margin-top:8px"><button class="lnk" data-a="pgIgn">${s.showIgn?t("pg_ign_hide"):t("pg_ign_show",ign.length)}</button></div>`:""}`}
 <div class="card cp" style="margin-top:16px"><div class="lbl">${t("pg_without")} — ${off.length}</div><div class="bd" style="flex-wrap:wrap;gap:6px">${off.map(x=>`<span class="tg" data-a="openTruck2" data-id="${x.id}" style="cursor:pointer">${esc(String(x.num).replace(/\s*[-–].*$/,""))}</span>`).join("")||`<span class="mu">–</span>`}</div>${off.length?`<div class="mu" style="font-size:calc(12px*var(--fz,1));margin-top:10px">${t("pt_conn_h")}</div>`:""}</div>
 ${ed?`<div class="note" style="margin-top:12px;font-size:calc(12px*var(--fz,1))">${t("pt_priv")}</div>`:""}</div>`};
@@ -4259,7 +4260,7 @@ A.rpCsv=()=>{const {wks,rows}=rpData(),q=v=>`"${String(v==null?"":v).replace(/"/
 // the PTI report PDF, laid out like the invoice report: one section per company (All companies = every company, each from a new page)
 A.rpPdf=()=>{const {wks,rows}=rpData();if(!rows.length)return toast(t("pt_none"),"er");
  const byCo={};rows.forEach(x=>{const k=x.tr.company||"";(byCo[k]=byCo[k]||[]).push(x)});const cos=Object.keys(byCo).sort((a,b)=>((compOf(a)||{}).n||"~").localeCompare((compOf(b)||{}).n||"~"));
- saveBlob(`PTI-report-${ptCo()?((compOf(ptCo())||{}).n||"company").replace(/\W+/g,"_"):"all"}-${wks[0]}.pdf`,ptPdf(wks,cos.map(k=>({co:k,n:(compOf(k)||{}).n||"—",c:(compOf(k)||{}).c,rows:byCo[k]}))),"application/pdf")};
+ saveBlob(`PTI-report-${ptCo()?((compOf(ptCo())||{}).n||"company").replace(/\W+/g,"_"):"all"}-${wks[0]}.pdf`,ptPdf2(wks,cos.map(k=>({co:k,n:(compOf(k)||{}).n||"—",c:(compOf(k)||{}).c,rows:byCo[k]}))),"application/pdf")};
 function ptPdf(wks,secs){const W=612,Mg=40,R=W-Mg,doc=PDFDoc(612,792),GREY="#6b7280",GRN="#16a34a",RED="#dc2626",INK="#14161a",
  T=(s2,x,sz,o,yb)=>{doc.y=yb;doc.text(asc(String(s2)),x,sz,o)},mdy=d=>{const p=String(d||"").split("-");return p.length==3?`${p[1]}/${p[2]}/${p[0]}`:""},
  per=wks.length==1?ptRange(wks[0]):ptRange(wks[0]).split(" – ")[0]+" – "+ptRange(wks[wks.length-1]).split(" – ")[1],
@@ -4819,11 +4820,11 @@ A.pmBulk=()=>{if(typeof pageMode=="function"&&pageMode("pm")!="edit")return;cons
  const top=(f)=>{const m={};E.forEach(e=>{const k=f(e);if(k)m[k]=(m[k]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,8)};
  const tT=top(e=>e.num||e.vehicle),tD=top(e=>e.driver),tl=(L,lab,un)=>`<div class="card" style="margin:0"><div class="ch"><h2>${lab}</h2></div>${L.length?L.map(([k,n],i)=>`<div class="row tdr" style="cursor:default"><span class="mu" style="width:18px">${i+1}</span><span class="tdm"><b${un?` data-unum="${esc(k)}"`:""}>${esc(k)}</b></span><span class="tg" style="color:var(--rd)">${n}</span></div>`).join(""):`<div class="mu" style="padding:12px 16px">–</div>`}</div>`;
  const chips=`<div class="row" style="gap:6px;margin:0 0 12px;flex-wrap:wrap"><button class="tg vty ${ty?"":"on"}" data-a="vpTy" data-v="">${t("all")} · ${E0.length}</button>${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([l,n])=>`<button class="tg vty ${ty==l?"on":""}" data-a="vpTy" data-v="${esc(l)}">${esc(l)} · ${n}</button>`).join("")}<span class="sp"></span>${R.cached?`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${t("vr_cached",agoTxt(Date.parse(R.cached)))}</span>`:""}${expBtn("vpexp",[["vpCsv",ic("dl",14)+" CSV"],["vpPdf",ic("file",14)+" "+t("exp_pdf")]])}</div>`;
- const tops=`<div class="vtop">${tl(tT,t("vr_top_t"),1)}${tl(tD,t("vr_top_d"))}</div>`;
+ const tops=vrcCard(E)+`<div class="vtop">${tl(tT,t("vr_top_t"),1)}${tl(tD,t("vr_top_d"))}</div>`;
  const i=h.indexOf('<div class="card">');return i>0?h.slice(0,i)+chips+tops+h.slice(i):h}}
 A.vpTy=el=>{PG.vty=el.dataset.v;page()};
 const vpRows=()=>{const ty=PG.vty||"";return ((PG.vr&&PG.vr.events)||[]).filter(e=>!ty||e.labels.includes(ty))};
-A.vpCsv=()=>{closePops();download("violations.csv",csv([t("vr_time"),t("vr_unit"),t("vr_drv"),t("vr_ev"),"Lat","Lng"],vpRows().map(e=>[e.time,e.num||e.vehicle||"",e.driver||"",e.labels.join("; "),e.lat??"",e.lng??""])))};
+A.vpCsv=()=>{closePops();download("violations.csv",csv([t("vr_time"),t("vr_unit"),t("tr_comp"),t("vr_drv"),t("vr_ev"),"Lat","Lng"],vpRows().map(e=>[e.time,e.num||e.vehicle||"",(compOf(vrCoOf(e))||{}).n||"",e.driver||"",e.labels.join("; "),e.lat??"",e.lng??""])))};
 A.vpPdf=()=>{closePops();vrpExport()};
 /* Documents: a table — a row per unit, a column per document type, the expiry date coloured in the cell; a missing one is one click to add */
 {const _dc=PAGES.documents;PAGES.documents=()=>{const s=dcS(),view=s.view||ld("tf2_dcv",innerWidth<=600?"cards":"table"),vt=tabsH([["table",t("t_view_t")],["cards",t("t_view_b")]],view,"dcView");
@@ -8510,45 +8511,168 @@ const ivfClr=()=>ivfFilt(ivS2())?`<button class="b bs" data-a="ivClearAll" style
 A.ivClearAll=()=>{const s=ivS2();Object.assign(s,{q:"",per:"all",a:"",b:"",rs:"",pm:"",who:"",unit:"",edit:false,pg:1});page()};
 /* <<< v6:ivf1 */
 /* >>> v6:vrp1 */
-/* ---------- Violation Report PDF: a summary page first (totals, what happened, who, which days), then every event ---------- */
-function vrpRank(doc,title,rows,tot,note){ // rows: [label, count, {event: count}]
- if(!rows.length)return;const mx=Math.max(1,...rows.map(r=>r[1])),lw=96,rw=70,bx=doc.M+lw+8,bw=doc.W-doc.M-rw-bx;
- doc.need(60);doc.text(title,doc.M,11,{b:1});doc.y-=8;doc.hr();doc.y-=14;
+/* ---------- Violation Report PDF: summary first (totals, what happened, which company, which units, which days), then every event ---------- */
+function vrpRank(doc,title,rows,tot,note){ // rows: [label, count, line under the bar, small text after the label, colour]
+ if(!rows.length)return;const lw=150,rw=70,bx=doc.M+lw+8,bw=doc.W-doc.M-rw-bx,mx=Math.max(1,...rows.map(r=>r[1]));
+ doc.need(64);doc.text(title,doc.M,11,{b:1});doc.y-=8;doc.hr();doc.y-=14;
  if(note){doc.text(doc.fit(note,doc.W-2*doc.M,8),doc.M,8,{c:"#777777"});doc.y-=14}
- rows.forEach(([k,v,ev],i)=>{doc.need(34);doc.text(doc.fit(k,lw,9.5,1),doc.M,9.5,{b:1});doc.rect(bx,doc.y-3,bw,10,"#eceef3");doc.rect(bx,doc.y-3,Math.max(1.5,bw*v/mx),10,BARC[0]);
+ rows.forEach(([k,v,ln,sub,col],i)=>{doc.need(34);const kf=doc.fit(k,sub?46:lw,9.5,1);doc.text(kf,doc.M,9.5,{b:1});if(sub)doc.text(doc.fit(sub,lw-52,7.5),doc.M+Math.min(48,doc.tw(kf,9.5,1)+6),7.5,{c:"#777777"});
+  doc.rect(bx,doc.y-3,bw,10,"#eceef3");doc.rect(bx,doc.y-3,Math.max(1.5,bw*v/mx),10,col||BARC[0]);
   doc.text(v+"   "+Math.round(v/tot*100)+"%",doc.W-doc.M,9.5,{right:1,b:1});doc.y-=12;
-  const ln=Object.entries(ev||{}).sort((a,b)=>b[1]-a[1]).map(([l,n])=>l+" "+n).join("   ·   ");if(ln)doc.text(doc.fit(ln,doc.W-2*doc.M-lw-8,7.5),bx,7.5,{c:"#666666"});doc.y-=14});
+  if(ln)doc.text(doc.fit(ln,doc.W-2*doc.M-lw-8,7.5),bx,7.5,{c:"#666666"});doc.y-=14});
  doc.y-=6}
+const vrpEv=(o,n)=>Object.entries(o||{}).sort((a,b)=>b[1]-a[1]).slice(0,n||9).map(([l,n])=>l+" "+n).join("   ·   ");
 function vrpPdf(E,info){
- const doc=PDFDoc().page(),tot=E.length||1,evC={},byT={},byD={},byDay={};let noDrv=0;
- const loc=(e)=>e.lat!=null&&e.lng!=null?(+e.lat).toFixed(4)+", "+(+e.lng).toFixed(4):"";
+ const doc=PDFDoc().page(),tot=E.length||1,evC={},byT={},byD={},byDay={},coOf=info.coOf||(()=>""),cos=info.cos&&info.cos.length>1?info.cos:null,cm=new Map((info.cos||[]).map(o=>[o.id,o])),cn=id=>(cm.get(id)||{}).name||"",cc=id=>(cm.get(id)||{}).c||BARC[0];let noDrv=0;
+ const loc=e=>e.lat!=null&&e.lng!=null?(+e.lat).toFixed(4)+", "+(+e.lng).toFixed(4):"";
  E.forEach(e=>{const ls=e.labels&&e.labels.length?e.labels:["Other"],tk=String(e.num||e.vehicle||"?"),dn=(e.driver||"").trim(),dk=e.time?new Date(e.time).toLocaleDateString("en-US",{month:"short",day:"numeric"}):"?";
   ls.forEach(l=>evC[l]=(evC[l]||0)+1);
-  const T=byT[tk]||(byT[tk]=[0,{}]);T[0]++;ls.forEach(l=>T[1][l]=(T[1][l]||0)+1);
-  if(dn){const D=byD[dn]||(byD[dn]=[0,{}]);D[0]++;ls.forEach(l=>D[1][l]=(D[1][l]||0)+1)}else noDrv++;
+  const T=byT[tk]||(byT[tk]=[0,{},coOf(e)]);T[0]++;ls.forEach(l=>T[1][l]=(T[1][l]||0)+1);
+  if(dn){const D2=byD[dn]||(byD[dn]=[0,{}]);D2[0]++;ls.forEach(l=>D2[1][l]=(D2[1][l]||0)+1)}else noDrv++;
   const k2=e.time?new Date(e.time).toISOString().slice(0,10):"?";(byDay[k2]=byDay[k2]||[dk,0])[1]++});
  const trucks=Object.entries(byT).sort((a,b)=>b[1][0]-a[1][0]||natCmp(a[0],b[0])),drivers=Object.entries(byD).sort((a,b)=>b[1][0]-a[1][0]||natCmp(a[0],b[0]));
  doc.text("Violation Report",doc.M,20,{b:1});doc.y-=18;
- doc.text("TOPGFLEET  ·  "+(info.co?info.co+"  ·  ":"")+info.period+(info.ty?"  ·  only "+info.ty:"")+"  ·  made "+new Date().toLocaleString("en-US"),doc.M,9,{c:"#777777"});doc.y-=22;
- const kp=[["Violations",String(E.length)],["Trucks involved",String(trucks.length)],["Drivers named",String(drivers.length)],["Event types",String(Object.keys(evC).length)]],kw=(doc.W-2*doc.M-3*10)/4;
+ doc.text("TOPGFLEET  ·  "+(info.co?info.co+"  ·  ":cos?"All companies  ·  ":"")+info.period+(info.ty?"  ·  only "+info.ty:"")+"  ·  made "+new Date().toLocaleString("en-US"),doc.M,9,{c:"#777777"});doc.y-=22;
+ const kp=[["Violations",String(E.length)],["Trucks involved",String(trucks.length)],cos?["Companies",String(cos.length)]:["Drivers named",String(drivers.length)],["Event types",String(Object.keys(evC).length)]],kw=(doc.W-2*doc.M-3*10)/4;
  kp.forEach(([k,v],i)=>{const x=doc.M+i*(kw+10);doc.rect(x,doc.y-30,kw,44,"#f3f4f8");const sv=doc.y;doc.y=sv-2;doc.text(k,x+10,8,{c:"#777777"});doc.y=sv-20;doc.text(v,x+10,13,{b:1});doc.y=sv});doc.y-=52;
- const top=trucks[0];if(top)doc.text(doc.fit("Most violations: truck "+top[0]+" with "+top[1][0]+" ("+Math.round(top[1][0]/tot*100)+"% of all). "+trucks.length+" truck"+(trucks.length==1?"":"s")+" had at least one.",doc.W-2*doc.M,9,0),doc.M,9,{c:"#333333"});doc.y-=22;
+ const top=trucks[0];if(top){doc.text(doc.fit("Most violations: truck "+top[0]+(cn(top[1][2])?" ("+cn(top[1][2])+")":"")+" with "+top[1][0]+" ("+Math.round(top[1][0]/tot*100)+"% of all).",doc.W-2*doc.M,9),doc.M,9,{c:"#333333"});doc.y-=13}
+ if(cos){const c0=cos[0];doc.text(doc.fit("Most by company: "+c0.name+" with "+c0.n+" ("+Math.round(c0.n/tot*100)+"% of all), from "+c0.tk.size+" truck"+(c0.tk.size==1?"":"s")+".",doc.W-2*doc.M,9),doc.M,9,{c:"#333333"});doc.y-=13}
+ doc.y-=9;
  pdfHBars(doc,"What happened (by event type)",Object.entries(evC).sort((a,b)=>b[1]-a[1]),n=>String(n));
- vrpRank(doc,"By truck - who had the most, and what they did",trucks.slice(0,20).map(([k,v])=>[k,v[0],v[1]]),tot,trucks.length>20?"Top 20 of "+trucks.length+" trucks. Every event is listed in the table after this summary.":"");
- if(drivers.length)vrpRank(doc,"By driver - who had the most, and what they did",drivers.slice(0,20).map(([k,v])=>[k,v[0],v[1]]),tot,noDrv?noDrv+" of "+E.length+" events have no driver named by the telematics.":"");
- else{doc.need(50);doc.text("By driver",doc.M,11,{b:1});doc.y-=8;doc.hr();doc.y-=14;doc.text("The telematics did not name a driver for any of these events. Ranking is by truck.",doc.M,9,{c:"#777777"});doc.y-=22}
+ if(cos)vrpRank(doc,"By company - whose units had the violations",cos.map(o=>[o.name,o.n,o.tk.size+(o.fleet?" of "+o.fleet:"")+" trucks involved"+(o.fleet?"   ·   "+(o.n/o.fleet).toFixed(1)+" per truck":"")+"   ·   "+vrpEv(o.ev,3),"",o.c]),tot,"Share of all violations. \"Per truck\" = violations divided by the company's trucks, so a bigger fleet is not unfairly ranked first.");
+ vrpRank(doc,"By truck - who had the most, and what they did",trucks.slice(0,15).map(([k,v])=>[k,v[0],vrpEv(v[1]),cos?cn(v[2]):"",cos?cc(v[2]):BARC[0]]),tot,trucks.length>15?"Top 15 of "+trucks.length+" trucks. Every event is listed in the table after this summary.":"");
+ if(drivers.length)vrpRank(doc,"By driver - who had the most, and what they did",drivers.slice(0,15).map(([k,v])=>[k,v[0],vrpEv(v[1]),"",BARC[1]]),tot,noDrv?noDrv+" of "+E.length+" events have no driver named by the telematics.":"");
+ else{doc.need(30);doc.text("The telematics did not name a driver for any of these events, so the ranking is by truck.",doc.M,8.5,{c:"#777777"});doc.y-=20}
  const dk=Object.keys(byDay).sort().slice(-14);if(dk.length>1)pdfVBars(doc,"By day",dk.map(k=>[byDay[k][0],byDay[k][1]]),n=>String(n));
- // every event
- const cx=[doc.M,doc.M+104,doc.M+156,doc.M+262],head=()=>{doc.rect(doc.M-4,doc.y-5,doc.W-2*doc.M+8,16,"#eef0f6");["Time","Truck","Driver","Event"].forEach((h,i)=>doc.text(h,cx[i],8.5,{b:1}));doc.text("Location",doc.W-doc.M,8.5,{right:1,b:1});doc.y-=17};
+ // every event (grouped by company when there are several)
+ const hasD=drivers.length>0,cx=[doc.M,doc.M+104,doc.M+156,hasD?doc.M+262:doc.M+156],head=()=>{doc.rect(doc.M-4,doc.y-5,doc.W-2*doc.M+8,16,"#eef0f6");doc.text("Time",cx[0],8.5,{b:1});doc.text("Truck",cx[1],8.5,{b:1});if(hasD)doc.text("Driver",cx[2],8.5,{b:1});doc.text("Event",cx[3],8.5,{b:1});doc.text("Location",doc.W-doc.M,8.5,{right:1,b:1});doc.y-=17};
  doc.page();doc.text("All "+E.length+" events",doc.M,14,{b:1});doc.y-=22;head();
- E.forEach(e=>{if(doc.y-14<doc.M+16){doc.page();head()}
+ const row=e=>{if(doc.y-14<doc.M+16){doc.page();head()}
   const tm=e.time?new Date(e.time).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
-  doc.text(tm,cx[0],8.5,{c:"#555555"});doc.text(doc.fit(String(e.num||e.vehicle||""),cx[2]-cx[1]-6,8.5,1),cx[1],8.5,{b:1});doc.text(doc.fit(e.driver||"-",cx[3]-cx[2]-6,8.5),cx[2],8.5,{c:e.driver?"#111111":"#999999"});
-  doc.text(doc.fit((e.labels||[]).join(", ")+(e.g!=null&&+e.g>0?"  "+(+e.g).toFixed(2)+" g":""),doc.W-doc.M-cx[3]-110,8.5),cx[3],8.5,{c:"#c0392b"});doc.text(loc(e),doc.W-doc.M,8.5,{right:1,c:"#777777"});doc.y-=13});
+  doc.text(tm,cx[0],8.5,{c:"#555555"});doc.text(doc.fit(String(e.num||e.vehicle||""),cx[2]-cx[1]-6,8.5,1),cx[1],8.5,{b:1});if(hasD)doc.text(doc.fit(e.driver||"-",cx[3]-cx[2]-6,8.5),cx[2],8.5,{c:e.driver?"#111111":"#999999"});
+  doc.text(doc.fit((e.labels||[]).join(", ")+(e.g!=null&&+e.g>0?"  "+(+e.g).toFixed(2)+" g":""),doc.W-doc.M-cx[3]-110,8.5),cx[3],8.5,{c:"#c0392b"});doc.text(loc(e),doc.W-doc.M,8.5,{right:1,c:"#777777"});doc.y-=13};
+ if(cos)cos.forEach(o=>{if(doc.y-60<doc.M+16){doc.page();head()}doc.y-=4;doc.rect(doc.M-4,doc.y-6,doc.W-2*doc.M+8,18,"#e2e5ee");doc.rect(doc.M,doc.y-1,8,8,o.c);doc.text(doc.fit(o.name,300,10,1),doc.M+14,10,{b:1});doc.text(o.n+" events  ·  "+Math.round(o.n/tot*100)+"%",doc.W-doc.M,9.5,{right:1,b:1});doc.y-=22;E.filter(e=>coOf(e)==o.id).forEach(row)});
+ else E.forEach(row);
  return doc.bytes("TOPGFLEET · Violation Report")}
 function vrpExport(){const E=vpRows();if(!E.length)return toast(t("pdf_empty"),"er");
  const R=vpRange(),f=d=>d.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}),co=vpCo(),c=co&&compOf(co);
- saveBlob("violations-"+fdate()+".pdf",vrpPdf(E,{period:R?f(R[0])+" - "+f(R[1]):"",co:c?c.n:"",ty:PG.vty||""}),"application/pdf")}
+ saveBlob("violations-"+fdate()+".pdf",vrpPdf(E,{period:R?f(R[0])+" - "+f(R[1]):"",co:c?c.n:"",ty:PG.vty||"",coOf:vrCoOf,cos:co?null:vrCoStats(E)}),"application/pdf")}
 /* <<< v6:vrp1 */
+/* >>> v6:pgco1 */
+/* ---------- PTI Groups follows the company picked at the top ---------- */
+Object.assign(D,{pgc_hid:["{0} groups are not linked to a unit yet, so they are hidden while a company is picked.","{0} ta guruh hali unitga ulanmagan, shuning uchun company tanlanganda yashirilgan.","{0} групп пока не привязаны к юниту, поэтому скрыты при выбранной компании."],
+ pgc_show:["Show them","Ko‘rsatish","Показать"],pgc_hide:["Hide them","Yashirish","Скрыть"]});
+const pgCo=()=>curCo&&curCo()!="all"?curCo():"";
+// the company of a group: its unit's company; a group with no unit yet is placed by the unit number in its name; null = cannot tell
+function pgGroupCo(x){const tr=x.truck&&byId(DB.trucks,x.truck);if(tr)return tr.company||"";const sg=ptSuggest(x.alias||x.title);return sg?(sg.company||""):null}
+function pgShow(x,tr,ed){const co=pgCo();if(!co)return tr?true:ed;const gc=pgGroupCo(x);if(gc===null)return !!ed&&!!PG.pgUn;return gc==co}
+function pgcNote(G,ed){if(!ed||!pgCo())return "";const n=G.filter(x=>!(x.truck&&byId(DB.trucks,x.truck))&&pgGroupCo(x)===null).length;if(!n)return "";
+ return `<div class="note" style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px">${t("pgc_hid",n)}</span><button class="b bs" data-a="pgUn">${t(PG.pgUn?"pgc_hide":"pgc_show")}</button></div>`}
+A.pgUn=()=>{PG.pgUn=!PG.pgUn;page()};
+/* <<< v6:pgco1 */
+/* >>> v6:vrc1 */
+/* ---------- Violation Report: whose units had the violations (All companies) ---------- */
+Object.assign(D,{vr_byco:["By company","Company bo‘yicha","По компаниям"],vr_byco_s:["Whose units had the violations","Qaysi company unitlarida bo‘lgan","Чьи юниты нарушали"],vr_noco:["No company","Company yo‘q","Без компании"],
+ vr_pertr:["{0} per truck","Har truckka {0} ta","{0} на трак"],vr_trk:["{0} of {1} trucks","{0} / {1} truck","{0} из {1} траков"],vr_grp:["Group the list by company","Ro‘yxatni company bo‘yicha guruhlash","Группировать по компаниям"]});
+const vrCoOf=e=>{const tr=(e.truck&&byId(DB.trucks,e.truck))||DB.trucks.find(x=>String(x.num)==String(e.num));return tr?(tr.company||""):""};
+function vrCoStats(E){const m=new Map();
+ E.forEach(e=>{const k=vrCoOf(e);let o=m.get(k);if(!o){const c=k&&compOf(k);o={id:k,n:0,name:c?c.n:t("vr_noco"),c:c?c.c:"#888888",tk:new Set(),ev:{},fleet:k?DB.trucks.filter(x=>!x.archived&&x.company==k).length:0};m.set(k,o)}
+  o.n++;o.tk.add(String(e.num||e.vehicle||"?"));(e.labels&&e.labels.length?e.labels:["Other"]).forEach(l=>o.ev[l]=(o.ev[l]||0)+1)});
+ return [...m.values()].sort((a,b)=>b.n-a.n||natCmp(a.name,b.name))}
+const vrGrouped=E=>!vpCo()&&PG.vgc!==false&&vrCoStats(E).length>1;
+function vpGroup(E){if(!vrGrouped(E))return E;const out=[];vrCoStats(E).forEach(o=>{out.push({__g:1,o,tot:E.length});E.forEach(e=>{if(vrCoOf(e)==o.id)out.push(e)})});return out}
+const vpGrpRow=g=>`<tr><td colspan="6" style="background:var(--p2);font-weight:700;padding:9px 12px">${dot(g.o.c)} ${esc(g.o.name)} <span class="mu" style="font-weight:500">· ${t("vr_total",g.o.n)} · ${Math.round(g.o.n*100/g.tot)}%</span></td></tr>`;
+A.vpGrp=()=>{PG.vgc=PG.vgc===false;page()};
+function vrcCard(E){if(vpCo())return "";const st=vrCoStats(E);if(!st.length)return "";const tot=E.length||1,mx=Math.max(1,...st.map(o=>o.n));
+ return `<div class="card" style="margin:0 0 14px"><div class="ch"><h2>${t("vr_byco")}</h2><span class="mu" style="font-size:calc(12px*var(--fz,1))">${t("vr_byco_s")}</span><span class="sp"></span>${st.length>1?`<button class="tg vty ${PG.vgc===false?"":"on"}" data-a="vpGrp">${t("vr_grp")}</button>`:""}</div>
+${st.map(o=>{const top=Object.entries(o.ev).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([l,n])=>esc(l)+" "+n).join(" · ");
+ return `<div style="padding:8px 16px;border-top:1px solid var(--ln)"><div class="row" style="flex-wrap:nowrap;gap:10px"><span style="width:min(230px,38%);flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(o.name)}">${dot(o.c)} <b>${esc(o.name)}</b></span><div style="flex:1;height:10px;background:var(--p2);border:1px solid var(--ln);border-radius:6px;overflow:hidden;min-width:40px"><div style="width:${Math.max(2,Math.round(o.n*100/mx))}%;height:100%;background:${o.c}"></div></div><b style="min-width:92px;text-align:right;white-space:nowrap">${o.n} · ${Math.round(o.n*100/tot)}%</b></div>
+<div class="mu" style="font-size:calc(11px*var(--fz,1));margin-top:3px">${o.fleet?t("vr_trk",o.tk.size,o.fleet):t("vr_trk",o.tk.size,"?").replace(" / ?","")}${o.fleet?" · "+t("vr_pertr",(o.n/o.fleet).toFixed(1)):""} · ${top}</div></div>`}).join("")}</div>`}
+/* <<< v6:vrc1 */
+/* >>> v6:ptr2 */
+/* ---------- PTI report PDF v2: an overview page with charts first, then per company who has NOT sent (and why) and who has ---------- */
+function ptPdf2(wks,secs){const W=612,Mg=40,R=W-Mg,doc=PDFDoc(612,792),GREY="#6b7280",GRN="#16a34a",RED="#dc2626",INK="#14161a",AMB="#f59e0b",
+ T=(s2,x,sz,o,yb)=>{doc.y=yb;doc.text(asc(String(s2)),x,sz,o)},mdy=d=>{const p=String(d||"").split("-");return p.length==3?`${p[1]}/${p[2]}/${p[0]}`:""},
+ per=wks.length==1?ptRange(wks[0]):ptRange(wks[0]).split(" – ")[0]+" – "+ptRange(wks[wks.length-1]).split(" – ")[1],
+ tz=new Date().toLocaleString("en-US",{month:"2-digit",day:"2-digit",year:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}).replace(",",""),
+ when=r=>r.sentAt?new Date(r.sentAt*1000).toLocaleString("en-US",{month:"2-digit",day:"2-digit",hour:"numeric",minute:"2-digit",timeZone:(S.tg&&S.tg.tz)||undefined}).replace(",",""):mdy(r.done),
+ remTxt=r=>(r.rem||[]).slice().sort().map(d=>{const h=(r.remAt||{})[d],p=d.split("-");return `${p[1]}/${p[2]}${h?" "+fmtHM(h):""}`}).join(", "),
+ isOff=(tr,r)=>(S.ptiOff||[]).includes(tr.status)&&!r.note,
+ why=(tr,r,prev)=>{if(r.note)return r.note;const st=statOf(tr.status);if(isOff(tr,r))return (st?st.n:"OFF")+" (status counted as OFF)";const x=r.clips?(r.clipDur?`Sent a clip (${r.clipDur}s) - not accepted`:`Sent ${r.clips} photos/files - not accepted`):(r.rem||[]).length?"Reminded - no PTI sent":"Not reminded yet";return x+(prev&&!prev.done&&(prev.rem||[]).length?" · missed the week before too":"")},
+ cat=(tr,r)=>r.note?"Has a note":isOff(tr,r)?"Status is OFF":r.clips?"Clip sent, not accepted":(r.rem||[]).length?"Reminded, no PTI sent":"Not reminded yet",
+ W2=(ptS().data||{}).weeks||{},
+ tot=L=>{const d=L.reduce((n,x)=>n+x.done,0),e=L.reduce((n,x)=>n+x.exp,0),r=L.reduce((n,x)=>n+x.rem,0);return {d,e,r,p:e?Math.round(d*100/e):0}},
+ drv=x=>DB.drivers.filter(d=>d.truck==x.tr.id).map(d=>d.name).filter(Boolean).join(" & "),
+ info=x=>{const cl=x.cells.slice().reverse(),lastDone=cl.find(c=>c.r.done),miss=cl.filter(c=>!c.r.done&&(c.w<ptWeek(today())||(c.r.rem||[]).length));return {lastDone,miss,latest:miss[0]||cl.find(c=>!c.r.done)}},
+ wrapT=(t2,w,sz)=>{const out=[];let cur="";String(t2||"").split(/\s+/).filter(Boolean).forEach(wd=>{const nx=cur?cur+" "+wd:wd;if(doc.tw(asc(nx),sz)<=w)cur=nx;else{if(cur)out.push(cur);cur=wd}});if(cur)out.push(cur);return out.length?out:[""]},
+ kpi=list=>{const top=doc.y,kw=(R-Mg-3*10)/4;list.forEach(([l,v,s2,c],i)=>{const x=Mg+i*(kw+10);doc.rect(x,top-50,kw,50,"#f3f4f7");if(c)doc.rect(x+12,top-17,6,6,c);T(l,x+(c?22:12),7.5,{b:1,c:GREY},top-16);T(v,x+12,15,{b:1,c:INK},top-33);T(s2,x+12,8,{c:GREY},top-44)});doc.y=top-50-24},
+ kp=x=>kpi([["PTIs SENT",`${x.d} / ${x.e}`,`${x.p}% done`,GRN],["MISSED",String(x.e-x.d),x.e?Math.round((x.e-x.d)*100/x.e)+"% of expected":"",RED],["DONE",x.p+"%",wks.length==1?"this week":wks.length+" weeks",""],["REMINDERS",String(x.r),"sent by the bot",""]]),
+ head=(co,sub)=>{doc.page();doc.y=792-48;doc.text(asc(co),Mg,10,{b:1,c:GREY});doc.y-=30;doc.text("PTI report",Mg,26,{b:1,c:INK});doc.y-=22;doc.text(asc(per),Mg,12.5,{c:"#222222"});doc.y-=15;doc.text(asc(sub+" · made "+tz),Mg,9,{c:GREY});doc.y-=20},
+ h2=(title,sub)=>{doc.need(70);doc.text(title,Mg,15,{b:1,c:INK});doc.y-=13;if(sub){doc.text(sub,Mg,8.5,{c:GREY});doc.y-=14}else doc.y-=4},
+ stack=(top,x0,w,p,h)=>{const g=w*p/100;doc.rect(x0,top,w,h,"#fbe3e3");doc.rect(x0,top,Math.max(p>0?1.6:0,g),h,GRN);if(p<100&&p>0)doc.rect(x0+g,top,w-g,h,"#f4b4b4")},
+ band=(name,right,color,cont)=>{const top=doc.y;doc.rect(Mg,top-22,R-Mg,22,"#e6e9ef");doc.rect(Mg+7,top-15,8,8,color);T(doc.fit(name+(cont?" (continued)":""),360,10.5,1),Mg+22,10.5,{b:1,c:INK},top-15.5);T(right,R-8,10,{b:1,right:1,c:INK},top-15.5);doc.y=top-22},
+ hdr=cols=>{const top=doc.y;doc.rect(Mg,top-18,R-Mg,18,"#eef0f5");cols.forEach(([s2,x,r])=>T(s2,x,7.5,{b:1,c:GREY,right:!!r},top-12.5));doc.y=top-18};
+ const all=secs.flatMap(s2=>s2.rows),A0=tot(all),multi=secs.length>1;
+ // ---- page 1: the overview
+ head(multi?"All companies":secs[0].n,`${all.length} units`+(multi?` · ${secs.length} companies`:""));kp(A0);
+ h2("This period at a glance",`${A0.d} of ${A0.e} expected PTIs were sent. Green = sent, red = still missing.`);
+ {const top=doc.y-16;stack(top,Mg,R-Mg,A0.p,16);T(`${A0.d} sent · ${A0.p}%`,Mg+8,9,{b:1,c:"#ffffff"},top+4.5);if(A0.p<100)T(`${A0.e-A0.d} missing · ${100-A0.p}%`,R-8,9,{b:1,right:1,c:"#7a1d1d"},top+4.5);doc.y=top-22}
+ if(multi){h2("By company","Share of the expected PTIs each company sent. Worst first, so you see who needs a call.");
+  secs.map(s2=>({s2,x:tot(s2.rows)})).sort((a,b)=>a.x.p-b.x.p||b.x.e-a.x.e).forEach(({s2,x})=>{doc.need(34);const top=doc.y;doc.rect(Mg,top-9,8,8,s2.c||"#3b82f6");T(doc.fit(s2.n,150,9.5,1),Mg+14,9.5,{b:1,c:INK},top-8);stack(top-10,200,R-200-100,x.p,10);T(`${x.d} / ${x.e}  ·  ${x.p}%`,R,9.5,{b:1,right:1,c:x.p>=80?GRN:x.p>=50?"#b7791f":RED},top-8);T(`${s2.rows.length} units · ${x.e-x.d} missing · ${x.r} reminders`,200,7.5,{c:GREY},top-21);doc.y=top-31})}
+ if(wks.length>1){const rows=wks.map(w=>{const L=all.map(x=>x.cells.find(c=>c.w==w)).filter(Boolean),e=L.filter(c=>c.w<ptWeek(today())||c.r.done||(c.r.rem||[]).length).length,d=L.filter(c=>c.r.done).length;return [ptRange(w).split(" – ")[0].replace(/,.*$/,""),e?Math.round(d*100/e):0]});pdfVBars(doc,"Percent sent, week by week",rows.slice(-12),v=>v+"%")}
+ else{const D=[0,0,0,0,0,0,0];all.forEach(x=>{const r=(x.cells[0]||{}).r||{};if(r.done){const g=new Date((r.sentAt?new Date(r.sentAt*1000).toISOString().slice(0,10):r.done)+"T12:00:00Z").getUTCDay();D[g]++}});
+  if(D.some(Boolean))pdfVBars(doc,"PTIs sent, day by day",["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((k,i)=>[k,D[i]]),v=>String(v))}
+ {const C={};all.forEach(x=>{const f=info(x);if(x.done>=x.exp&&!f.miss.length)return;const c=f.latest||(x.cells[0]||{});C[cat(x.tr,c.r||{})]=(C[cat(x.tr,c.r||{})]||0)+1});const rows=Object.entries(C).sort((a,b)=>b[1]-a[1]);if(rows.length)pdfHBars(doc,"Why PTIs are missing (units)",rows,v=>String(v))}
+ // ---- then, per company: who has not sent, and who has
+ secs.forEach(sec=>{const X=tot(sec.rows);head(sec.n,`${sec.rows.length} units`);kp(X);
+  const U=sec.rows.map(x=>({x,f:info(x)})),bad=U.filter(u=>u.x.done<u.x.exp).sort((a,b)=>(b.x.exp-b.x.done)-(a.x.exp-a.x.done)||natCmp(a.x.tr.num,b.x.tr.num)),good=U.filter(u=>u.x.done>=u.x.exp).sort((a,b)=>natCmp(a.x.tr.num,b.x.tr.num));
+  const BC=[["UNIT",Mg+8,0],["PTIs",205,0],["REMINDERS",240,0],["LAST PTI",300,0],["WHY / NOTES",392,0]];
+  doc.text("Not sent - "+bad.length+" of "+sec.rows.length+" units",Mg,13,{b:1,c:RED});doc.y-=8;
+  if(!bad.length){doc.y-=6;doc.text("Every unit sent its PTI. Nothing to chase.",Mg,9.5,{c:GREY});doc.y-=18}
+  else{doc.y-=2;hdr(BC);let n=0;bad.forEach(({x,f})=>{const c=f.latest||x.cells[0],r=c.r,prev=W2[ptAdd(c.w,-7)]&&W2[ptAdd(c.w,-7)][x.tr.id];
+   const WL=wrapT(wks.length>1?"Missed week of "+f.miss.map(m=>ptRange(m.w).split(" – ")[0]).reverse().join(", ")+(r.note?" - "+r.note:""):why(x.tr,r,prev)+((r.rem||[]).length?" ("+remTxt(r)+")":""),R-392-6,8).slice(0,4),dn=drv(x),h=Math.max(WL.length*10.5,22)+8;
+   if(doc.y-h<56){doc.page();doc.y=792-40;band(sec.n,`${X.d} / ${X.e} sent`,sec.c||"#3b82f6",true);hdr(BC)}
+   const top=doc.y;if(n++%2)doc.rect(Mg,top-h,R-Mg,h,"#f6f7f9");
+   T(doc.fit(x.tr.num,150,9.5,1),Mg+8,9.5,{b:1,c:INK},top-13);if(dn)T(doc.fit(dn,150,7.5),Mg+8,7.5,{c:"#8a909c"},top-23);
+   T(`${x.done} / ${x.exp}`,205,9,{b:1,c:RED},top-13);T(String(x.rem),240,9,{c:"#222222"},top-13);T(f.lastDone?mdy(f.lastDone.r.done):"-",300,8.5,{c:"#555555"},top-13);
+   WL.forEach((l,i)=>T(l,392,8,{c:"#8a3b3b"},top-13-i*10.5));doc.y=top-h})}
+  doc.y-=18;if(doc.y<130){doc.page();doc.y=792-40}
+  doc.text((wks.length>1?"Sent every week - ":"Sent - ")+good.length+" of "+sec.rows.length+" units",Mg,13,{b:1,c:GRN});doc.y-=8;
+  if(!good.length){doc.y-=6;doc.text(wks.length>1?"No unit sent its PTI in every week.":"No unit has sent its PTI yet.",Mg,9.5,{c:GREY});doc.y-=14}
+  else{doc.y-=2;const GC=[["UNIT",Mg+8,0],["PTIs",205,0],["SENT AT",270,0],["ACCEPTED BY",392,0]];hdr(GC);let n=0;good.forEach(({x,f})=>{
+   if(doc.y-24<56){doc.page();doc.y=792-40;band(sec.n,`${X.d} / ${X.e} sent`,sec.c||"#3b82f6",true);hdr(GC)}
+   const top=doc.y,r=f.lastDone?f.lastDone.r:{},dn=drv(x);if(n++%2)doc.rect(Mg,top-22,R-Mg,22,"#f6f7f9");
+   T(doc.fit(x.tr.num,150,9.5,1),Mg+8,9.5,{b:1,c:INK},top-13);if(dn)T(doc.fit(dn,150,7.5),Mg+8,7.5,{c:"#8a909c"},top-23);
+   T(`${x.done} / ${x.exp}`,205,9,{b:1,c:GRN},top-13);T(when(r)||"-",270,8.5,{c:"#222222"},top-13);T(doc.fit((r.by?r.by:"-")+(r.n>1?` · ${r.n} files`:""),R-392-6,8.5),392,8.5,{c:"#555555"},top-13);doc.y=top-22})}
+ });
+ return doc.bytes(`TOPGFLEET · PTI report · ${asc(per)} · ${tz}`)}
+/* <<< v6:ptr2 */
+/* >>> v6:prp1 */
+/* Stickers tab: the weekly PTI report for ALL companies goes to one group (and one topic of a forum group) */
+Object.assign(D,{
+ prw_t:["Weekly PTI report - all companies","Haftalik PTI report - barcha companylar","Еженедельный отчёт PTI - все компании"],
+ prw_on:["Post the weekly report","Haftalik reportni tashlash","Отправлять еженедельный отчёт"],
+ prw_on_s:["Every Sunday the bot posts last week's PTI report for ALL companies: who sent, who is missing, and a PDF.","Har yakshanba bot o‘tgan haftaning PTI reportini BARCHA companylar bo‘yicha tashlaydi: kim yubordi, kim yubormadi va PDF.","Каждое воскресенье бот присылает отчёт PTI за прошлую неделю по ВСЕМ компаниям: кто прислал, кто нет, и PDF."],
+ prw_grp:["Group chat ID","Guruh ID","ID группы"],
+ prw_grp_h:["Add the bot to the group, then paste the group ID (starts with -100).","Botni guruhga qo‘shing va guruh ID sini kiriting (-100 bilan boshlanadi).","Добавьте бота в группу и вставьте ID группы (начинается с -100)."],
+ prw_top:["Topic ID (only for a forum group)","Topic ID (faqat forum guruh uchun)","ID темы (только для форума)"],
+ prw_top_h:["Leave empty for a normal group. For a forum, the number of the topic the report goes to.","Oddiy guruh uchun bo‘sh qoldiring. Forum bo‘lsa, report tushadigan topic raqami.","Для обычной группы оставьте пустым. Для форума - номер темы."],
+ prw_time:["Sunday at","Yakshanba soat","Воскресенье в"],
+ prw_now:["Send last week now","O‘tgan haftani hozir yuborish","Отправить прошлую неделю сейчас"],
+ prw_sent:["Report sent","Report yuborildi","Отчёт отправлен"],
+ prw_nogrp:["Enter the group ID first","Avval guruh ID sini kiriting","Сначала укажите ID группы"],
+ prw_top_bad:["Topic ID must be a number","Topic ID raqam bo‘lishi kerak","ID темы должен быть числом"]
+});
+const prCard=()=>{const g=S.tg||{};return `<div class="card cp" style="margin-top:16px"><div class="lbl">${ic("send",13)} ${t("prw_t")}</div>
+<div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-start"><button class="tog ${g.ptiRepOn?"on":""}" data-a="prOn" role="switch" aria-checked="${!!g.ptiRepOn}" aria-label="${t("prw_on")}"><i></i></button><div style="flex:1;min-width:220px"><b>${t("prw_on")}</b><div class="mu" style="font-size:calc(12px*var(--fz,1))">${t("prw_on_s")}</div></div><div class="fd" style="width:130px"><label>${t("prw_time")}</label><input type="time" data-c="prTime" value="${esc(g.ptiRepTime||"09:00")}"></div></div>
+<div class="row" style="gap:14px;flex-wrap:wrap;margin-top:12px"><div class="fd" style="flex:1;min-width:220px"><label>${t("prw_grp")}</label><input data-c="prGrp" value="${esc(g.ptiRepGrp||"")}" placeholder="-100…" style="max-width:260px;font-family:monospace"><div class="mu" style="font-size:calc(12px*var(--fz,1));margin-top:4px">${t("prw_grp_h")}</div></div>
+<div class="fd" style="flex:1;min-width:220px"><label>${t("prw_top")}</label><input data-c="prTop" value="${esc(g.ptiRepTopic||"")}" placeholder="123" inputmode="numeric" style="max-width:160px;font-family:monospace"><div class="mu" style="font-size:calc(12px*var(--fz,1));margin-top:4px">${t("prw_top_h")}</div></div></div>
+<div class="row" style="margin-top:12px"><button class="b bs" data-a="prNow" ${g.ptiRepGrp?"":"disabled"}>${ic("send",13)} ${t("prw_now")}</button></div></div>`};
+A.prOn=()=>{if(!canInt())return;S.tg.ptiRepOn=!S.tg.ptiRepOn;if(!S.tg.ptiRepTime)S.tg.ptiRepTime="09:00";save();page()};
+C.prTime=el=>{if(!canInt()||!/^\d\d:\d\d$/.test(el.value))return;S.tg.ptiRepTime=el.value;save();toast(t("saved"))};
+C.prGrp=el=>{if(!canInt())return;const v=el.value.trim();if(v&&!/^-?\d{5,20}$/.test(v)){el.value=S.tg.ptiRepGrp||"";return toast(t("tg_id_bad"),"er")}S.tg.ptiRepGrp=v;save();const nb=$("[data-a=prNow]");if(nb)nb.disabled=!v;toast(t("saved"))};
+C.prTop=el=>{if(!canInt())return;const v=el.value.trim();if(v&&!/^\d{1,12}$/.test(v)){el.value=S.tg.ptiRepTopic||"";return toast(t("prw_top_bad"),"er")}S.tg.ptiRepTopic=v;save();toast(t("saved"))};
+A.prNow=async el=>{if(!canInt())return;if(!S.tg.ptiRepGrp)return toast(t("prw_nogrp"),"er");if(el&&el.disabled)return;if(el)el.disabled=true;await flushNow();const r=await api("POST","/api/tg/pti-report-now");if(r.s==200&&r.j&&r.j.ok)toast(t("prw_sent"));else toast(errT(r),"er");if(el)el.disabled=false};
+/* <<< v6:prp1 */
 boot();
 </script></body></html>
