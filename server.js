@@ -1210,6 +1210,16 @@ app.get('/api/pti/preview', auth(), staff, intOk, tgX, wrap(async (req, res) => 
   const chat = String(req.query.chat || ''), day = +req.query.day || 0; if (!/^-?\d{5,20}$/.test(chat) || day < 0 || day > 7) return res.status(400).json({ error: 'bad' });
   if (!req.pti) return res.status(503).json({ error: 'off' }); res.json({ ok: true, p: await req.pti.preview(chat, day || undefined) });
 }));
+app.get('/api/pti/why', auth(), staff, ptiGuard(false), wrap(async (req, res) => {   // what is known about the units that got no reminder in a week (status on the days the bot ran, recorded Telegram errors)
+  const wk = String(req.query.wk || ''); if (!okWeek(wk)) return res.status(400).json({ error: 'bad' });
+  const F = await req.pti.noRemFacts(wk), A = allowedOf(req.u), ok = A ? await ptiTrucks(req.u, req.ws) : null;
+  res.json({ wk, ran: F.ran, u: Object.fromEntries(Object.entries(F.u).filter(([id]) => !ok || ok.has(id))) });
+}));
+app.post('/api/pti/check-group', limit('ptichk', 60, 10 * 60e3), auth(), staff, intOk, tgX, wrap(async (req, res) => {   // a read-only look at a unit's Telegram group (nothing is sent to it): can the bot see it, is it a supergroup, did it move
+  const b = req.body || {}; if (!okId(b.truck) || !(await ptiTrucks(req.u, req.ws)).has(b.truck)) return res.status(400).json({ error: 'bad' });
+  if (!req.pti) return res.status(503).json({ error: 'off' });
+  res.json({ ok: true, ...(await req.pti.checkGroup(b.truck)) });
+}));
 app.post('/api/pti/repost', auth(), staff, ptiGuard(true), wrap(async (req, res) => {
   const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || !(await ptiTrucks(req.u, req.ws)).has(b.truck)) return res.status(400).json({ error: 'bad' });
   const r = await req.pti.repost(b.week, b.truck); res.json({ ok: !!r.ok, error: r.ok ? undefined : r.description });

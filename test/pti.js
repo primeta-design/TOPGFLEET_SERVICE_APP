@@ -7,7 +7,7 @@ const SENT = [], FILEGETS = []; const realFetch = global.fetch; let topicN = 100
 global.fetch = async (u, o) => {
   if (String(u).startsWith('https://api.telegram.org/bot')) {
     const m = String(u).split('/').pop(); const form = o && o.body && typeof o.body !== 'string'; const b = o && typeof o.body === 'string' ? JSON.parse(o.body) : form ? Object.fromEntries([...o.body.entries()].map(([k, v]) => [k, typeof v === 'string' ? v : '[file]'])) : {}; SENT.push({ m, b, form });
-    const res = m === 'getMe' ? { ok: true, result: { username: 'testbot', id: 7 } } : m === 'getFile' ? (String(b.file_id) === 'BADGET' ? { ok: false, description: 'Bad Request: wrong file_id' } : { ok: true, result: { file_id: b.file_id, file_path: 'photos/' + b.file_id + '.bin', file_size: 120 } }) : String(b.chat_id) === '-100999' ? { ok: false, description: 'Bad Request: chat not found' } : String(b.chat_id) === '-5396518928' ? { ok: false, description: 'Bad Request: group chat was upgraded to a supergroup chat', parameters: { migrate_to_chat_id: -1005953803059 } } : form && m === 'sendVideo' ? { ok: true, result: { message_id: 2, video: { file_id: 'TGVID' } } } : form && m === 'sendPhoto' ? { ok: true, result: { message_id: 3, photo: [{ file_id: 'TGPIC' }] } } : form && m === 'sendMediaGroup' ? { ok: false, description: 'Request Entity Too Large' } : m === 'createForumTopic' ? { ok: true, result: { message_thread_id: ++topicN, name: b.name } } : String(b.chat_id) === '-100999' ? { ok: false, description: 'Bad Request: chat not found' } : { ok: true, result: { message_id: 1 } };
+    const res = m === 'getMe' ? { ok: true, result: { username: 'testbot', id: 7 } } : m === 'getFile' ? (String(b.file_id) === 'BADGET' ? { ok: false, description: 'Bad Request: wrong file_id' } : { ok: true, result: { file_id: b.file_id, file_path: 'photos/' + b.file_id + '.bin', file_size: 120 } }) : String(b.chat_id) === '-100999' ? { ok: false, description: 'Bad Request: chat not found' } : String(b.chat_id) === '-5396518928' ? { ok: false, description: 'Bad Request: group chat was upgraded to a supergroup chat', parameters: { migrate_to_chat_id: -1005953803059 } } : String(b.chat_id) === '-5400000001' ? { ok: false, description: 'Bad Request: group chat was upgraded to a supergroup chat', parameters: { migrate_to_chat_id: -1005400000009 } } : String(b.chat_id) === '-5400000002' ? { ok: false, description: 'Bad Request: group chat was upgraded to a supergroup chat', parameters: { migrate_to_chat_id: -1005400000010 } } : String(b.chat_id) === '-4009999' && m === 'sendMessage' ? { ok: false, description: 'Bad Request: have no rights to send a message' } : m === 'getChat' ? { ok: true, result: { id: +b.chat_id, type: String(b.chat_id).startsWith('-100') ? 'supergroup' : 'group', title: 'Chat ' + b.chat_id } } : m === 'getChatMember' ? { ok: true, result: String(b.chat_id) === '-4009999' ? { status: 'restricted', can_send_messages: false } : { status: 'member' } } : form && m === 'sendVideo' ? { ok: true, result: { message_id: 2, video: { file_id: 'TGVID' } } } : form && m === 'sendPhoto' ? { ok: true, result: { message_id: 3, photo: [{ file_id: 'TGPIC' }] } } : form && m === 'sendMediaGroup' ? { ok: false, description: 'Request Entity Too Large' } : m === 'createForumTopic' ? { ok: true, result: { message_thread_id: ++topicN, name: b.name } } : String(b.chat_id) === '-100999' ? { ok: false, description: 'Bad Request: chat not found' } : { ok: true, result: { message_id: 1 } };
     return { json: async () => res };
   }
   if (String(u).startsWith('https://api.telegram.org/file/bot')) { const fid = String(u).split('/').pop().replace(/\.bin$/, ''); FILEGETS.push(fid);
@@ -385,6 +385,34 @@ global.fetch = async (u, o) => {
   ok(wr && wr.done && wr.cnt === 2, 'after the 2nd PTI the week is done');
   // a company with 1 a week keeps the old wording
   r = await call('POST', '/api/sync', { kv: { ptiCfg: { per: 1 } } }); ok(r.s === 200, 'back to 1 PTI a week for everyone');
+
+  /* a reminder Telegram refuses is remembered (the report shows it); a group that moved to a new id is followed; a read-only look at a unit's group */
+  { const S0 = (await call('GET', '/api/state')).j.S;
+    r = await call('POST', '/api/sync', { kv: { comps: [...(S0.comps || []), { id: 'c9', n: 'ZETA LLC' }, { id: 'c10', n: 'OMEGA LLC' }] }, upserts: [
+      { c: 'trucks', id: 'u1', d: { num: '9101', company: 'c9', status: 's1', tg: '-4009999' } }, { c: 'trucks', id: 'u2', d: { num: '9102', company: 'c9', status: 's1', tg: '-5400000001' } },
+      { c: 'trucks', id: 'u5', d: { num: '9105', company: 'c9', status: 's1', tg: '-1009000005' } }, { c: 'trucks', id: 'u3', d: { num: '9103', company: 'c10', status: 's1', tg: '-5400000002' } },
+      { c: 'trucks', id: 'u4', d: { num: '9104', company: 'c10', status: 's1' } }, { c: 'trucks', id: 'u6', d: { num: '9106', company: 'c10', status: 's1', tg: '-100999' } }] }); ok(r.s === 200, 'units for the reminder error tests saved');
+    SENT.length = 0; r = await call('POST', '/api/pti/remind-now', { co: 'c9' }); await sleep(400);
+    const to = c => SENT.filter(x => x.m === 'sendMessage' && String(x.b.chat_id) === c).length;
+    ok(r.s === 200 && to('-4009999') === 1 && to('-5400000001') === 1 && to('-1005400000009') === 1 && to('-1009000005') === 1, 'every unit was tried; the moved group was tried again at its new id: ' + JSON.stringify(SENT.map(x => x.m + ' ' + x.b.chat_id)));
+    st = (await call('GET', '/api/state')).j.DB; ok(st.trucks.find(t => t.id === 'u1').tg === '-4009999', 'a group that refuses (no rights to send) stays linked');
+    ok(st.trucks.find(t => t.id === 'u2').tg === '-1005400000009', 'a group Telegram moved to a supergroup: the unit follows it to the new id');
+    r = await call('GET', '/api/pti'); { const W2 = r.j.weeks[wk] || {};
+      ok(W2.u1 && /no rights to send a message/.test(W2.u1.err) && /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(W2.u1.errAt) && !(W2.u1.rem || []).length, "Telegram's refusal is saved on the unit's week with the time: " + JSON.stringify(W2.u1));
+      ok(W2.u2 && (W2.u2.rem || []).length === 1 && !W2.u2.err, 'the moved unit was reminded at its new id (counted) and has no error');
+      ok(W2.u5 && (W2.u5.rem || []).length === 1 && !W2.u5.err, 'a normal unit is reminded and has no error');
+      ok(r.j.groups.some(g => g.chat === '-1005400000009' && g.truck === 'u2'), 'the page lists the new group id for that unit'); }
+    r = await call('GET', '/api/pti/why?wk=' + wk); ok(r.s === 200 && r.j.u.u1 && /no rights to send a message/.test(r.j.u.u1.err) && !r.j.u.u2 && !r.j.u.u5, 'the facts route: the refused unit with its error, not the reminded ones');
+    SENT.length = 0;
+    r = await call('POST', '/api/pti/check-group', { truck: 'u5' }); ok(r.s === 200 && r.j.state === 'ok' && r.j.super === true && r.j.type === 'supergroup' && r.j.member === 'member' && !r.j.cantSend, 'check group: a supergroup the bot is a member of');
+    r = await call('POST', '/api/pti/check-group', { truck: 'u1' }); ok(r.s === 200 && r.j.state === 'ok' && r.j.super === false && r.j.type === 'group' && r.j.member === 'restricted' && r.j.cantSend === true, 'check group: an ordinary group where the bot cannot send');
+    r = await call('POST', '/api/pti/check-group', { truck: 'u3' }); ok(r.s === 200 && r.j.state === 'moved' && r.j.to === '-1005400000010', 'check group: a group that moved to a new id says where');
+    r = await call('POST', '/api/pti/check-group', { truck: 'u6' }); ok(r.s === 200 && r.j.state === 'gone', 'check group: a group the bot cannot find');
+    r = await call('POST', '/api/pti/check-group', { truck: 'u4' }); ok(r.s === 200 && r.j.state === 'nogroup', 'check group: a unit with no Telegram group');
+    r = await call('POST', '/api/pti/check-group', { truck: 'nope' }); ok(r.s === 400, 'check group: an unknown unit is refused');
+    ok(!SENT.some(x => /^send/.test(x.m)), 'checking a group sends nothing to it');
+    await call('POST', '/api/pti/link', { chat: '-1009000006', truck: 'u1' }); r = await call('POST', '/api/pti/remind-now', { co: 'c9' }); await sleep(300);
+    r = await call('GET', '/api/pti'); ok(r.j.weeks[wk].u1 && !r.j.weeks[wk].u1.err && (r.j.weeks[wk].u1.rem || []).length === 1, 'when a later reminder gets through the saved error is cleared'); }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} PTI CHECKS PASSED`);
   srv.close(); await pg.stop(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(errs.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
