@@ -24,6 +24,20 @@ global.fetch = async (u, o) => {
   const tx = PR.text(rep, s => String(s).replace(/&/g, '&amp;')); ok(/Alpha Freight/.test(tx) && /Beta Haul &amp; Sons/.test(tx) && /36 \/ 46/.test(tx) && tx.indexOf('Alpha Freight') < tx.indexOf('Beta Haul'), 'the message: totals and every company, worst first');
   ok(PR.tot([]).p === 0 && PR.build({ ...rep, cos: [] }).length > 500, 'no units: still a valid file');
 
+  /* units the bot skipped because their status counts as OFF (In Shop, Out of Service): named in the chart, in a list, in the company table and in the message */
+  const row = (num, o) => ({ num, driver: 'D' + num, done: false, rem: 0, remTxt: '', sentTxt: '', by: '', n: 0, files: [], off: '', ...o });
+  const rep2 = { wk: '2026-12-13', period: 'Dec 13 - Dec 19, 2026', made: '12/19/2026 9:00 AM CST', byDay: [0, 0, 0, 0, 0, 0, 0], why: [['Not reminded - In Shop', 1], ['Not reminded - Out of Service', 1], ['2 reminders', 1]],
+    off: [{ num: '4010', driver: 'D4010', company: 'Alpha Freight', status: 'In Shop' }, { num: '4015', driver: 'D4015', company: 'Beta Haul', status: 'Out of Service' }],
+    cos: [{ id: 'c1', name: 'Alpha Freight', color: '#3b82f6', rows: [row('4010', { off: 'In Shop' }), row('4011', { rem: 2, remTxt: '12/14 9:00 AM, 12/15 9:00 AM', off: 'In Shop' })] }, { id: 'c2', name: 'Beta Haul', color: '#16a34a', rows: [row('4015', { off: 'Out of Service' })] }] };
+  const raw = PR.build(rep2).toString('latin1'), cnt = (t, w) => t.split(w).length - 1;
+  ok(cnt(raw, '(Units that were not reminded) Tj') === 1 && /these 2 units got no reminder/.test(raw), 'the PDF has the list "Units that were not reminded" and says how many');
+  ok(cnt(raw, '(Not reminded - In Shop) Tj') === 2 && cnt(raw, '(Not reminded - Out of Service) Tj') === 2, 'the status is the reason: in the chart and in the company table (In Shop, Out of Service)');
+  ok(cnt(raw, '(4010) Tj') >= 2 && cnt(raw, '(4015) Tj') >= 2 && cnt(raw, '(In Shop) Tj') === 1 && cnt(raw, '(Out of Service) Tj') === 1 && cnt(raw, '(COMPANY) Tj') === 1, 'the list names each unit with its status and its company');
+  ok(cnt(raw, 'Its status is counted as OFF') === 2, 'only a unit with no reminder gets the OFF line (not 4011, which was reminded)');
+  const raw1 = PR.build({ ...rep2, off: [], why: [['2 reminders', 1]] }).toString('latin1'); ok(!/Units that were not reminded/.test(raw1), 'no such unit: no such list');
+  const tx2 = PR.text(rep2, s => String(s).replace(/&/g, '&amp;')); ok(/Not reminded<\/b> \(status counted as OFF\): 4010 \(In Shop\), 4015 \(Out of Service\)/.test(tx2), 'the message lists them too');
+  ok(!/Not reminded/.test(PR.text({ ...rep2, off: [] }, String)), 'no such unit: no such line in the message');
+
   /* settings: only valid values are saved */
   const save = v => boss.call('POST', '/api/sync', { kv: { tg: v } });
   r = await save({ work: '-1001001', ptiRepOn: true, ptiRepGrp: 'abc' }); ok(r.s === 400, 'a bad group id is refused');
@@ -37,10 +51,18 @@ global.fetch = async (u, o) => {
   r = await boss.call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 't1', d: { id: 't1', num: '4381', company: 'c1', status: 's1', tg: '-1002001' } }, { c: 'trucks', id: 't2', d: { id: 't2', num: '4382', company: 'c2', status: 's1', tg: '-1002002' } }] }); ok(r.s === 200, 'units saved');
   r = await save({ work: '-1001001', ptiRepOn: true, ptiRepGrp: '-100555555', ptiRepTopic: '77', ptiRepTime: '09:00' }); ok(r.s === 200, 'valid settings are saved');
 
+  /* the data: In Shop / Out of Service units are skipped by the bot, so the week report says why they got no reminder */
+  r = await boss.call('POST', '/api/sync', { kv: { stat: [{ id: 's1', n: 'Active', w: true }, { id: 's2', n: 'In Shop', w: false }, { id: 's3', n: 'Out of Service', w: false }], ptiOff: ['s2', 's3'] }, upserts: [{ c: 'trucks', id: 't3', d: { id: 't3', num: '4383', company: 'c1', status: 's2', tg: '-1002003' } }, { c: 'trucks', id: 't4', d: { id: 't4', num: '4384', company: 'c2', status: 's3', tg: '-1002004' } }] }); ok(r.s === 200, 'two more units: one In Shop, one Out of Service');
+  { const X0 = await TG.botFor('main'), wkR = new Date(Date.parse(X0.pti.weekOf(new Date().toISOString().slice(0, 10)) + 'T12:00:00Z') - 7 * 864e5).toISOString().slice(0, 10), rp = await X0.pti.weekReport(wkR);
+    ok(JSON.stringify(rp.off.map(o => [o.num, o.status, o.company])) === JSON.stringify([['4383', 'In Shop', 'Alpha Freight'], ['4384', 'Out of Service', 'Beta Haul']]), 'week report: the units that were not reminded, with status and company');
+    ok(JSON.stringify(rp.why) === JSON.stringify([['No reminder yet', 2], ['Not reminded - In Shop', 1], ['Not reminded - Out of Service', 1]]), 'week report: the reminder chart splits "no reminder yet" from the status reasons');
+    ok(rp.cos.flatMap(c => c.rows).filter(x => x.off).length === 2 && PR.build(rp).length > 3000, 'week report: the rows carry the status and a PDF is made'); }
+
   /* send now: text + PDF, both into the topic */
   SENT.length = 0; r = await boss.call('POST', '/api/tg/pti-report-now', {}); await sleep(200);
   const msg = SENT.find(x => x.m === 'sendMessage' && String(x.b.chat_id) === '-100555555'), doc = SENT.find(x => x.m === 'sendDocument' && String(x.b.chat_id) === '-100555555');
   ok(r.s === 200 && r.j.ok, 'send-now works'); ok(msg && +msg.b.message_thread_id === 77 && /PTI weekly report/.test(msg.b.text) && /Alpha Freight/.test(msg.b.text) && /Beta Haul/.test(msg.b.text), 'the text goes to the topic and lists both companies');
+  ok(msg && /Not reminded<\/b> \(status counted as OFF\): 4383 \(In Shop\), 4384 \(Out of Service\)/.test(msg.b.text), 'the text names the units that were not reminded (In Shop, Out of Service)');
   ok(doc && String(doc.b.message_thread_id) === '77' && /\.pdf$/.test(doc.b.document.name) && doc.b.document.size > 2000, 'the PDF goes to the same topic');
   r = await save({ work: '-1001001', ptiRepOn: true, ptiRepGrp: '-100555555', ptiRepTime: '09:00' }); SENT.length = 0; await boss.call('POST', '/api/tg/pti-report-now', {}); await sleep(200);
   ok(SENT.find(x => x.m === 'sendMessage' && x.b.chat_id === '-100555555') && !SENT.find(x => x.m === 'sendMessage' && x.b.message_thread_id), 'no topic id: a plain group message');
