@@ -4482,7 +4482,7 @@ function vlInfoH(){const s=vlS(),x=s.sel,I=s.info;if(!x)return "";if(I=="…")re
 ${f.codes.length?`<div class="tw"><table class="vlf"><tr><th>Code</th><th>Description</th><th>Source</th><th>${t("vl_fh_since")}</th><th style="text-align:right">#</th></tr>${f.codes.map(c=>`<tr><td><b>${esc(c.code)}</b></td><td style="white-space:normal">${esc(c.desc||"–")}</td><td class="mu">${esc(c.src)}${c.ecu?" · "+esc(c.ecu):""}</td><td>${vlSince(c)}</td><td style="text-align:right">${c.n??""}</td></tr>`).join("")}</table></div>`:`<div style="color:var(--gn)">✓ ${t("vl_nofault")}</div>`}${vlFhH(I)}</div>`;
  return `<div class="card cp" style="margin-top:14px"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-start"><div style="flex:1;min-width:140px"><div style="font-size:calc(22px*var(--fz,1));font-weight:800;line-height:1.15">${esc(I.name)}</div>
 <div class="mu" style="margin-top:4px;font-size:calc(12px*var(--fz,1));letter-spacing:.06em;text-transform:uppercase">${t(x.kind=="trailer"?"vl_trl":"vl_trk")}${[I.year,I.make,I.model].filter(Boolean).length?" · "+esc([I.year,I.make,I.model].filter(Boolean).join(" ")):""}${site}</div>
-${I.sid?`<div class="mu vlid" style="margin-top:3px;font-size:calc(11.5px*var(--fz,1))">ID ${esc(String(I.sid))}${I.vin?" · VIN "+esc(I.vin):""}${I.accN?" · "+esc(I.accN):""}</div>`:""}${g.at?`<div style="margin-top:6px;font-weight:700;color:${mv?"var(--gn)":"var(--mu)"}">${mv?t("vl_moving",Math.round(g.mph)):old&&g.mph>=3?t("vl_lastmph",Math.round(g.mph)):t("vl_stopped")}</div>`:""}</div>
+${I.sid?`<div class="mu vlid" style="margin-top:3px;font-size:calc(11.5px*var(--fz,1))">ID ${esc(String(I.sid))}${I.vin?" · VIN "+esc(I.vin):""}${I.accN?" · "+esc(I.accN):""}</div>`:""}${vlStH(I,x)}${vlCamH(I,x)}</div>
 <button class="b bs" data-a="vlRefresh">${ic("refresh",13)} ${t("vl_refresh")}</button><button class="bi" data-a="vlClear" aria-label="${esc(t("close"))}">${ic("x",16)}</button></div>
 ${dead?`<div class="note" style="margin-top:12px;border-color:var(--rd);color:var(--rd);font-weight:600">⚠ ${t("vl_dead",esc(vlAgo(g.at).replace(/ ago$| oldin$| назад$/,"")))}</div>`:""}${vlOthersH(x)}${g.lat!=null?`<div style="margin-top:12px;display:flex;gap:8px;align-items:flex-start"><span style="color:var(--gn);display:flex;margin-top:2px">${ic("pin",16)}</span><div><span title="${esc(t("vl_latlng"))} (${esc(ll)})" style="font-weight:600">${esc(g.addr||ll)}</span> <a href="https://www.google.com/maps?q=${encodeURIComponent(ll)}" target="_blank" rel="noopener" title="${esc(t("vl_map"))}" style="color:var(--ac)">${ic("link",13)}</a>
 <div class="mu" style="margin-top:3px;font-size:calc(12.5px*var(--fz,1))">${esc(vlDT(g.at))} · ${t("vl_upd")} ${esc(vlAgo(g.at))}</div><div class="mu" style="font-size:calc(11.5px*var(--fz,1));font-family:monospace">${esc(ll)}</div></div></div><div id="vl_map" class="vlmap${V=="vlib"?" xl":""}"></div>${vlTrH(x,I)}`:""}
@@ -7717,12 +7717,12 @@ function vlTrDraw(m,el,s,g){if(!vlTrOK(s))return;const T=s.trl,P=T.pts;if(!P.len
  const hit=L.polyline(ll,{color:"#000",weight:18,opacity:.01,interactive:true,bubblingMouseEvents:false}).addTo(m),tip=L.tooltip({direction:"top",offset:[0,-10],opacity:.95});
  const probe=e=>{const Q=ll.map(c=>m.latLngToLayerPoint(c)),q=m.latLngToLayerPoint(e.latlng);let bd=1e18,bi=1,bf=0;
   for(let i=1;i<Q.length;i++){const a=Q[i-1],b=Q[i],dx=b.x-a.x,dy=b.y-a.y,L2=dx*dx+dy*dy,f=L2?Math.max(0,Math.min(1,((q.x-a.x)*dx+(q.y-a.y)*dy)/L2)):0,d=(q.x-a.x-f*dx)**2+(q.y-a.y-f*dy)**2;if(d<bd){bd=d;bi=i;bf=f}}
-  const a=P[bi-1],b=P[bi]||a;tip.setLatLng([a[1]+(b[1]-a[1])*bf,a[2]+(b[2]-a[2])*bf]).setContent(esc(t("vl_tr_pt",vlTrT(a[0]+(b[0]-a[0])*bf),Math.round(a[3]+(b[3]-a[3])*bf))));if(!m.hasLayer(tip))tip.addTo(m)};
+  const a=P[bi-1],b=P[bi]||a;tip.setLatLng([a[1]+(b[1]-a[1])*bf,a[2]+(b[2]-a[2])*bf]).setContent(esc(t("vl_tr_pt",vlTrTS(a[0]+(b[0]-a[0])*bf),Math.round(a[3]+(b[3]-a[3])*bf))));if(!m.hasLayer(tip))tip.addTo(m)};
  hit.on("mousemove click",probe);hit.on("mouseout",()=>{if(m.hasLayer(tip))m.removeLayer(tip)});
  const dot=(c,txt)=>L.divIcon({className:"vltrp",html:`<b style="background:${c}">${txt}</b>`,iconSize:[22,22],iconAnchor:[11,11]}),TP={direction:"top",offset:[0,-10]};
- L.marker(ll[0],{icon:dot("#16a34a","A"),zIndexOffset:400,keyboard:false}).bindTooltip(esc(t("vl_tr_start"))+" · "+esc(vlTrT(P[0][0])),TP).addTo(m);
- const E=P[P.length-1];if(ll.length>1&&m.distance(L.latLng(E[1],E[2]),L.latLng(cur))>150)L.marker([E[1],E[2]],{icon:dot("#dc2626","B"),zIndexOffset:400,keyboard:false}).bindTooltip(esc(t("vl_tr_end"))+" · "+esc(vlTrT(E[0])),TP).addTo(m);
- el._stops=(T.stops||[]).map((p,i)=>L.marker([p.la,p.lo],{icon:dot("#d97706",String(i+1)),zIndexOffset:300,keyboard:false}).bindTooltip(`<b>${esc(t("vl_tr_stop",vlTrDur(p.min)))}</b><br>${esc(vlTrT(p.a))} → ${esc(vlTrT(p.b))}${p.ad?"<br>"+esc(p.ad):""}`,TP).addTo(m));
+ L.marker(ll[0],{icon:dot("#16a34a","A"),zIndexOffset:400,keyboard:false}).bindTooltip(esc(t("vl_tr_start"))+" · "+esc(vlTrTS(P[0][0])),TP).addTo(m);
+ const E=P[P.length-1];if(ll.length>1&&m.distance(L.latLng(E[1],E[2]),L.latLng(cur))>150)L.marker([E[1],E[2]],{icon:dot("#dc2626","B"),zIndexOffset:400,keyboard:false}).bindTooltip(esc(t("vl_tr_end"))+" · "+esc(vlTrTS(E[0])),TP).addTo(m);
+ el._stops=(T.stops||[]).map((p,i)=>L.marker([p.la,p.lo],{icon:dot("#d97706",String(i+1)),zIndexOffset:300,keyboard:false}).bindTooltip(`<b>${esc(t("vl_tr_stop",vlTrDur(p.min)))}</b><br>${esc(vlTrTS(p.a))} → ${esc(vlTrTS(p.b))}${p.ad?"<br>"+esc(p.ad):""}`,TP).addTo(m));
  // the first drawing fits the whole trail; later drawings (a refresh) keep where the person looked
  if(s.vv&&s.vv.k===k)m.setView(s.vv.c,s.vv.z,{animate:false});else{const b=L.latLngBounds(ll);b.extend(cur);m.fitBounds(b,{padding:[30,30],maxZoom:16,animate:false})}
  let ready=false;setTimeout(()=>{ready=true},700);m.on("moveend",()=>{if(!ready)return;const c=m.getCenter();s.vv={k,c:[c.lat,c.lng],z:m.getZoom()}})}
@@ -8226,7 +8226,7 @@ function dtMapInit(){const H=DTH.v&&DTH.v();if(!H||!H.T||!H.T.pts.length||!$("#d
   L.polyline(ll,{color:"#fff",weight:8,opacity:.95,lineJoin:"round",lineCap:"round",interactive:false}).addTo(m);L.polyline(ll,{color:"#2563eb",weight:4.5,opacity:1,lineJoin:"round",lineCap:"round",interactive:false}).addTo(m);
   const all=ll.slice();el._stops=[];
   (T.stops||[]).forEach((p,i)=>{all.push([p.la,p.lo]);const mk=L.marker([p.la,p.lo],{icon:L.divIcon({className:"dtmk",html:`<b>${i+1}</b>`,iconSize:[24,24],iconAnchor:[12,12]})}).addTo(m);
-   mk.bindTooltip(esc(vlTrDur(p.min)+" · "+dtClk(p.a)+" → "+dtClk(p.b)+(p.ad?" · "+p.ad:"")),{direction:"top",offset:[0,-10]});mk.on("click",()=>A.dtStop({dataset:{i}}));el._stops.push(mk)});
+   mk.bindTooltip(esc(vlTrDur(p.min)+" · "+dtClk(p.a,1)+" → "+dtClk(p.b,1)+(p.ad?" · "+p.ad:"")),{direction:"top",offset:[0,-10]});mk.on("click",()=>A.dtStop({dataset:{i}}));el._stops.push(mk)});
   try{m.fitBounds(L.latLngBounds(all),{padding:[30,30],maxZoom:16})}catch(e){m.setView(ll[0],12)}
   const C0=L.control({position:"topright"});C0.onAdd=()=>{const d=L.DomUtil.create("div","vlmc");d.innerHTML=`<button type="button" data-k="map" class="${s.vsat?"":"on"}">${esc(t("vl_m_map"))}</button><button type="button" data-k="sat" class="${s.vsat?"on":""}">${esc(t("vl_m_sat"))}</button>`;
    L.DomEvent.disableClickPropagation(d);d.onclick=e=>{const b=e.target.closest("button");if(!b)return;e.preventDefault();const want=b.dataset.k=="sat";if(want==!!s.vsat)return;s.vsat=want;sv("tf2_vlsat",want?"1":"");m.removeLayer(want?street:sat);(want?sat:street).addTo(m);d.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.k==b.dataset.k))};return d};C0.addTo(m);
@@ -9154,5 +9154,92 @@ function vuExport(kind){closePops();const u=PG.vu,R=PG.vr,rg=vpRange();if(!u||!r
  saveBlob("violations-"+nm+"-"+dd+".pdf",vuPdf(E,{isU,label:String(u.n),co:co?co.n:"",period:vuPeriod(rg," - "),ty:PG.vty||"",days:vuDays(rg)}),"application/pdf")}
 A.vuPdf=()=>vuExport("pdf");A.vuCsv=()=>vuExport("csv");
 /* <<< v6:vu1 */
+/* >>> v6:lc1 */
+/* ===== The live card: the speed big, Driving / Idle / Off (like Samsara), the dash camera (connected or not, when it last connected). The exact time, to the second, under the mouse: on the day bar, on the orange dot of the map and on the trail line. ===== */
+Object.assign(D,{
+ lc_drive:["Driving","Yurmoqda","В движении"],
+ lc_moving:["Moving","Harakatda","Движется"],
+ lc_idle:["Idle","Idle","Простой"],
+ lc_off:["Off","Off","Выкл."],
+ lc_nosig:["No signal","Signal yo‘q","Нет сигнала"],
+ lc_idle_s:["engine running, not moving","dvigatel yoniq, harakatsiz","двигатель работает, стоит"],
+ lc_off_s:["engine off","dvigatel o‘chiq","двигатель выключен"],
+ lc_since:["since {0}","{0} dan beri","с {0}"],
+ lc_now:["just now","hozir","только что"],
+ lc_cam:["Camera","Kamera","Камера"],
+ lc_cam_on:["Connected","Ulangan","Подключена"],
+ lc_cam_off:["Disconnected","Uzilgan","Отключена"],
+ lc_cam_seen:["last seen {0}","oxirgi aloqa: {0}","на связи: {0}"],
+ lc_cam_last:["last connected {0}","oxirgi ulanish: {0}","последнее подключение: {0}"],
+ lc_cam_never:["never connected","hech ulanmagan","ни разу не подключалась"],
+ lc_cam_vehoff:["the vehicle is off","mashina o‘chiq","машина выключена"],
+ lc_cam_none:["No camera found for this vehicle in Samsara","Samsara’da bu mashinaga kamera topilmadi","В Samsara для этой машины камера не найдена"],
+ lc_cam_scope:["Camera status is not available. In Samsara, give the API token “Read Devices” (Samsara may also have to switch the Devices API on for your organization).","Kamera holati mavjud emas. Samsara’da API token’ga “Read Devices” ruxsatini bering (Devices API’ni tashkilotingiz uchun Samsara yoqishi ham kerak bo‘lishi mumkin).","Статус камеры недоступен. В Samsara дайте токену право «Read Devices» (возможно, Samsara также должна включить Devices API для вашей организации)."],
+ lc_cam_busy:["Samsara is busy — the camera status will load in a minute.","Samsara band — kamera holati bir daqiqadan keyin yuklanadi.","Samsara занята — статус камеры загрузится через минуту."],
+ lc_cam_err:["The camera status could not be loaded.","Kamera holatini yuklab bo‘lmadi.","Не удалось загрузить статус камеры."],
+ lc_hs_attn:["Needs attention","E’tibor kerak","Требует внимания"],
+ lc_hs_repl:["Needs replacement","Almashtirish kerak","Нужна замена"],
+ lc_w_vg:["Vehicle gateway unplugged","Gateway uzilgan","Шлюз отключён"],
+ lc_w_lowc:["Low connectivity","Aloqa past","Слабая связь"],
+ lc_w_upt:["Low uptime","Ish vaqti kam","Мало времени работы"],
+ lc_w_irr:["Irregular recording","Yozuv notekis","Нерегулярная запись"],
+ lc_w_mis:["Camera misaligned","Kamera noto‘g‘ri qaragan","Камера смещена"],
+ lc_w_in:["Driver-facing camera blocked","Ichki kamera to‘silgan","Камера в салоне закрыта"],
+ lc_w_out:["Road-facing camera blocked","Yo‘l kamerasi to‘silgan","Дорожная камера закрыта"],
+ lc_w_nd:["Camera not detected","Kamera topilmadi","Камера не обнаружена"],
+ lc_w_pw:["Unstable power","Quvvat beqaror","Нестабильное питание"],
+ lc_w_mi:["Camera cable: weak connection","Kamera kabeli: aloqa zaif","Кабель камеры: слабый контакт"],
+ lc_w_hw:["Hardware issue","Qurilma nosoz","Неисправность устройства"]});
+const LC_ON=15*60e3,LC_W={vgUnplugged:"lc_w_vg",lowConnectivity:"lc_w_lowc",lowUptime:"lc_w_upt",irregularRecording:"lc_w_irr",cameraMisaligned:"lc_w_mis",inwardCameraObstruction:"lc_w_in",outwardCameraObstruction:"lc_w_out",notDetected:"lc_w_nd",unstablePower:"lc_w_pw",mediaInputLowConnectivity:"lc_w_mi",criticalHardwareIssue:"lc_w_hw"};
+const lcDur=ms=>vlTrDur(Math.max(1,Math.round(ms/60000)));
+const lcClk=ts=>{const d=new Date(ts),n=new Date(),same=d.getFullYear()==n.getFullYear()&&d.getMonth()==n.getMonth()&&d.getDate()==n.getDate();return d.toLocaleString(LOC[S.lang]||"en-US",same?{hour:"numeric",minute:"2-digit"}:{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})};
+/* what the truck is doing right now: mv = driving (a fresh GPS point at 3+ mph), off / idle = the engine state Samsara reports, lost = no GPS point for 30 minutes, stop = standing, no engine data */
+function lcState(I,x){const g=I&&I.gps;if(!g||!g.at)return null;const tr=!!x&&x.kind=="trailer",old=Date.now()-Date.parse(g.at)>30*60e3,e=!tr&&I.engine&&I.engine.v?String(I.engine.v):"",mph=g.mph==null?null:Math.round(g.mph);
+ return{k:!old&&g.mph!=null&&g.mph>=3?"mv":e=="Off"?"off":old?"lost":e=="Idle"||e=="On"?"idle":"stop",tr,mph,e,at:e=="Idle"||e=="Off"?(I.engine.at||""):""}}
+/* the speed (big) and next to it what the truck is doing: Driving / Idle / Off, and since when (Idle and Off) */
+function vlStH(I,x){const q=lcState(I,x);if(!q)return "";const k=q.k,sp=k=="off"?0:q.mph;let sub="";
+ if(k=="idle"||k=="off"){const ts=Date.parse(q.at);sub=t(k=="idle"?"lc_idle_s":"lc_off_s")+(isFinite(ts)?" · "+t("lc_since",lcClk(ts))+" · "+lcDur(Date.now()-ts):"")}
+ else if(k=="lost")sub=(q.mph>=3?t("vl_lastmph",q.mph)+" · ":"")+vlAgo(I.gps.at);
+ return `<div class="lcst" data-k="${k}">${k=="lost"?"":`<div class="lcsp"><b>${sp==null?"–":sp}</b> <small>MPH</small></div>`}<div class="lcpw"><span class="lcp ${k}"><i></i>${esc(t(k=="mv"?(q.tr?"lc_moving":"lc_drive"):k=="idle"?"lc_idle":k=="off"?"lc_off":k=="lost"?"lc_nosig":"vl_stopped"))}</span>${sub?`<span class="lcs mu">${esc(sub)}</span>`:""}</div></div>`}
+/* the dash camera, from Samsara's device list: connected (it connected in the last 15 minutes) or not, when it last connected, and what is wrong with it */
+function vlCamH(I,x){if(!I||!x||x.kind=="trailer"||!I.cam)return "";const c=I.cam,hd=`<span class="lcci">${ic("cam",15)}</span><b>${esc(t("lc_cam"))}</b>`,one=m=>`<div class="lccam">${hd}<span class="mu">${esc(m)}</span></div>`;
+ if(c.st=="none")return one(t("lc_cam_none"));
+ if(c.st!="ok")return one(t(c.why=="scope"?"lc_cam_scope":c.why=="busy"?"lc_cam_busy":"lc_cam_err"));
+ const ts=Date.parse(c.last||""),has=isFinite(ts),on=has&&Date.now()-ts<=LC_ON,q=lcState(I,x),run=!!q&&(q.k=="mv"||q.k=="idle"),vOff=!!q&&q.k=="off",bad=c.hs=="needsAttention"||c.hs=="needsReplacement",
+  why=bad?(LC_W[c.why]?t(LC_W[c.why]):t(c.hs=="needsReplacement"?"lc_hs_repl":"lc_hs_attn")):"",
+  sub=on?t("lc_cam_seen",Date.now()-ts<120e3?t("lc_now"):vlAgo(c.last)):has?t("lc_cam_last",vlDT(c.last)+" · "+vlAgo(c.last)):t("lc_cam_never");
+ return `<div class="lccam" data-k="${on?"on":"off"}" title="${esc([c.model,c.serial].filter(Boolean).join(" · "))}">${hd}<span class="lcp sm ${on?"mv":run?"lost":"off"}"><i></i>${esc(t(on?"lc_cam_on":"lc_cam_off"))}</span><span class="mu">${esc(sub)}${!on&&vOff?" · "+esc(t("lc_cam_vehoff")):""}</span>${why?`<span class="lcw">${esc(why)}</span>`:""}</div>`}
+
+/* ---- the exact time (to the second) where the mouse is ---- */
+const vlTrTS=sec=>new Date(sec*1000).toLocaleString(LOC[S.lang]||"en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit",second:"2-digit"});
+const lcDay=ms=>dtYmd(new Date(ms)),lcCap=z=>z?z.charAt(0).toUpperCase()+z.slice(1):z;
+/* the tooltip over the day bar: the time with seconds (with the day, when the period is more than one calendar day), then speed / the stop / no data */
+function dtTipH(H,sec){const q=dtPos(H.T,sec),multi=lcDay(H.rng[0]*1000)!=lcDay(H.rng[1]*1000-1),
+ when=new Date(sec*1000).toLocaleString(LOC[S.lang]||undefined,multi?{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",second:"2-digit"}:{hour:"numeric",minute:"2-digit",second:"2-digit"});
+ let d;if(!q||q.k=="gap")d=`<span class="mu">${esc(t("dt_nodata"))}</span>`;
+ else if(q.k=="stop")d=`${esc(lcCap(t("dt_stopped")))} <b>${esc(vlTrDur(q.stop.min))}</b><br><span class="mu">${esc(dtClk(q.stop.a,1))} → ${esc(dtClk(q.stop.b,1))}</span>${q.stop.ad?`<br><span class="mu">${esc(q.stop.ad)}</span>`:""}`;
+ else d=`<b>${q.mph}</b> mph · ${esc(t("dt_driving"))}`;
+ return `<b class="dttm">${esc(when)}</b><div>${d}</div>`}
+function dtTip(H,sec){const b=document.querySelector('.dtbar[data-h="'+H.k+'"]'),w=b&&b.parentNode;if(!b||!w)return;let tp=w.querySelector(".dttip");if(!tp){tp=document.createElement("div");tp.className="dttip";tp.setAttribute("aria-hidden","true");w.appendChild(tp)}
+ tp.innerHTML=dtTipH(H,sec);tp.style.display="block";const wn=dtWin(H),f=Math.max(0,Math.min(1,(sec-wn[0])/Math.max(1,wn[1]-wn[0]))),cx=b.offsetLeft+f*b.offsetWidth,tw=tp.offsetWidth,th=tp.offsetHeight,lf=Math.max(0,Math.min(Math.max(0,w.clientWidth-tw),cx-tw/2));
+ tp.style.left=lf+"px";tp.style.top=(b.offsetTop-th-8)+"px";tp.style.setProperty("--ax",Math.max(10,Math.min(Math.max(10,tw-10),cx-lf))+"px")}
+const dtTipOff=b=>{const w=b&&b.parentNode,tp=w&&w.querySelector?w.querySelector(".dttip"):null;if(tp)tp.style.display="none"};
+/* these listeners are added after the ones of the day bar, so the cursor has already moved when they run */
+document.addEventListener("pointermove",e=>{const b=e.target&&e.target.closest?e.target.closest(".dtbar"):null;if(!b)return;const H=DTH[b.dataset.h]&&DTH[b.dataset.h]();if(H&&H.T&&!H.st.play)dtTip(H,dtSecAt(b,e.clientX,H))});
+document.addEventListener("pointerleave",e=>{const b=e.target;if(b&&b.classList&&b.classList.contains("dtbar"))dtTipOff(b)},true);
+document.addEventListener("focusout",e=>{const b=e.target&&e.target.closest?e.target.closest(".dtbar"):null;if(b)dtTipOff(b)});
+document.addEventListener("keydown",e=>{if(e.key!="ArrowLeft"&&e.key!="ArrowRight")return;const b=e.target&&e.target.closest?e.target.closest(".dtbar"):null;if(!b)return;const H=DTH[b.dataset.h]&&DTH[b.dataset.h]();if(H&&H.T&&H.st.cur!=null)dtTip(H,H.st.cur)});
+/* the orange dot on the map says the time too (and the speed) */
+{const _m=dtMark;dtMark=function(H,q){_m.apply(this,arguments);try{const el=H&&H.map&&H.map();if(!el||!el._dtm||!q||H.st.cur==null)return;
+ const c=`<b>${esc(dtClk(H.st.cur,1))}</b>${q.k=="stop"?" · "+esc(t("dt_stopped")):q.k=="gap"?"":" · "+q.mph+" mph"}`;
+ if(el._dtm.getTooltip())el._dtm.setTooltipContent(c);else el._dtm.bindTooltip(c,{permanent:true,direction:"top",offset:[0,-12],className:"dttipm",opacity:.97})}catch(e){}}}
+document.head.insertAdjacentHTML("beforeend",`<style id="lc1css">.lcst{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:10px}.lcsp{display:flex;align-items:baseline;gap:6px;line-height:1}.lcsp b{font-size:calc(42px*var(--fz,1));font-weight:800;letter-spacing:-.025em;font-variant-numeric:tabular-nums;color:var(--mu)}.lcst[data-k=mv] .lcsp b{color:var(--gn)}.lcsp small{font-size:calc(13px*var(--fz,1));font-weight:700;letter-spacing:.09em;color:var(--mu)}
+.lcpw{display:flex;flex-direction:column;gap:4px;min-width:0}.lcs{font-size:calc(12px*var(--fz,1));line-height:1.35}
+.lcp{display:inline-flex;align-items:center;gap:7px;width:fit-content;padding:4px 12px;border-radius:999px;border:1px solid transparent;font-weight:700;font-size:calc(14px*var(--fz,1));line-height:1.3;white-space:nowrap}.lcp i{display:block;width:9px;height:9px;border-radius:50%;background:currentColor}.lcp.sm{padding:2px 10px;font-size:calc(12.5px*var(--fz,1))}.lcp.sm i{width:7px;height:7px}
+.lcp.mv{color:var(--gn);background:color-mix(in srgb,var(--gn) 15%,transparent);border-color:color-mix(in srgb,var(--gn) 38%,transparent)}.lcp.idle{color:var(--am);background:color-mix(in srgb,var(--am) 15%,transparent);border-color:color-mix(in srgb,var(--am) 38%,transparent)}.lcp.off,.lcp.stop{color:var(--mu);background:color-mix(in srgb,var(--mu) 14%,transparent);border-color:color-mix(in srgb,var(--mu) 32%,transparent)}.lcp.lost{color:var(--rd);background:color-mix(in srgb,var(--rd) 14%,transparent);border-color:color-mix(in srgb,var(--rd) 38%,transparent)}
+.lccam{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:calc(13px*var(--fz,1))}.lcci{display:flex;color:var(--mu)}.lcw{padding:2px 8px;border-radius:6px;background:color-mix(in srgb,var(--am) 16%,transparent);color:var(--am);font-weight:600;font-size:calc(12px*var(--fz,1))}
+.dtw{position:relative}.dttip{position:absolute;z-index:8;display:none;pointer-events:none;width:max-content;max-width:min(92%,330px);padding:7px 11px;border-radius:9px;background:var(--pn);color:var(--tx);border:1px solid var(--ln);box-shadow:0 6px 18px rgba(0,0,0,.4);font-size:calc(12.5px*var(--fz,1));line-height:1.35}.dttip .dttm{display:block;font-size:calc(14px*var(--fz,1));font-weight:800;letter-spacing:-.005em;margin-bottom:1px}
+.dttip::after{content:"";position:absolute;left:var(--ax,50%);bottom:-5px;width:8px;height:8px;background:var(--pn);border-right:1px solid var(--ln);border-bottom:1px solid var(--ln);transform:translateX(-50%) rotate(45deg)}.leaflet-tooltip.dttipm{font-size:12.5px;padding:4px 8px;font-weight:600}</style>`);
+/* <<< v6:lc1 */
 boot();
 </script></body></html>

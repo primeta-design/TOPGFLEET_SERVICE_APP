@@ -6,7 +6,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpgs-')); try { fs.chmodSync
 const FF = require('ffmpeg-static'), work = fs.mkdtempSync(path.join(os.tmpdir(), 'samv-'));
 execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=15', '-f', 'lavfi', '-i', 'sine=f=440', '-t', '4', '-shortest', '-y', path.join(work, 'road.mp4')]);
 execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=15', '-t', '4', '-y', path.join(work, 'cab.mp4')]);
-const CALLS = [], HIST_CALLS = []; const realFetch = global.fetch; let mediaState = 'pending', scopeFail = false, trailFail = 0, trailFailAfter = null, trailEndless = false, statsFail = false;
+const CALLS = [], HIST_CALLS = [], DEV_CALLS = []; const realFetch = global.fetch; let devMode = 0, devDelay = 0, mediaState = 'pending', scopeFail = false, trailFail = 0, trailFailAfter = null, trailEndless = false, statsFail = false;
 const TRAIL_CALLS = [], TRAIL_PTS = (() => { const base = Date.now() - 5 * 3600e3, P = [], at = m => new Date(base + m * 60e3).toISOString(), MI_LON = 0.016694, MI_LAT = 0.014554;   // one mile east at latitude 30 / one mile north, in degrees
   const pt = (m, la, lo, mph, ad) => ({ time: at(m), latitude: la, longitude: lo, speedMilesPerHour: mph, ...(ad ? { reverseGeo: { formattedLocation: ad } } : {}) });
   for (let m = 0; m <= 90; m++) P.push(pt(m, 30, -90 + m * MI_LON, 60));
@@ -20,7 +20,12 @@ global.fetch = async (u, o = {}) => {
   if (!url.startsWith('https://api.samsara.com/')) return realFetch(u, o);
   const U = new URL(url), p = U.pathname, m = o.method || 'GET'; CALLS.push({ m, p, q: Object.fromEntries(U.searchParams), b: o.body ? JSON.parse(o.body) : null });
   const J = (j, st = 200) => ({ ok: st < 300, status: st, json: async () => j });
-  if (p === '/fleet/vehicles') return J({ data: [{ id: '281474', name: '149', vin: '3AKJHHDR9NSMR9807', make: 'FREIGHTLINER', model: 'Cascadia', year: '2022' }, { id: '281475', name: '150', vin: '3AKJHHDR9NSMR9808' }, { id: '281476', name: 'Unit 1203' }, { id: '281477', name: 'Unit 1203' }, { id: '281478', name: 'unit 1203', vin: '1FUJHHDR7MLME8149' }, { id: '281480', name: 'TRK-NEW', vin: '1FUJHHDR7MLME8149' }], pagination: { hasNextPage: false } });
+  if (p === '/fleet/vehicles') return J({ data: [{ id: '281474', name: '149', vin: '3AKJHHDR9NSMR9807', make: 'FREIGHTLINER', model: 'Cascadia', year: '2022' }, { id: '281475', name: '150', vin: '3AKJHHDR9NSMR9808' }, { id: '281476', name: 'Unit 1203', cameraSerial: 'cnck-aaa-bbb' }, { id: '281477', name: 'Unit 1203' }, { id: '281478', name: 'unit 1203', vin: '1FUJHHDR7MLME8149' }, { id: '281480', name: 'TRK-NEW', vin: '1FUJHHDR7MLME8149' }], pagination: { hasNextPage: false } });
+  if (p === '/devices') { DEV_CALLS.push(Object.fromEntries(U.searchParams)); if (devDelay) await new Promise(z => setTimeout(z, devDelay)); if (devMode) return J({ message: 'no' }, devMode);   // devMode: 0 = works, otherwise the HTTP status to answer with
+    const ago = m => new Date(Date.now() - m * 60e3).toISOString(), cam = (id, serial, model, asset, last, hs, why, since) => ({ id, serial, model, ...(asset ? { asset: { id: asset, name: 'x' + asset } } : {}), lastConnectedTime: last, health: { healthStatus: hs, primaryHealthReason: why, ...(since ? { primaryHealthReasonStartTime: since } : {}) } });
+    return U.searchParams.get('after') === 'p2'
+      ? J({ data: [cam('d3', 'CNCK-OFF-003', 'CM31', '281475', ago(3 * 1440), 'needsAttention', 'vgUnplugged', ago(3 * 1440 + 5)), cam('d4', 'CNCK-AAA-BBB', 'AIM4', null, ago(9), 'healthy', 'healthy'), cam('d5', 'CNCK-NOBODY', 'CM32', null, ago(1), 'healthy', 'healthy'), null, { id: 'd6' }], pagination: { hasNextPage: false, endCursor: '' } })
+      : J({ data: [cam('d1', 'cnck-vt8-xa8', 'CM32', '281474', ago(2), 'healthy', 'healthy'), cam('d2', 'CNCK-OLD-002', 'CM31', '281474', ago(40 * 1440), 'needsReplacement', 'notDetected', ago(40 * 1440))], pagination: { hasNextPage: true, endCursor: 'p2' } }); }
   if (p === '/fleet/trailers') return scopeFail ? J({ message: 'no' }, 403) : J({ data: [{ id: '9001', name: '26V149-RAWDEAL LOGISTICS' }], pagination: { hasNextPage: false } });
   if (statsFail && p === '/fleet/vehicles/stats' && U.searchParams.get('types') === 'gps' && /281476/.test(U.searchParams.get('vehicleIds'))) return J({ message: 'boom' }, 500);
   if (p === '/fleet/vehicles/stats' && /281476/.test(U.searchParams.get('vehicleIds'))) return J({ data: [{ id: '281476', gps: { time: '2026-08-14T20:39:00Z' } }, { id: '281477', gps: { time: new Date(Date.now() - 3600e3).toISOString() } }, { id: '281478', gps: { time: '2025-01-01T00:00:00Z' } }, { id: '281480', gps: { time: new Date(Date.now() - 60e3).toISOString() } }] });
@@ -67,6 +72,9 @@ global.fetch = async (u, o = {}) => {
   r = await call('GET', `/api/sam/info?acc=${veh.acc}&kind=vehicle&sid=${veh.sid}`);
   ok(r.s === 200 && r.j.gps.addr === 'I 20, Terrell, TX, 75160' && r.j.gps.mph === 61 && r.j.odo.mi === 742000 && r.j.odo.src === 'obd' && r.j.fuel.v === 18 && r.j.engine.v === 'On' && r.j.def.v === 42 && r.j.coolF.v === 194 && r.j.batt.v === 13.8, 'truck info: location, speed, odometer, fuel, engine, DEF, coolant °F, battery');
   ok(r.j.faults && r.j.faults.cel && r.j.faults.codes[0].code === 'SPN 3226 · FMI 2' && /NOx/.test(r.j.faults.codes[0].desc), 'fault codes and the check-engine light');
+  { const c = r.j.cam, d0 = DEV_CALLS.slice();   // the dash cam of the truck: matched by the vehicle id, the newest of two cameras, 2 pages of devices
+    ok(c && c.st === 'ok' && c.model === 'CM32' && c.serial === 'CNCK-VT8-XA8' && c.hs === 'healthy' && c.why === 'healthy' && c.n === 2 && Math.abs(Date.now() - Date.parse(c.last) - 2 * 60e3) < 20e3, 'truck info: the dash cam (model, serial, last connected 2 min ago, healthy) — the newer of two cameras on the truck');
+    ok(d0.length === 2 && d0[0].models === 'CM31,CM32,CM33,CM34,AIM4,AHD1' && d0[0].includeHealth === 'true' && d0[0].limit === '100' && !d0[0].after && d0[1].after === 'p2', 'truck info: Samsara is asked for the account\'s cameras with their health, page by page (cursor)'); }
   ok(CALLS.filter(c => c.p === '/fleet/vehicles/stats').every(c => c.q.types.split(',').length <= 3 && c.q.vehicleIds === '281474'), 'Samsara gets at most 3 types a request, only this truck');
   r = await call('GET', '/api/sam/find?q=1203'); ok(r.s === 200 && r.j.list.length === 1 && r.j.list[0].sid === '281480' && r.j.list[0].dups === 4, 'three Samsara records named Unit 1203 + one under another name with the same VIN: only the one online lately is shown');
   statsFail = true; r = await call('GET', '/api/sam/find?q=1203'); statsFail = false;
@@ -87,6 +95,28 @@ global.fetch = async (u, o = {}) => {
   r = await call('GET', '/api/sam/truck-info?truck=t5'); ok(r.s === 404 && r.j.error === 'nosid', 'truck page: a truck without a Samsara id → 404, the site falls back to the search');
   r = await call('GET', '/api/sam/truck-info?truck=nope'); ok(r.s === 404, 'truck page: an unknown truck → 404');
   r = await call('GET', '/api/sam/truck-info?truck=' + encodeURIComponent('a b')); ok(r.s === 400, 'truck page: a bad id is refused');
+  // the dash cam on the card: found by the vehicle id or by the camera serial of the vehicle, kept for a while, and a failure never breaks the card (the clock is moved forward to pass the waiting times)
+  { const infoOf = sid => call('GET', `/api/sam/info?acc=${veh.acc}&kind=vehicle&sid=${sid}`), nD = () => DEV_CALLS.length, realNow = Date.now; let skew = 0; Date.now = () => realNow() + skew;
+    try { let n0 = nD(); r = await infoOf('281474'); ok(r.s === 200 && r.j.cam.st === 'ok' && nD() === n0, 'cameras: the list of cameras is kept for 3 minutes (a card that stays open asks every 45 s — Samsara is not asked again)');
+      r = await infoOf('281475'); ok(r.s === 200 && r.j.cam.st === 'ok' && r.j.cam.hs === 'needsAttention' && r.j.cam.why === 'vgUnplugged' && r.j.cam.model === 'CM31' && r.j.cam.n === 1 && Math.abs(Date.now() - Date.parse(r.j.cam.last) - 3 * 864e5) < 20e3 && Math.abs(Date.now() - Date.parse(r.j.cam.since) - (3 * 864e5 + 5 * 60e3)) < 20e3, 'cameras: a camera that lost its power — needs attention, "vehicle gateway unplugged", last connected 3 days ago, since when');
+      r = await infoOf('281476'); ok(r.s === 200 && r.j.cam.st === 'ok' && r.j.cam.serial === 'CNCK-AAA-BBB' && r.j.cam.model === 'AIM4' && r.j.cam.hs === 'healthy' && !!r.j.gps, 'cameras: a camera that is not tied to the vehicle in the device list is found by the camera serial of the vehicle');
+      r = await infoOf('281480'); ok(r.s === 200 && r.j.cam.st === 'none' && nD() === n0, 'cameras: a truck without any camera → "none" (not an error)');
+      r = await call('GET', `/api/sam/info?acc=${trl.acc}&kind=trailer&sid=${trl.sid}`); ok(r.s === 200 && !('cam' in r.j), 'cameras: a trailer has no camera row');
+      devMode = 403; skew = 4 * 60e3; n0 = nD(); r = await infoOf('281474');
+      ok(r.s === 200 && r.j.cam.st === 'na' && r.j.cam.why === 'scope' && r.j.gps.mph === 61 && r.j.fuel.v === 18 && r.j.engine.v === 'On' && nD() === n0 + 1, 'cameras: a token without "Read Devices" → "na" / "scope"; the rest of the card is untouched');
+      skew = 10 * 60e3; r = await infoOf('281474'); ok(r.j.cam.st === 'na' && r.j.cam.why === 'scope' && nD() === n0 + 1, 'cameras: "no right" is kept for 15 minutes (not asked every 45 seconds)');
+      devMode = 0; skew = 25 * 60e3; r = await infoOf('281474'); ok(r.j.cam.st === 'ok' && nD() === n0 + 3, 'cameras: after 15 minutes Samsara is asked again — works once the right is given');
+      devMode = 404; skew = 40 * 60e3; r = await infoOf('281474'); ok(r.j.cam.st === 'na' && r.j.cam.why === 'scope', 'cameras: the Devices API is not switched on for the organization (404) → the same "na" / "scope" hint');
+      devMode = 429; skew = 70 * 60e3; r = await infoOf('281474'); ok(r.j.cam.st === 'na' && r.j.cam.why === 'busy', 'cameras: Samsara busy → "na" / "busy"');
+      devMode = 0; skew = 70 * 60e3 + 30e3; n0 = nD(); r = await infoOf('281474'); ok(r.j.cam.st === 'na' && nD() === n0, 'cameras: a failure other than "no right" is kept for a minute');
+      skew = 72 * 60e3; r = await infoOf('281474'); ok(r.j.cam.st === 'ok', 'cameras: works again after the minute');
+      devMode = 500; skew = 76 * 60e3; r = await infoOf('281474'); ok(r.s === 200 && r.j.cam.st === 'na' && r.j.cam.why === 'err' && r.j.gps.mph === 61, 'cameras: any other Samsara error → "na" / "err"; the card still loads');
+      devMode = 0; devDelay = 700; process.env.SAM_CAM_WAIT_MS = '250'; skew = 90 * 60e3; n0 = nD(); const t0 = realNow();   // a slow device list (2 pages, 0.7 s each): the card does not wait for it
+      r = await infoOf('281474'); const took = realNow() - t0;
+      ok(r.s === 200 && r.j.cam.st === 'na' && r.j.cam.why === 'busy' && r.j.gps.mph === 61 && took < 1100, `cameras: a slow device list does not hold the card back (${took} ms) — "na" / "busy" for now`);
+      r = await infoOf('281474'); ok(r.j.cam.st === 'na' && nD() <= n0 + 2, 'cameras: asked again while the first load is still running → it is not started twice');
+      await sleep(2000); r = await infoOf('281474'); ok(r.j.cam.st === 'ok' && r.j.cam.n === 2 && nD() === n0 + 2, 'cameras: the load that was running has finished and its answer is used (one load, 2 pages)');
+    } finally { Date.now = realNow; devMode = 0; devDelay = 0; delete process.env.SAM_CAM_WAIT_MS; } }
   scopeFail = true; await sleep(10); r = await call('GET', '/api/sam/find?q=150'); ok(r.s === 200 && r.j.list.some(x => x.name === '150'), 'a token without trailer rights: trucks still found');
   // video
   r = await call('POST', '/api/sam/videos', { acc: veh.acc, sid: veh.sid, start: new Date(Date.now() + 60e3).toISOString(), sec: 30 }); ok(r.s === 400, 'a time in the future is refused');
@@ -135,7 +165,11 @@ global.fetch = async (u, o = {}) => {
       ok(trailShape(drove, T0 + 8 * 60e3).stops.length === 0, 'trail: less than 10 minutes after the last point is not a stop');
       e = trailShape(still, T0 + 90 * 60e3); ok(e.stops.length === 1 && e.stops[0].min === 90 && e.stop === 90, 'trail: a stop that already reaches the last point is made longer, not doubled'); }
     const big = []; for (let i = 0; i < 30000; i++) big.push(P0(i * 0.25, 35 + Math.sin(i / 300) * 0.3 + (i % 7) * 1e-5, -100 + i * 0.0009, 60)); e = trailShape(big);
-    ok(e.n === 30000 && e.pts.length <= 1200 && e.pts.length > 10 && e.mi > 1000, 'trail: 30 000 points are thinned to at most 1 200 for the map, the miles stay');
+    ok(e.n === 30000 && e.pts.length <= 2700 && e.pts.length > 10 && e.mi > 1000, 'trail: 30 000 points are thinned to at most 2 700 for the map (1 200 by the shape of the road + one at least every 5 minutes), the miles stay');
+    ok(e.pts.every((p, i, a) => !i || (p[0] > a[i - 1][0] && p[0] - a[i - 1][0] <= 315)), 'trail: 5 days thinned — no two points are more than 5 minutes apart, so the time under the mouse is right');
+    { const line = []; for (let i = 0; i <= 3600; i++) line.push(P0(i / 30, 30, -90 + i * 0.000556, 60)); const L = trailShape(line);   // two hours on one straight road, a point every 2 seconds
+      ok(L.pts.length === 361 && L.pts.every((p, i, a) => !i || (p[0] - a[i - 1][0] >= 19 && p[0] - a[i - 1][0] <= 21)) && L.pts[0][0] === Math.round(T0 / 1000) && L.pts[360][0] === Math.round(T0 / 1000) + 7200, 'trail: a straight road of 2 hours is a point every 20 seconds (the road itself would be 2 points): the time and speed under the mouse stay right');
+      ok(trailShape(still).pts.length === 2, 'trail: no points are added inside a stop'); }
     ok(JSON.stringify(trailShape(big.slice().reverse()).pts) === JSON.stringify(e.pts), 'trail: the points may arrive in any order'); }
   { const from = new Date(Date.now() - 6 * 3600e3).toISOString(), to = new Date().toISOString(), q = (o = {}) => '/api/sam/trail?' + new URLSearchParams({ acc: veh.acc, sid: '281475', from, to, ...o }), ago = h => new Date(Date.now() - h * 3600e3).toISOString();
     TRAIL_CALLS.length = 0; r = await call('GET', q());
@@ -143,7 +177,8 @@ global.fetch = async (u, o = {}) => {
     ok(TRAIL_CALLS.length === 3 && TRAIL_CALLS[0].types === 'gps' && TRAIL_CALLS[0].vehicleIds === '281475' && TRAIL_CALLS[0].startTime === from && Date.parse(TRAIL_CALLS[0].endTime) <= Date.now() && !TRAIL_CALLS[0].after && TRAIL_CALLS[1].after === 'c1' && TRAIL_CALLS[2].after === 'c2', 'trail: asks Samsara for the GPS history of that vehicle and period, page by page (cursor)');
     ok(Math.abs(r.j.mi - 145) < 2 && Math.abs(r.j.drive - 150) <= 2 && Math.abs(r.j.stop - 45) <= 2 && r.j.max === 60, `trail: about 145 miles in 150 minutes, 45 minutes standing, top speed 60 (${r.j.mi} mi, ${r.j.drive} + ${r.j.stop} min, max ${r.j.max})`);
     ok(r.j.stops.length === 1 && r.j.stops[0].min === 45 && r.j.stops[0].ad === 'Atlanta, GA' && Math.abs(r.j.stops[0].la - 30) < 0.001, 'trail: one stop — 45 minutes, Atlanta, GA');
-    ok(r.j.pts.length >= 3 && r.j.pts.length <= 8 && r.j.pts.every(p => p.length === 4) && r.j.pts.every((p, i, a) => !i || p[0] > a[i - 1][0]) && r.j.last.mph === 55, `trail: two straight roads and a corner are a few points (${r.j.pts.length}), in time order`);
+    ok(r.j.pts.length >= 100 && r.j.pts.length <= 160 && r.j.pts.every(p => p.length === 4) && r.j.pts.every((p, i, a) => !i || p[0] > a[i - 1][0]) && r.j.last.mph === 55, `trail: the points keep the time of the data (a point at least every 20 seconds — here every minute; the stop is one jump) (${r.j.pts.length}), in time order`);
+    ok(r.j.pts.filter((p, i, a) => i && p[0] - a[i - 1][0] > 120).length === 1, 'trail: the only long jump in time is the stop (45 minutes)');
     const n0 = TRAIL_CALLS.length; r = await call('GET', q()); ok(r.s === 200 && r.j.n === 160 && TRAIL_CALLS.length === n0, 'trail: the same period asked again is answered from memory (Samsara is not asked again)');
     TRAIL_CALLS.length = 0; r = await call('GET', q({ from: new Date(Date.now() - 30 * 864e5).toISOString() })); ok(r.s === 200 && TRAIL_CALLS.length >= 1 && Date.parse(TRAIL_CALLS[0].endTime) - Date.parse(TRAIL_CALLS[0].startTime) === 7 * 864e5, 'trail: a period longer than 7 days is cut to the last 7 days');
     TRAIL_CALLS.length = 0; r = await call('GET', q({ from: 'garbage', to: '' })); ok(r.s === 200 && TRAIL_CALLS.length >= 1 && Math.abs(Date.parse(TRAIL_CALLS[0].endTime) - Date.parse(TRAIL_CALLS[0].startTime) - 864e5) < 5, 'trail: no readable period → the last 24 hours');

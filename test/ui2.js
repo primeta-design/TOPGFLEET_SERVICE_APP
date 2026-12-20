@@ -2270,6 +2270,40 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(!q('.vltr') && A.ev('window.__trq.length') === n0 + 1, 'trail: a trailer has no trail bar and Samsara is not asked');
     A.ev('api=window.__api2;PG.vl=undefined;localStorage.removeItem("tf2_vltr");go("today")'); await sleep(100);
   }
+  // ---- the live card: the speed, Driving / Idle / Off (like Samsara), the dash camera; the time to the second on the trail ----
+  {
+    const ago = s => new Date(Date.now() - s * 1000).toISOString(), strip = h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const st = (I, kind = 'vehicle') => A.ev(`vlStH(${JSON.stringify(I)},{kind:"${kind}"})`), cm = (I, kind = 'vehicle') => A.ev(`vlCamH(${JSON.stringify(I)},{kind:"${kind}"})`);
+    const G = (mph, age, extra = {}) => ({ gps: { lat: 1, lng: 2, at: ago(age), mph }, ...extra });
+    const CAM = (last, o = {}) => ({ st: 'ok', model: 'CM32', serial: 'CNCK-1', last, hs: 'healthy', why: 'healthy', since: null, n: 1, ...o });
+    let h = st(G(61, 30, { engine: { v: 'On', at: ago(5 * 3600) } }));
+    ok(/data-k="mv"/.test(h) && /<b>61<\/b> <small>MPH<\/small>/.test(h) && /lcp mv"><i><\/i>Driving</.test(h) && strip(h) === '61 MPH Driving', 'live card: a truck at 61 mph → the big number, MPH and "Driving"');
+    h = st(G(40, 30), 'trailer'); ok(/data-k="mv"/.test(h) && strip(h) === '40 MPH Moving', 'live card: a trailer that moves → "Moving" (it has no engine)');
+    h = st(G(0, 30, { engine: { v: 'Idle', at: ago(34 * 60 + 20) } })); ok(/data-k="idle"/.test(h) && /<b>0<\/b>/.test(h) && /lcp idle"><i><\/i>Idle</.test(h) && /engine running, not moving · since [^·]+ · 34 min/.test(strip(h)), 'live card: engine Idle → "Idle", engine running, since when and for how long — ' + strip(h));
+    h = st(G(0, 30, { engine: { v: 'On', at: ago(9 * 3600) } })); ok(/data-k="idle"/.test(h) && !/since/.test(h), 'live card: engine On but the truck stands → "Idle" (no "since": the time of the engine state is not when it stopped)');
+    h = st(G(2, 30, { engine: { v: 'Off', at: ago(3 * 3600 + 10) } })); ok(/data-k="off"/.test(h) && /<b>0<\/b>/.test(h) && /lcp off"><i><\/i>Off</.test(h) && /engine off · since [^·]+ · 3 h 00 min/.test(strip(h)), 'live card: engine Off → "Off", speed 0, since when — ' + strip(h));
+    h = st(G(62, 2 * 3600, { engine: { v: 'Off', at: ago(2 * 3600) } })); ok(/data-k="off"/.test(h), 'live card: no GPS point for 2 h but the engine is Off → "Off" (a parked truck is not "lost")');
+    h = st(G(62, 2 * 3600, { engine: { v: 'On', at: ago(3 * 3600) } })); ok(/data-k="lost"/.test(h) && !/lcsp/.test(h) && /No signal/.test(h) && /Last speed seen: 62 MPH · 2h ago/.test(strip(h)), 'live card: no GPS point for 2 h, engine not Off → "No signal" and the last speed (no big number) — ' + strip(h));
+    h = st(G(0, 20)); ok(/data-k="stop"/.test(h) && strip(h) === '0 MPH Stopped', 'live card: standing, no engine data → "Stopped"');
+    h = st(G(null, 20)); ok(/<b>–<\/b>/.test(h), 'live card: no speed value → a dash, not "null"');
+    ok(st({ gps: { lat: 1, lng: 2 } }) === '' && st({}) === '' && st({ gps: null }) === '', 'live card: no position at all → nothing');
+    // the camera
+    ok(cm({}) === '' && cm({ cam: CAM(ago(10)) }, 'trailer') === '', 'camera row: none without an answer from the server, none for a trailer');
+    h = cm(G(60, 30, { engine: { v: 'On', at: ago(3600) }, cam: CAM(ago(40)) })); ok(/data-k="on"/.test(h) && /lcp sm mv"><i><\/i>Connected</.test(h) && /Camera Connected last seen just now/.test(strip(h)) && /title="CM32 · CNCK-1"/.test(h), 'camera: connected 40 seconds ago → green "Connected", last seen just now, model and serial on hover — ' + strip(h));
+    h = cm(G(60, 30, { engine: { v: 'On', at: ago(3600) }, cam: CAM(ago(5 * 60)) })); ok(/data-k="on"/.test(h) && /last seen 5m ago/.test(strip(h)), 'camera: connected 5 minutes ago → still "Connected", last seen 5m ago');
+    h = cm(G(60, 30, { engine: { v: 'On', at: ago(3600) }, cam: CAM(ago(20 * 60)) })); ok(/data-k="off"/.test(h) && /Disconnected/.test(h) && /lcp sm lost/.test(h) && /last connected [A-Z][a-z]{2} \d+, \d{4}[^·]* · 20m ago/.test(strip(h)) && !/vehicle is off/.test(h), 'camera: last connected 20 minutes ago while the truck drives → red "Disconnected", when it last connected — ' + strip(h));
+    h = cm(G(0, 30, { engine: { v: 'Off', at: ago(3 * 3600) }, cam: CAM(ago(3 * 86400), { hs: 'needsAttention', why: 'vgUnplugged' }) })); ok(/data-k="off"/.test(h) && /lcp sm off/.test(h) && /3d ago · the vehicle is off/.test(strip(h)) && /<span class="lcw">Vehicle gateway unplugged<\/span>/.test(h), 'camera: disconnected while the engine is off → grey, "the vehicle is off", and what Samsara says is wrong — ' + strip(h));
+    h = cm(G(0, 30, { cam: CAM(null) })); ok(/never connected/.test(h) && /Disconnected/.test(h), 'camera: no connection time at all → "never connected"');
+    h = cm(G(0, 30, { cam: CAM(ago(60), { hs: 'needsAttention', why: 'somethingNew' }) })); ok(/<span class="lcw">Needs attention<\/span>/.test(h), 'camera: a reason this page does not know → "Needs attention"');
+    h = cm(G(0, 30, { cam: CAM(ago(60), { hs: 'needsReplacement', why: 'unknown' }) })); ok(/<span class="lcw">Needs replacement<\/span>/.test(h), 'camera: needs replacement → says so');
+    h = cm(G(0, 30, { cam: CAM(ago(60), { hs: 'dataPending', why: 'dataPending' }) })); ok(!/lcw/.test(h), 'camera: "data pending" is not a warning');
+    ok(/No camera found for this vehicle in Samsara/.test(cm({ cam: { st: 'none' } })), 'camera: no camera for the vehicle → says so');
+    ok(/Read Devices/.test(cm({ cam: { st: 'na', why: 'scope' } })) && /busy/.test(cm({ cam: { st: 'na', why: 'busy' } })) && /could not be loaded/.test(cm({ cam: { st: 'na', why: 'err' } })), 'camera: the status is not available → says why (the token right, busy, error)');
+    h = cm(G(0, 30, { cam: CAM(ago(60), { model: '<img src=x onerror=alert(1)>', serial: '"><b>x' }) })); ok(!/<img/.test(h) && !/"><b>/.test(h), 'camera: text from Samsara is escaped');
+    ok(A.ev('Object.keys(D).filter(k=>k.indexOf("lc_")==0).every(k=>D[k].length==3&&D[k].every(x=>x&&x.length>1))') && A.ev('Object.keys(D).filter(k=>k.indexOf("lc_")==0).length') >= 30, 'the live card texts exist in English, Uzbek and Russian');
+    // the time under the mouse on the trail: to the second
+    ok(/\d{1,2}:\d{2}:34/.test(A.ev('vlTrTS(Date.UTC(2026,11,19,13,12,34)/1000)')), 'trail: the time on the line, on A / B and on the stops is written with seconds');
+  }
   // ---- F4-1: work notes (review) on an issue, the closing note, a link to one issue ----
   {
     A.ev('DB.issues.length=0;DB.issues.push({id:"wn1",title:"4381",desc:"Engine light",status:"open",pr:S.prio[0].id,created:Date.now()-864e5})');
