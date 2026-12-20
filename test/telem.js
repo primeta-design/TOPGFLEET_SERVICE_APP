@@ -6,7 +6,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpgT-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const GOOD = 'samsara_api_GOODTOKEN1234567890abcd', SCOPELESS = 'samsara_api_NOSCOPE1234567890abcdef';
 const CALLS = []; let ODO = 160934400, T_V7 = '';   // 100,000 mi in meters
-let DUP = false, SEV = 0; const realFetch = global.fetch;
+let DUP = false, SEV = 0, VIDFAIL = false; const realFetch = global.fetch;
 global.fetch = async (u, o = {}) => {
   const url = String(u);
   if (url.startsWith('https://api.samsara.com/') || url.startsWith('https://api.eu.samsara.com/')) {
@@ -23,7 +23,9 @@ global.fetch = async (u, o = {}) => {
     if (p.pathname === '/fleet/safety-events' && Date.parse(p.searchParams.get('startTime') || '') > Date.now() - 10 * 864e5) { SEV++;   // the last days: two recent events
       return J(200, { data: [{ id: 'ev2', time: new Date(Date.now() - 864e5).toISOString(), vehicle: { id: '281474', name: '1965' }, driver: { id: 'd1', name: 'Ali Karimov' }, behaviorLabels: [{ name: 'Mobile Usage' }] },
         { id: 'ev3', time: new Date(Date.now() - 2 * 864e5).toISOString(), vehicle: { id: '281474', name: '1965' }, driver: { id: 'd2', name: 'Bo Lee' }, behaviorLabels: [{ name: 'Following Distance' }] }], pagination: { endCursor: '', hasNextPage: false } }); }
-    if (p.pathname === '/fleet/safety-events') return J(200, { data: [{ id: 'ev1', time: '2026-11-24T14:03:00.000Z', vehicle: { id: '281474', name: '1965' }, driver: { id: 'd1', name: 'Ali Karimov' }, behaviorLabels: [{ label: 'harshBrake', name: 'Harsh Brake', source: 'automated' }], location: { latitude: 41.5, longitude: -88.1 }, maxAccelerationGForce: 0.52, downloadForwardVideoUrl: 'https://cdn.samsara.com/v.mp4' }], pagination: { endCursor: '', hasNextPage: false } });
+    if (p.pathname === '/fleet/safety-events') { const vid = p.searchParams.get('vehicleIds'); if (VIDFAIL && vid) return J(400, { message: 'vehicleIds is not accepted' });
+      if (vid && vid !== '281474') return J(200, { data: [], pagination: { endCursor: '', hasNextPage: false } });   // a vehicle filter: only that vehicle's events
+      return J(200, { data: [{ id: 'ev1', time: '2026-11-24T14:03:00.000Z', vehicle: { id: '281474', name: '1965' }, driver: { id: 'd1', name: 'Ali Karimov' }, behaviorLabels: [{ label: 'harshBrake', name: 'Harsh Brake', source: 'automated' }], location: { latitude: 41.5, longitude: -88.1 }, maxAccelerationGForce: 0.52, downloadForwardVideoUrl: 'https://cdn.samsara.com/v.mp4' }], pagination: { endCursor: '', hasNextPage: false } }) }
     return J(404, {});
   }
   return realFetch(u, o);
@@ -93,6 +95,19 @@ global.fetch = async (u, o = {}) => {
   { const co1965 = A.ev('(DB.trucks.find(t=>t.num=="1965")||{}).company'), other = A.ev('(S.comps.find(c=>c.id!="'+'"+(DB.trucks.find(t=>t.num=="1965")||{}).company)||{}).id');
     r = await J(A, 'GET', '/api/telem/violations?from=2026-11-24T00:00:00Z&to=2026-11-25T00:00:00Z&co=' + co1965); ok(r.s === 200 && r.j.events.length === 1, 'violations for the company of that truck: shown');
     r = await J(A, 'GET', '/api/telem/violations?from=2026-11-24T00:00:00Z&to=2026-11-25T00:00:00Z&co=' + other); ok(r.s === 200 && r.j.events.length === 0, 'another company picked at the top: not shown'); }
+  // ---- one unit / one driver (the search on the Violation Report), an older period: asked from Samsara ----
+  { const O = '/api/telem/violations?from=2026-11-24T00:00:00Z&to=2026-11-25T00:00:00Z', vids = () => CALLS.filter(c => c.url.includes('/fleet/safety-events') && /[?&]vehicleIds=/.test(c.url));
+    let n0 = vids().length; r = await J(A, 'GET', O + '&unit=t1&fresh=1');
+    ok(r.s === 200 && r.j.events.length === 1 && r.j.events[0].num === '1965' && r.j.events[0].labels[0] === 'Harsh Brake', 'one unit, an older period: its events');
+    ok(vids().length === n0 + 1 && /vehicleIds=281474/.test(vids().pop().url), 'one unit with a known Samsara id: Samsara is asked for that vehicle only');
+    r = await J(A, 'GET', O + '&unit=t2&fresh=1'); ok(r.s === 200 && r.j.events.length === 0, 'another unit, the same period: its own answer, not the first unit’s');
+    VIDFAIL = true; n0 = CALLS.length; r = await J(A, 'GET', O + '&unit=t1&fresh=1'); VIDFAIL = false;
+    ok(r.s === 200 && r.j.events.length === 1 && !(r.j.errors || []).length && CALLS.slice(n0).filter(c => c.url.includes('/fleet/safety-events')).length === 2, 'if Samsara refuses the vehicle filter, the unit is found in the full list');
+    r = await J(A, 'GET', O + '&unit=t1'); ok(r.s === 200 && r.j.events.length === 1 && !!r.j.cached, 'the same unit again within the hour: answered from memory');
+    r = await J(A, 'GET', O + '&drv=' + encodeURIComponent('ali KARIMOV') + '&fresh=1'); ok(r.s === 200 && r.j.events.length === 1 && r.j.events[0].driver === 'Ali Karimov', 'one driver, an older period');
+    r = await J(A, 'GET', O + '&drv=nobody&fresh=1'); ok(r.s === 200 && r.j.events.length === 0, 'a driver without events: an empty list');
+    r = await J(A, 'GET', O + '&unit=' + encodeURIComponent('t1; x')); ok(r.s === 400, 'a bad unit id is refused');
+    r = await J(A, 'GET', O + '&unit=nope'); ok(r.s === 200 && r.j.events.length === 0, 'an unknown unit: nothing (no hint that it exists)'); }
 
   // ---- the last 8 days come from the hourly store: one Samsara pull shared by everyone, the report opens at once ----
   { const from = new Date(Date.now() - 7 * 864e5).toISOString(), to = new Date().toISOString(), V7 = `/api/telem/violations?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
@@ -110,6 +125,12 @@ global.fetch = async (u, o = {}) => {
     r = await J(A, 'GET', '/api/telem/violations-top?co=' + c1); ok(r.s === 200 && !r.j.total && !(r.j.trucks || []).length, 'Today top: another company — nothing');
     A.ev('TDV.at=0;TDV.d=null;go("today")'); await sleep(700);
     ok(/Most safety events/.test(A.d.querySelector('#c').textContent) && !!A.d.querySelector('#c .tdc [data-a=tvOpen][data-id=t1]') && /Ali Karimov/.test(A.d.querySelector('#c').textContent), 'Today shows the trucks and drivers with the most safety events');
+    // one unit / one driver, from the store
+    r = await J(A, 'GET', V7 + '&unit=t1'); ok(r.s === 200 && r.j.events.length === 2 && r.j.events.every(e => e.num === '1965'), 'last 7 days, one unit: its events from the store');
+    r = await J(A, 'GET', V7 + '&unit=t2'); ok(r.s === 200 && r.j.events.length === 0, 'last 7 days, a unit without events: an empty list');
+    r = await J(A, 'GET', V7 + '&drv=' + encodeURIComponent('  bo   LEE ')); ok(r.s === 200 && r.j.events.length === 1 && r.j.events[0].driver === 'Bo Lee', 'one driver: the name matches whatever the letter case or spacing');
+    r = await J(A, 'GET', V7 + '&unit=t1&drv=' + encodeURIComponent('Ali Karimov')); ok(r.s === 200 && r.j.events.length === 1 && r.j.events[0].id === 'ev2', 'one unit and one driver together');
+    n0 = SEV; r = await J(A, 'GET', V7 + '&unit=t1'); ok(SEV === n0, 'a unit search does not ask Samsara again (the same store)');
     T_V7 = V7; }
 
   // ---- who may do what ----
@@ -125,6 +146,8 @@ global.fetch = async (u, o = {}) => {
   r = await J(M, 'GET', T_V7); ok(r.s === 200 && r.j.accounts === 0 && !(r.j.events || []).length, 'store: a member of another company sees no events');
   r = await J(M, 'GET', '/api/telem/violations-top'); ok(r.s === 200 && !r.j.total, '… and no Today top list');
   r = await J(N, 'GET', T_V7); ok(r.s === 200 && r.j.events.length === 2, 'store: a member of that company sees them');
+  r = await J(M, 'GET', T_V7 + '&unit=t1'); ok(r.s === 200 && r.j.accounts === 0 && !(r.j.events || []).length, 'one unit: a member of another company gets nothing');
+  r = await J(N, 'GET', T_V7 + '&unit=t1'); ok(r.s === 200 && r.j.events.length === 2, 'one unit: a member of that company gets its events');
   r = await J(M, 'GET', '/api/telem/live'); ok(r.s === 200 && r.j.accounts === 0 && !r.j.trucks.length, 'live positions: a member of another company sees nothing');
   r = await J(N, 'GET', '/api/telem/live'); ok(r.s === 200 && r.j.trucks.length === 1 && r.j.trucks[0].id === 't1', 'live positions: a member of that company sees the truck');
   r = await J(M, 'GET', '/api/sam/truck-info?truck=t1'); ok(r.s === 404, 'truck info: another company\'s truck is not found');
@@ -156,6 +179,42 @@ global.fetch = async (u, o = {}) => {
   ok(A.d.querySelector('#dr [name=vin]').value === '4V4NC9EH7MN283746' && A.d.querySelector('#dr [name=make]').value === 'Volvo' && A.d.querySelector('#dr [name=tsid]').value === '281476', 'Find at Samsara fills the Add truck form'); A.ev('closeDr()');
   A.ev('go("violations")'); await sleep(200); A.ev('PG.vp="c";PG.vpA="2026-11-24";PG.vpB="2026-11-24";PG.vrKey=null;vpLoad()'); await sleep(900);
   ok(/Harsh Brake/.test(A.d.querySelector('#c').textContent) && /Ali Karimov/.test(A.d.querySelector('#c').textContent) && !!A.d.querySelector('#c [data-a=tvOpen][data-id=t1]'), 'Violation Report shows the events and opens the truck');
+  // search a unit, pick the dates, see its events, download the PDF
+  { const sug = () => [...A.d.querySelectorAll('#vusug [data-a=vuPick]')], txt = () => A.d.querySelector('#c').textContent, enter = () => A.d.querySelector('#vuq').dispatchEvent(new A.w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    ok(!!A.d.querySelector('#vuq') && !!A.d.querySelector('#c [data-a=tvOpen][data-id=t1]'), 'Violation Report: a search box for a unit or a driver, the full list below it');
+    { const tk = A.d.querySelector('#c .vtop [data-a=vuPick][data-k=t]'), dk = A.d.querySelector('#c .vtop [data-a=vuPick][data-k=d]');
+      ok(!!tk && tk.dataset.id === 't1' && /1965/.test(tk.textContent) && !!dk && dk.dataset.n === 'Ali Karimov', 'Most events: the unit and the driver are links to their events');
+      A.click('#c .vtop [data-a=vuPick][data-k=t]'); await sleep(900);
+      ok(A.ev('PG.vu&&PG.vu.id') === 't1' && /1 event\b/.test(txt()) && !!A.d.querySelector('#c [data-a=vuPdf]'), 'a click on the unit in Most events opens that unit’s events');
+      A.click('#c [data-a=vuClear]'); await sleep(900);
+      A.click('#c .vtop [data-a=vuPick][data-k=d]'); await sleep(900);
+      ok(A.ev('PG.vu&&PG.vu.t') === 'd' && A.ev('PG.vu.n') === 'Ali Karimov' && /Ali Karimov/.test(txt()) && !!A.d.querySelector('#c [data-a=vuPdf]'), 'a click on the driver in Most events opens his events');
+      A.click('#c [data-a=vuClear]'); await sleep(900); }
+    setv(A, '#vuq', '196'); ok(sug().some(b => b.dataset.k === 't' && b.dataset.id === 't1' && /1965/.test(b.textContent)), 'typing part of a unit number lists that unit');
+    setv(A, '#vuq', 'zzz'); ok(/No unit or driver matches/.test(A.d.querySelector('#vusugw').textContent), 'nothing matches: it says so');
+    setv(A, '#vuq', 'ali'); ok(sug().some(b => b.dataset.k === 'd' && b.dataset.n === 'Ali Karimov'), 'a driver is found by the name');
+    setv(A, '#vuq', '1965'); enter(); await sleep(900);
+    ok(/1965/.test(txt()) && /1 event\b/.test(txt()) && /Harsh Brake/.test(txt()) && /Ali Karimov/.test(txt()) && !!A.d.querySelector('#c [data-a=vuPdf]') && !!A.d.querySelector('#c [data-a=vuClear]') && !A.d.querySelector('#c .vtop'), 'Enter picks the first match: that unit’s events with a PDF button, not the whole fleet');
+    ok(A.d.querySelector('#vuA').value === '2026-11-24' && A.d.querySelector('#vuB').value === '2026-11-24', 'the dates are shown in two boxes');
+    A.ev('window.__pdf=null;saveBlob=(n,b,ty)=>{window.__pdf={n,ty,len:b.length,txt:Array.from(b,c=>String.fromCharCode(c)).join("")}}');
+    A.click('#c [data-a=vuPdf]'); await sleep(100);
+    { const f = A.ev('window.__pdf'); ok(!!f && f.n === 'violations-1965-2026-11-24_2026-11-24.pdf' && f.ty === 'application/pdf' && f.txt.startsWith('%PDF-') && /Unit 1965/.test(f.txt) && /Harsh Brake/.test(f.txt) && /Ali Karimov/.test(f.txt) && /Nov 24, 2026/.test(f.txt), 'the PDF of the unit for those dates'); }
+    { const b = A.d.querySelector('#vuB'); b.value = '2026-11-25'; b.dispatchEvent(new A.w.Event('change', { bubbles: true })); await sleep(900); }
+    ok(A.ev('PG.vp') === 'c' && A.ev('PG.vpB') === '2026-11-25' && /1 event\b/.test(txt()) && A.d.querySelector('#vuB').value === '2026-11-25', 'changing a date loads that unit’s events for the new dates');
+    { const a = A.d.querySelector('#vuA'); a.value = '2026-01-01'; a.dispatchEvent(new A.w.Event('change', { bubbles: true })); await sleep(700); }
+    ok(/Pick at most 31 days/.test(txt()) && !!A.d.querySelector('#vuq'), 'more than 31 days: the page says so and the search stays');
+    { const a = A.d.querySelector('#vuA'); a.value = '2026-11-24'; a.dispatchEvent(new A.w.Event('change', { bubbles: true })); await sleep(700); }
+    for (const lg of ['uz', 'ru']) { A.ev(`S.lang="${lg}";page()`); await sleep(150); ok(!/\bvu_[a-z0-9]+\b/.test(txt()) && !/\b(vr_|v_)[a-z0-9]+\b/.test(txt()), lg + ': the unit view has no missing translations'); }
+    A.ev('S.lang="en";page()');
+    setv(A, '#vuq', '4382'); A.click('#vusug [data-a=vuPick][data-id="t2"]'); await sleep(900);
+    ok(/4382/.test(txt()) && /No safety events for 4382/.test(txt()) && !A.d.querySelector('#c table'), 'a unit without events: the page says so');
+    A.ev('window.__pdf=null'); A.click('#c [data-a=vuPdf]'); await sleep(100);
+    { const f = A.ev('window.__pdf'); ok(!!f && f.txt.startsWith('%PDF-') && /No safety events were recorded/.test(f.txt) && /Unit 4382/.test(f.txt), 'its PDF says that nothing was recorded'); }
+    A.click('#c [data-a=vuClear]'); await sleep(900);   // the drivers of the loaded events are offered too, so go back to the list that has events
+    setv(A, '#vuq', 'ali'); A.click('#vusug [data-a=vuPick][data-k=d]'); await sleep(900);
+    ok(/Ali Karimov/.test(txt()) && /Harsh Brake/.test(txt()) && !!A.d.querySelector('#c [data-a=tvOpen][data-id=t1]') && /Truck/.test(A.d.querySelector('#c table').textContent), 'a driver: his events with the truck of each one');
+    A.click('#c [data-a=vuClear]'); await sleep(900);
+    ok(!!A.d.querySelector('#vuq') && !A.d.querySelector('#c [data-a=vuPdf]') && !!A.d.querySelector('#c [data-a=tvOpen][data-id=t1]') && !A.ev('PG.vu'), 'back to all units: the whole list again'); }
   for (const lg of ['uz', 'ru']) { A.ev(`S.lang="${lg}";page()`); await sleep(150); ok(!/\b(tl_|sv_|sm_|tf_|vr_)[a-z0-9]+\b/.test(A.d.querySelector('#c').textContent), lg + ': no missing translations'); }
   A.ev('S.lang="en"');
   // the company picked at the top: its own account + shared ones, never another company's

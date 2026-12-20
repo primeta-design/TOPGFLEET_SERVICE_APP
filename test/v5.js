@@ -211,14 +211,16 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   A.ev('closeDr();go("ptigrp")'); A.ev(ptData); A.ev('page()'); await sleep(200);
   { const tx = A.d.querySelector('#c').textContent; ok(/RAWDEAL 8136 Clay/.test(tx) && /@clayj/.test(tx) && /Mystery group/.test(tx) && /Without a group/.test(tx) && !!A.d.querySelector('[data-a=pgEdit][data-c2="-1009"]'), 'Groups: each group with company, unit, driver tag, bot; units without a group'); }
   // more than one company: a bar per company, its groups, then its units without a group; the whole section folds
-  A.ev('(()=>{try{localStorage.removeItem("tf2_fold_ptg")}catch(e){}if(!S.comps.some(c=>c.id=="cZ"))S.comps.push({id:"cZ",n:"Zed Carriers",c:"#22c55e"});DB.trucks.push({id:"tzz",num:"9990",company:"cZ"});page()})()'); await sleep(150);
+  // (nothing is awaited between adding the test company and the last check: every 15 s the page fetches the server's state and puts it over
+  // changes that were not saved, and a pull landing in a wait would remove the test company and fail the run at random)
+  A.ev('(()=>{try{localStorage.removeItem("tf2_fold_ptg")}catch(e){}if(!S.comps.some(c=>c.id=="cZ"))S.comps.push({id:"cZ",n:"Zed Carriers",c:"#22c55e"});DB.trucks.push({id:"tzz",num:"9990",company:"cZ"});page()})()');
   { const bar = () => [...A.d.querySelectorAll('#c .pgt tr.cogh')].find(b => /Zed Carriers/.test(b.textContent)), chip = () => !!A.d.querySelector('#c .pgt .pgz [data-a=openTruck2][data-id="tzz"]');
     ok(A.d.querySelectorAll('#c .pgt tr.cogh').length >= 2 && !!bar() && /0 groups · 1 without a group/.test(bar().textContent) && chip() && A.d.querySelectorAll('#c .pgt tr.rw').length >= 1 && A.d.querySelectorAll('#c .pgt th').length === 6, 'Groups, more than one company: a bar per company (groups · without a group), its units without a group under it, no Company column');
-    A.click('#c .pgt tr.cogh[data-k="cZ"]'); await sleep(100);
+    A.click('#c .pgt tr.cogh[data-k="cZ"]');
     ok(!chip() && /Zed Carriers/.test(bar().textContent) && /cZ/.test(A.ev('String(localStorage.getItem("tf2_fold_ptg")||"")')), 'the bar folds the company’s units without a group away, and the fold is remembered');
-    A.click('#c .pgt tr.cogh[data-k="cZ"]'); await sleep(100);
+    A.click('#c .pgt tr.cogh[data-k="cZ"]');
     ok(chip(), 'and unfolds them again');
-    A.ev('PG.pgq="9990";page()'); await sleep(100);
+    A.ev('PG.pgq="9990";page()');
     ok(!A.d.querySelector('#c .pgt tr.cogh') && /No group for this unit/.test(A.d.querySelector('#pgqa').textContent) && /Zed Carriers/.test(A.d.querySelector('#pgqa').textContent), 'searching: the plain list and the answer “No group for this unit” with the company');
     A.ev('PG.pgq="";DB.trucks=DB.trucks.filter(x=>x.id!="tzz");S.comps=S.comps.filter(c=>c.id!="cZ");try{localStorage.removeItem("tf2_fold_ptg")}catch(e){}page()'); await sleep(100); }
   A.click('[data-a=pgEdit][data-c2="-1007001"]'); await sleep(150);

@@ -2446,9 +2446,9 @@ Object.assign(D,{pacc_lv_none:["No access","Ruxsat yo‘q","Нет доступ�
 pacc_deny:["You don’t have access to do this. This section is read only for you.","Sizda bu amalga ruxsat yo‘q. Bu bo‘lim siz uchun faqat o‘qish.","У вас нет доступа к этому действию. Раздел только для чтения."],
 pacc_banner:["Read only: you can look at this section but not change anything in it.","Faqat o‘qish: bu bo‘limni ko‘rasiz, lekin hech narsani o‘zgartira olmaysiz.","Только чтение: раздел можно смотреть, но нельзя ничего менять."],
 pacc_md_s:["Choose for each person: No access, Only read (can look, cannot change) or Can edit. Saved at once.","Har odam uchun tanlang: Ruxsat yo‘q, Faqat o‘qish (ko‘radi, o‘zgartira olmaydi) yoki Tahrirlay oladi. Darrov saqlanadi.","Для каждого выберите: Нет доступа, Только чтение (смотрит, не меняет) или Может менять. Сохраняется сразу."]});
-const RO_A=/^(rpMdV|coFold|pgqClear|ptuPick|ptuEnter|ptuClose|ptuPdf|ptuChk|sfOpenInv|sfRepSee|vpSet|vpRe|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivDrill|ivHist|ivClearAll|pgUn|vpGrp|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView|thOpen|thNav|thK|thMore|thClr|dtPick|dtZoom|dtPan|dtPlay|dtDay|dtRef|dtStop|dtVid|vlTrDayNav)$/;
-const RO_C=/^(ivF|tlF|inF|trSort|ivSel|ivAll|ivDate|vpDate|advComp|tgF|thFrom|thTo|dtDate|dtSp|vlTrDay)$/;
-const RO_I=/^(vsI|ptq|pgq|trq|tlq|iq|gq|drQ|dcQ|hdQ|inQ|ivQ|ivUnit|vnQ|vnQ0|vnN0|vnPlQ|tgF|thQ)$/;
+const RO_A=/^(rpMdV|coFold|pgqClear|ptuPick|ptuEnter|ptuClose|ptuPdf|ptuChk|sfOpenInv|sfRepSee|vpSet|vpRe|vuPick|vuClear|vuQClr|vuEnter|vuPdf|vuCsv|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivDrill|ivHist|ivClearAll|pgUn|vpGrp|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView|thOpen|thNav|thK|thMore|thClr|dtPick|dtZoom|dtPan|dtPlay|dtDay|dtRef|dtStop|dtVid|vlTrDayNav)$/;
+const RO_C=/^(ivF|tlF|inF|trSort|ivSel|ivAll|ivDate|vpDate|vuDate|advComp|tgF|thFrom|thTo|dtDate|dtSp|vlTrDay)$/;
+const RO_I=/^(vsI|ptq|pgq|vuq|trq|tlq|iq|gq|drQ|dcQ|hdQ|inQ|ivQ|ivUnit|vnQ|vnQ0|vnN0|vnPlQ|tgF|thQ)$/;
 function roBlock(re,name,more){if(!aiSrv()||USER.owner)return false;const vw=USER.role=="viewer";if(vw?V=="profile":pageMode(V)!="read")return false;if(re.test(name)||(more&&more.test(name)))return false;toast(t(vw?"vw_deny":"pacc_deny"),"er");return true}
 function roGuard(name,kind){return roBlock(kind=="c"?RO_C:kind=="i"?RO_I:RO_A,name,typeof USER!="undefined"&&USER&&USER.role=="viewer"?(kind=="c"?RO_VC:kind=="i"?RO_VI:RO_VA):null)}
 const roBanner=()=>`<div class="note" style="margin:0 0 12px;grid-column:auto">${ic("eye",14)} ${t("pacc_banner")}</div>`;
@@ -3786,8 +3786,8 @@ const vpRange=()=>{const p=PG.vp,d0=new Date();d0.setHours(0,0,0,0);const now=ne
  if(p=="today")return[d0,now];if(p=="yest")return[new Date(d0-864e5),d0];if(p=="3")return[new Date(now-3*864e5),now];if(p=="7")return[new Date(now-7*864e5),now];
  if(p=="c"&&PG.vpA&&PG.vpB){const a=new Date(PG.vpA+"T00:00:00"),b=new Date(PG.vpB+"T23:59:59");return b>a?[a,b]:null}return null};
 const vpCo=()=>curCo&&curCo()!="all"?curCo():"";
-async function vpLoad(){const R=vpRange();if(!R){PG.vr=null;return page()}const co=vpCo(),key=R.map(x=>x.toISOString()).join("|")+"|"+co;PG.vrCo=co;if(PG.vrKey==key&&PG.vr)return;PG.vrKey=key;PG.vr={busy:true};page();
- const r=await api("GET","/api/telem/violations?from="+encodeURIComponent(R[0].toISOString())+"&to="+encodeURIComponent(R[1].toISOString())+(co?"&co="+encodeURIComponent(co):"")+(PG.vrFresh?"&fresh=1":""));PG.vrFresh=0;if(PG.vrKey!=key)return;
+async function vpLoad(){const R=vpRange();if(!R){PG.vr=null;return page()}const co=vpCo(),key=R.map(x=>x.toISOString()).join("|")+"|"+co+vuKey();PG.vrCo=co;if(PG.vrKey==key&&PG.vr)return;PG.vrKey=key;PG.vr={busy:true};page();
+ const r=await api("GET","/api/telem/violations?from="+encodeURIComponent(R[0].toISOString())+"&to="+encodeURIComponent(R[1].toISOString())+(co?"&co="+encodeURIComponent(co):"")+vuQuery()+(PG.vrFresh?"&fresh=1":""));PG.vrFresh=0;if(PG.vrKey!=key)return;
  PG.vr=r.s==200&&r.j?r.j:{err:r.s==403?"pacc_deny":r.s==400?"v_long":"sv_off"};if(V=="violations")page()}
 PAGES.violations=()=>{if(PG.vp&&PG.vr&&!PG.vr.busy&&(PG.vrCo||"")!=vpCo()){PG.vrKey=null;setTimeout(vpLoad,0)}   // the company picked at the top changed: load that company's events
  const p=PG.vp||"",opts=[["today",t("v_today")],["yest",t("v_yest")],["3",t("v_3")],["7",t("v_7")],["c",t("v_c")]],R=PG.vr;
@@ -4824,7 +4824,7 @@ A.pmBulk=()=>{if(typeof pageMode=="function"&&pageMode("pm")!="edit")return;cons
  const ty=PG.vty||"",E0=R.events,keep=R.events;R.events=ty?E0.filter(e=>e.labels.includes(ty)):E0;let h=_vp();R.events=keep;
  const E=ty?E0.filter(e=>e.labels.includes(ty)):E0,cnt={};E0.forEach(e=>e.labels.forEach(l=>cnt[l]=(cnt[l]||0)+1));
  const top=(f)=>{const m={};E.forEach(e=>{const k=f(e);if(k)m[k]=(m[k]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,8)};
- const tT=top(e=>e.num||e.vehicle),tD=top(e=>e.driver),tl=(L,lab,un)=>`<div class="card" style="margin:0"><div class="ch"><h2>${lab}</h2></div>${L.length?L.map(([k,n],i)=>`<div class="row tdr" style="cursor:default"><span class="mu" style="width:18px">${i+1}</span><span class="tdm"><b${un?` data-unum="${esc(k)}"`:""}>${esc(k)}</b></span><span class="tg" style="color:var(--rd)">${n}</span></div>`).join(""):`<div class="mu" style="padding:12px 16px">–</div>`}</div>`;
+ const tT=top(e=>e.num||e.vehicle),tD=top(e=>e.driver),tl=(L,lab,un)=>`<div class="card" style="margin:0"><div class="ch"><h2>${lab}</h2></div>${L.length?L.map(([k,n],i)=>`<div class="row tdr" style="cursor:default"><span class="mu" style="width:18px">${i+1}</span><span class="tdm"><b${un?` data-unum="${esc(k)}"`:""}${vuTopA(k,un)}>${esc(k)}</b></span><span class="tg" style="color:var(--rd)">${n}</span></div>`).join(""):`<div class="mu" style="padding:12px 16px">–</div>`}</div>`;
  const chips=`<div class="row" style="gap:6px;margin:0 0 12px;flex-wrap:wrap"><button class="tg vty ${ty?"":"on"}" data-a="vpTy" data-v="">${t("all")} · ${E0.length}</button>${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([l,n])=>`<button class="tg vty ${ty==l?"on":""}" data-a="vpTy" data-v="${esc(l)}">${esc(l)} · ${n}</button>`).join("")}<span class="sp"></span>${R.cached?`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${t("vr_cached",agoTxt(Date.parse(R.cached)))}</span>`:""}${expBtn("vpexp",[["vpCsv",ic("dl",14)+" CSV"],["vpPdf",ic("file",14)+" "+t("exp_pdf")]])}</div>`;
  const tops=vrcCard(E)+`<div class="vtop">${tl(tT,t("vr_top_t"),1)}${tl(tD,t("vr_top_d"))}</div>`;
  const i=h.indexOf('<div class="card">');return i>0?h.slice(0,i)+chips+tops+h.slice(i):h}}
@@ -9013,5 +9013,146 @@ function pgSecHead(sc,fold,cols,tbl){const c=sc.k&&compOf(sc.k),nm=c?c.n:t(sc.ro
 /* "Without a group — N" with the unit numbers (the hint is written once under the whole list) */
 const pgChips=(L,hint)=>`<div class="lbl">${t("pg_without")} — ${L.length}</div><div class="bd" style="flex-wrap:wrap;gap:6px">${L.map(x=>`<span class="tg" data-a="openTruck2" data-id="${x.id}" style="cursor:pointer">${esc(String(x.num).replace(/\s*[-–].*$/,""))}</span>`).join("")||`<span class="mu">–</span>`}</div>${hint&&L.length?`<div class="mu" style="font-size:calc(12px*var(--fz,1));margin-top:10px">${t("pt_conn_h")}</div>`:""}`;
 /* <<< v6:pgs1 */
+/* >>> v6:vu1 */
+/* ---------- Violation Report: search a unit or a driver, pick the dates, see what it did, download a PDF ---------- */
+document.head.insertAdjacentHTML("beforeend",`<style id="vu1css">.vus{all:unset;box-sizing:border-box;display:flex;gap:12px;align-items:center;flex-wrap:wrap;width:100%;padding:9px 14px;cursor:pointer;border-top:1px solid var(--ln)}.vus:hover,.vus:focus-visible{background:var(--p2)}.vus:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}.vus .mu{font-size:calc(12px*var(--fz,1));display:inline-flex;align-items:center}.vuh{padding:9px 14px 5px;font-size:calc(11px*var(--fz,1));letter-spacing:.05em;text-transform:uppercase;color:var(--mu);font-weight:600}.vuh:not(:first-child){border-top:1px solid var(--ln)}.vux{all:unset;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;color:var(--mu);flex:none}.vux:hover,.vux:focus-visible{background:var(--p2);color:var(--tx)}.vux:focus-visible{outline:2px solid var(--ac)}.vudw{display:flex;gap:3px;align-items:flex-end;overflow-x:auto;padding:2px 0}.vud{flex:1 1 0;min-width:15px;max-width:46px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;font-size:calc(10.5px*var(--fz,1));color:var(--mu)}.vud span{color:var(--tx);font-weight:600;min-height:15px}.vud i{display:block;width:100%;background:var(--ac);border-radius:3px 3px 0 0}.vud em{font-style:normal;margin-top:3px;white-space:nowrap}.vuc{display:inline-flex;align-items:center;gap:8px;padding:5px 6px 5px 10px;font-size:calc(13px*var(--fz,1))}.vulk{cursor:pointer;border-bottom:1px dashed var(--mu)}.vulk:hover,.vulk:focus-visible{color:var(--ac);border-bottom-color:var(--ac)}.vul{font-size:calc(11px*var(--fz,1));letter-spacing:.05em;text-transform:uppercase;font-weight:600;color:var(--mu);margin:0 0 6px}</style>`);
+Object.assign(D,{
+ vu_ph:["Search a unit or driver…","Unit yoki haydovchi qidirish…","Поиск юнита или водителя…"],
+ vu_units:["Units","Unitlar","Юниты"],
+ vu_drvs:["Drivers","Haydovchilar","Водители"],
+ vu_nf:["No unit or driver matches “{0}”.","“{0}” bo‘yicha unit yoki haydovchi topilmadi.","По «{0}» юнит или водитель не найден."],
+ vu_clr:["Back to all units","Barcha unitlarga qaytish","Ко всем юнитам"],
+ vu_cnt:["{0} events","{0} ta hodisa","событий: {0}"],
+ vu_cnt1:["1 event","1 ta hodisa","событий: 1"],
+ vu_none:["No safety events for {0} in this period.","{0} uchun bu davrda safety hodisasi yo‘q.","У {0} нет событий безопасности за этот период."],
+ vu_days:["{0} of {1} days had events","{1} kunning {0} tasida hodisa bo‘lgan","дней с событиями: {0} из {1}"],
+ vu_byday:["By day","Kunlar bo‘yicha","По дням"],
+ vu_pdf:["Download PDF","PDF yuklab olish","Скачать PDF"],
+ vu_max:["Up to 31 days at a time.","Bir safar ko‘pi bilan 31 kun.","За раз не больше 31 дня."],
+ vu_pickd:["Pick the dates above.","Yuqorida sanalarni tanlang.","Выберите даты выше."],
+ vu_now:["Driver now: {0}","Hozirgi haydovchi: {0}","Сейчас за рулём: {0}"],
+ vu_open:["Show all its events","Barcha hodisalarini ko‘rsatish","Показать все события"]
+});
+/* "Most events — trucks / drivers": the name is a button that opens that unit's (driver's) events */
+function vuTopA(k,un){if(un){const x=(DB.trucks||[]).find(x=>String(x.num)==String(k));return x?` data-a="vuPick" data-k="t" data-id="${esc(x.id)}" class="vulk" title="${esc(t("vu_open"))}"`:""}
+ return ` data-a="vuPick" data-k="d" data-n="${esc(k)}" class="vulk" title="${esc(t("vu_open"))}"`}
+const vuNm=x=>String(x||"").replace(/\s+/g," ").trim().toLowerCase();
+const vuYmd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const vuLast=rg=>new Date(+rg[1]-1);   // a period that ends exactly at midnight (Yesterday) ends on the day before
+const vuFmt=d=>d.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+const vuPeriod=(rg,sep)=>{const a=vuFmt(rg[0]),b=vuFmt(vuLast(rg));return a==b?a:a+sep+b};
+/* what vpLoad asks the server for besides the period: one unit (or one driver) */
+const vuKey=()=>PG.vu?"|"+PG.vu.t+":"+(PG.vu.t=="t"?PG.vu.id:vuNm(PG.vu.n)):"";
+const vuQuery=()=>PG.vu?(PG.vu.t=="t"?"&unit="+encodeURIComponent(PG.vu.id):"&drv="+encodeURIComponent(PG.vu.n)):"";
+function vuDays(rg){const out=[],d=new Date(rg[0].getFullYear(),rg[0].getMonth(),rg[0].getDate()),end=vuLast(rg);
+ for(let i=0;i<40&&d<=end;i++){out.push({k:vuYmd(d),d:new Date(d)});d.setDate(d.getDate()+1)}return out}
+/* units (the number, the end of the VIN, the plate) and drivers that match what was typed — only those of the company picked at the top */
+function vuFind(q0){const q=vuNm(q0);if(!q)return null;
+ const rank=x=>{const n=vuNm(x.num);return n==q?0:n.startsWith(q)?1:n.includes(q)?2:vuNm(x.vin).endsWith(q)||vuNm(x.plate).includes(q)?3:9};
+ const units=(DB.trucks||[]).filter(x=>String(x.num||"").trim()).map(x=>[rank(x),x]).filter(o=>o[0]<9).sort((a,b)=>a[0]-b[0]||natCmp(a[1].num,b[1].num)).map(o=>o[1]);
+ const names=new Map();(DB.drivers||[]).forEach(d=>{const n=String(d.name||"").trim();if(n&&!names.has(vuNm(n)))names.set(vuNm(n),{n,truck:d.truck||""})});
+ ((PG.vr&&PG.vr.events)||[]).forEach(e=>{const n=String(e.driver||"").trim();if(n&&!names.has(vuNm(n)))names.set(vuNm(n),{n,truck:""})});
+ const drivers=[...names.entries()].filter(([k])=>k.includes(q)).map(([k,o])=>o).sort((a,b)=>natCmp(a.n,b.n));
+ let oth=[];if(!units.length&&!drivers.length){const mine=new Set((DB.trucks||[]).map(x=>x.id));oth=(RD().trucks||[]).filter(x=>!mine.has(x.id)&&vuNm(x.num).includes(q))}
+ return{units,drivers,oth}}
+function vuSug(){const q=String(PG.vuq||"").trim();if(!q)return"";const F=vuFind(q);
+ const row=(a,main,sub)=>`<button type="button" class="vus" ${a}><b>${main}</b>${sub?`<span class="mu">${sub}</span>`:""}</button>`;
+ let h="";
+ if(F.units.length)h+=`<div class="vuh">${t("vu_units")}</div>`+F.units.slice(0,8).map(x=>{const c=compOf(x.company),dn=drvLabel(x.id);
+  return row(`data-a="vuPick" data-k="t" data-id="${esc(x.id)}"`,esc(x.num),(c?`<span class="dt" style="background:${esc(c.c||"#888")}"></span>${esc(c.n)}`:"")+(dn?`<span style="margin-left:${c?8:0}px">${c?"· ":""}${esc(dn)}</span>`:""))}).join("")
+  +(F.units.length>8?`<div class="mu" style="padding:7px 14px;border-top:1px solid var(--ln);font-size:calc(12px*var(--fz,1))">${t("pgq_more",F.units.length-8)}</div>`:"");
+ if(F.drivers.length)h+=`<div class="vuh">${t("vu_drvs")}</div>`+F.drivers.slice(0,6).map(d=>row(`data-a="vuPick" data-k="d" data-n="${esc(d.n)}"`,esc(d.n),d.truck?esc(truckNum(d.truck)):"")).join("");
+ if(!h)h=`<div style="padding:12px 14px"><b style="color:var(--rd)">${t("vu_nf",esc(q))}</b>${F.oth.length?`<div class="mu" style="margin-top:4px">${t("pgq_oth",F.oth.slice(0,4).map(x=>esc(x.num)+" ("+esc((compOf(x.company)||{}).n||"–")+")").join(", "))}</div>`:""}</div>`;
+ return `<div class="card" id="vusug" style="margin:0 0 14px;overflow:hidden">${h}</div>`}
+/* the search box, what is picked, and under them the matches */
+function vuBar(){const u=PG.vu,q=String(PG.vuq||""),c=u&&u.t=="t"?compOf(u.co):null;
+ const chip=u?`<span class="tg vuc">${ic(u.t=="t"?"truck":"user",14)}<b>${esc(u.n)}</b>${c?`<span class="mu" style="display:inline-flex;align-items:center;font-weight:400"><span class="dt" style="background:${esc(c.c||"#888")}"></span>${esc(c.n)}</span>`:""}<button type="button" class="vux" data-a="vuClear" title="${esc(t("vu_clr"))}" aria-label="${esc(t("vu_clr"))}">${ic("x",13)}</button></span>`:"";
+ return `<div class="row" style="margin:0 0 12px;gap:10px;align-items:center"><div class="gs" style="flex:1 1 260px;max-width:420px;width:auto;display:block">${ic("srch",15)}<input id="vuq" data-i="vuq" data-enter="vuEnter" autocomplete="off" value="${esc(q)}" placeholder="${esc(t("vu_ph"))}" aria-label="${esc(t("vu_ph"))}" style="padding-right:32px"><button type="button" id="vuqx" data-a="vuQClr" aria-label="${esc(t("pgq_clear"))}" title="${esc(t("pgq_clear"))}" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);width:24px;height:24px;border:0;background:transparent;color:var(--mu);cursor:pointer;display:${q?"flex":"none"};align-items:center;justify-content:center;padding:0">${ic("x",14)}</button></div>${chip}</div><div id="vusugw">${vuSug()}</div>`}
+function vuUpd(){const w=$("#vusugw");if(w)w.innerHTML=scoped(vuSug);   /* typed outside a page draw: keep to the company picked at the top */
+ const x=$("#vuqx");if(x)x.style.display=String(PG.vuq||"")?"flex":"none"}
+I.vuq=el=>{PG.vuq=el.value;vuUpd()};
+A.vuQClr=()=>{PG.vuq="";vuUpd();const i=$("#vuq");if(i){i.value="";i.focus()}};
+A.vuEnter=()=>{const b=$("#vusugw [data-a=vuPick]");if(b)A.vuPick(b)};
+A.vuPick=el=>{if(el.dataset.k=="t"){const x=byId(DB.trucks,el.dataset.id);if(!x)return;PG.vu={t:"t",id:x.id,n:String(x.num),co:x.company||""}}else{const n=String(el.dataset.n||"").trim();if(!n)return;PG.vu={t:"d",n}}
+ PG.vuq="";PG.vty="";PG.vrKey=null;vpLoad();try{const c=$("#c");if(c&&c.scrollTo)c.scrollTo({top:0});window.scrollTo(0,0)}catch(e){}};
+A.vuClear=()=>{PG.vu=null;PG.vty="";PG.vrKey=null;vpLoad()};
+/* the dates: both boxes are read together, so a period picked with the chips can be changed by one date */
+C.vuDate=()=>{const a=$("#vuA"),b=$("#vuB");PG.vpA=a?a.value:"";PG.vpB=b?b.value:"";PG.vp="c";PG.vrKey=null;vpLoad()};
+/* everything one unit (or driver) did in the period: numbers, by type, by day, who, and every event */
+function vuBody(R,rg,u,tr,co){const isU=u.t=="t",E0=R.events||[],ty=PG.vty||"",E=ty?E0.filter(e=>e.labels.includes(ty)):E0,cnt={};
+ E0.forEach(e=>e.labels.forEach(l=>cnt[l]=(cnt[l]||0)+1));
+ const days=vuDays(rg),dc={};E.forEach(e=>{const k=vuYmd(new Date(e.time));dc[k]=(dc[k]||0)+1});
+ const act=days.filter(d=>dc[d.k]).length,mx=Math.max(1,...days.map(d=>dc[d.k]||0)),lab=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);
+ const who={};E.forEach(e=>{const k=isU?String(e.driver||"").trim():String(e.num||e.vehicle||"").trim();if(k)who[k]=(who[k]||0)+1});
+ const whoL=Object.entries(who).sort((a,b)=>b[1]-a[1]||natCmp(a[0],b[0])).slice(0,8),n=E.length,dn=isU&&tr?drvLabel(tr.id):"";
+ const title=`<b style="font-size:calc(20px*var(--fz,1))">${esc(u.n)}</b>`+(co?` <span class="mu" style="display:inline-flex;align-items:center;margin-left:6px"><span class="dt" style="background:${esc(co.c||"#888")}"></span>${esc(co.n)}</span>`:"");
+ const sub=`${esc(vuPeriod(rg," – "))} · ${n==1?t("vu_cnt1"):t("vu_cnt",n)}${E0.length?` · ${t("vu_days",act,days.length)}`:""}${dn?` · ${t("vu_now",esc(dn))}`:""}${R.cached?` · ${t("vr_cached",agoTxt(Date.parse(R.cached)))}`:""}`;
+ const btns=`<button class="b bp" data-a="vuPdf">${ic("file",14)} ${t("vu_pdf")}</button><button class="b" data-a="vuCsv">${ic("dl",14)} CSV</button>`;
+ const chips=`<div class="row" style="gap:6px;margin:0 0 14px;flex-wrap:wrap"><button class="tg vty ${ty?"":"on"}" data-a="vpTy" data-v="">${t("all")} · ${E0.length}</button>${lab.map(([l,c])=>`<button class="tg vty ${ty==l?"on":""}" data-a="vpTy" data-v="${esc(l)}">${esc(l)} · ${c}</button>`).join("")}</div>`;
+ const bars=`<div class="vul">${t("vu_byday")}</div><div class="vudw">${days.map((d,i)=>{const c=dc[d.k]||0,h=c?Math.max(6,Math.round(56*c/mx)):2,tx=d.d.toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"});
+  return `<div class="vud" title="${esc(tx)}: ${c}"><span>${c||""}</span><i style="height:${h}px${c?"":";opacity:.3"}"></i><em>${(i==0||d.d.getDate()==1?d.d.toLocaleDateString([],{month:"short"})+" ":"")+d.d.getDate()}</em></div>`}).join("")}</div>`;
+ const wh=whoL.length?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:14px"><span class="mu">${t(isU?"vu_drvs":"vu_units")}:</span>${whoL.map(([k,c])=>`<span class="tg">${esc(k)} · ${c}</span>`).join("")}</div>`:"";
+ const tbl=E.length?`<div class="tw"><table><tr><th>${t("vr_time")}</th><th>${isU?t("vr_drv"):t("vr_unit")}</th><th>${t("vr_ev")}</th><th>${t("vr_loc")}</th><th>${t("vr_vid")}</th></tr>${E.map(e=>`<tr><td style="white-space:nowrap">${esc(new Date(e.time).toLocaleString([],{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}</td><td>${isU?esc(e.driver||"–"):(e.truck?`<button class="lnk" data-a="tvOpen" data-id="${esc(e.truck)}"><b>${esc(e.num)}</b></button>`:esc(e.vehicle||"–"))}</td><td>${e.labels.length?e.labels.map(l=>`<span class="tg" style="color:var(--rd)">${esc(l)}</span>`).join(" "):"–"}${e.g!=null?` <span class="mu">${(+e.g).toFixed(2)} g</span>`:""}</td><td>${e.lat!=null?`<a class="lnk" href="https://www.google.com/maps?q=${e.lat},${e.lng}" target="_blank" rel="noopener noreferrer">${ic("pin",12)} ${t("vr_map")}</a>`:"–"}</td><td>${e.video?`<a class="lnk" href="${esc(e.video)}" target="_blank" rel="noopener noreferrer">${ic("eye",12)} ${t("vr_vid")}</a>`:"–"}</td></tr>`).join("")}</table></div>`:"";
+ return `${(R.errors||[]).map(e=>`<div class="note er" style="margin:0 0 12px">${esc(e.acc)}: ${esc(tlErr(e.err))}</div>`).join("")}<div class="card" style="margin-bottom:14px"><div class="ch" style="align-items:flex-start;gap:12px"><div style="min-width:0;flex:1 1 280px">${title}<div class="mu" style="margin-top:3px">${sub}</div></div><div class="row" style="gap:8px">${btns}</div></div>${E0.length?`<div style="padding:0 16px 16px">${chips}${bars}${wh}</div>`:`<div style="padding:0 16px 16px;color:var(--gn)"><b>✓ ${t("vu_none",esc(u.n))}</b></div>`}</div>${tbl?`<div class="card">${tbl}</div>`:""}`}
+function vuPage(){const u=PG.vu,R=PG.vr,rg=vpRange();if(!PG.vp){PG.vp="today";setTimeout(vpLoad,0)}
+ const p=PG.vp||"today",opts=[["today",t("v_today")],["yest",t("v_yest")],["3",t("v_3")],["7",t("v_7")],["c",t("v_c")]],tr=u.t=="t"?(byId(DB.trucks,u.id)||byId(RD().trucks,u.id)):null,co=tr&&compOf(tr.company);
+ const dA=p=="c"?(PG.vpA||""):rg?vuYmd(rg[0]):"",dB=p=="c"?(PG.vpB||""):rg?vuYmd(vuLast(rg)):"";
+ const tools=`<div class="row" style="margin-bottom:14px">${sgH(opts,p,"vpSet")}<input type="date" id="vuA" data-c="vuDate" value="${dA}" style="width:150px" aria-label="from"><span class="mu">${t("iv_to")}</span><input type="date" id="vuB" data-c="vuDate" value="${dB}" style="width:150px" aria-label="to"><button class="bi" data-a="vpRe" title="${esc(t("refresh"))}" aria-label="${esc(t("refresh"))}">${ic("refresh",15)}</button><span class="mu" style="font-size:calc(12px*var(--fz,1))">${t("vu_max")}</span></div>`;
+ const msg=h=>`<div class="card">${h}</div>`;
+ let main;
+ if(!rg)main=msg(`<div class="mu" style="padding:28px;text-align:center">${t("vu_pickd")}</div>`);
+ else if(!R||R.busy)main=msg(`<div class="mu" style="padding:28px;text-align:center">${t("vr_load")}</div>`);
+ else if(R.err)main=msg(`<div class="note er" style="margin:14px">${t(R.err)}</div>`);
+ else if(!R.accounts)main=msg(empty("shield",t("sa_noacc")));
+ else main=vuBody(R,rg,u,tr,co);
+ return `<div class="pg n"><h1 style="font-size:calc(20px*var(--fz,1));margin:4px 0 6px">${t("violations")}</h1><p class="mu" style="margin:0 0 14px">${t("v_note")}</p>${vuBar()}${tools}${main}</div>`}
+{const _vu=PAGES.violations;PAGES.violations=()=>{
+ if(PG.vu&&PG.vu.t=="t"&&PG.vu.co&&vpCo()&&PG.vu.co!=vpCo()){PG.vu=null;PG.vty="";PG.vrKey=null;setTimeout(vpLoad,0)}   // the company picked at the top does not have this unit
+ if(!PG.vu){const h=_vu(),i=h.indexOf("</p>");return i>0?h.slice(0,i+4)+vuBar()+h.slice(i+4):vuBar()+h}
+ if(PG.vp&&PG.vr&&!PG.vr.busy&&(PG.vrCo||"")!=vpCo()){PG.vrKey=null;setTimeout(vpLoad,0)}   // the company picked at the top changed: load that company's events
+ return vuPage()}}
+/* the PDF of one unit (or driver) for the dates: numbers first, then every event */
+function vuPdfDays(doc,rows){const n=rows.length;if(n<2)return;
+ const mx=Math.max(1,...rows.map(r=>r[1])),ch=80,gap=n>20?2:4,bw=Math.min(30,(doc.W-2*doc.M-gap*(n-1))/n),step=n>24?3:n>14?2:1;
+ doc.need(ch+64);doc.text("By day",doc.M,11,{b:1});doc.y-=8;doc.hr();doc.y-=16;const base=doc.y-ch;
+ rows.forEach(([d,v],i)=>{const h=v?Math.max(2,ch*v/mx):.8,x=doc.M+i*(bw+gap);doc.rect(x,base,bw,h,v?BARC[0]:"#d5d8e0");const sv=doc.y;
+  if(v){doc.y=base+h+3;doc.text(String(v),x+bw/2,7.5,{center:1,b:1})}
+  if(i%step==0||i==n-1){doc.y=base-11;doc.text(d.toLocaleDateString("en-US",{month:"short",day:"numeric"}),x+bw/2,7,{center:1,c:"#555555"})}doc.y=sv});
+ doc.y=base-38}
+function vuPdf(E,info){
+ const doc=PDFDoc().page(),tot=E.length,isU=info.isU,evC={},byW={},byDay={};
+ E.forEach(e=>{(e.labels&&e.labels.length?e.labels:["Other"]).forEach(l=>evC[l]=(evC[l]||0)+1);
+  const w=isU?String(e.driver||"").trim():String(e.num||e.vehicle||"").trim();if(w)byW[w]=(byW[w]||0)+1;
+  const k=vuYmd(new Date(e.time));byDay[k]=(byDay[k]||0)+1});
+ const lab=Object.entries(evC).sort((a,b)=>b[1]-a[1]),who=Object.entries(byW).sort((a,b)=>b[1]-a[1]||natCmp(a[0],b[0])),act=info.days.filter(d=>byDay[d.k]).length,noW=tot-who.reduce((s,r)=>s+r[1],0),foot="TOPGFLEET · Violation Report · "+(isU?"Unit ":"Driver ")+info.label;
+ doc.text("Violation Report - "+(isU?"Unit ":"Driver ")+info.label,doc.M,20,{b:1});doc.y-=18;
+ doc.text(doc.fit("TOPGFLEET  ·  "+(info.co?info.co+"  ·  ":"")+info.period+(info.ty?"  ·  only "+info.ty:"")+"  ·  made "+new Date().toLocaleString("en-US"),doc.W-2*doc.M,9),doc.M,9,{c:"#777777"});doc.y-=22;
+ const kp=[["Violations",String(tot)],["Days with events",act+" of "+info.days.length],[isU?"Drivers named":"Trucks",String(who.length)],["Event types",String(lab.length)]],kw=(doc.W-2*doc.M-3*10)/4;
+ kp.forEach(([k,v],i)=>{const x=doc.M+i*(kw+10);doc.rect(x,doc.y-30,kw,44,"#f3f4f8");const sv=doc.y;doc.y=sv-2;doc.text(k,x+10,8,{c:"#777777"});doc.y=sv-20;doc.text(v,x+10,13,{b:1});doc.y=sv});doc.y-=52;
+ if(!tot){doc.text("No safety events were recorded for this "+(isU?"unit":"driver")+" in this period.",doc.M,11,{b:1,c:"#1a7f37"});doc.y-=18;
+  doc.text(doc.fit("Source: the telematics safety events loaded by TOPGFLEET on "+new Date().toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})+".",doc.W-2*doc.M,8.5),doc.M,8.5,{c:"#777777"});return doc.bytes(foot)}
+ doc.text(doc.fit("Most frequent: "+lab[0][0]+" with "+lab[0][1]+" ("+Math.round(lab[0][1]/tot*100)+"% of all).",doc.W-2*doc.M,9),doc.M,9,{c:"#333333"});doc.y-=13;
+ if(who[0]){doc.text(doc.fit((isU?"Most events with driver: ":"Most events on truck: ")+who[0][0]+" ("+who[0][1]+").",doc.W-2*doc.M,9),doc.M,9,{c:"#333333"});doc.y-=13}
+ if(isU&&noW){doc.text(noW+" of "+tot+" events have no driver named by the telematics.",doc.M,8.5,{c:"#777777"});doc.y-=13}
+ doc.y-=9;
+ pdfHBars(doc,"What happened (by event type)",lab,n=>String(n));
+ vuPdfDays(doc,info.days.map(d=>[d.d,byDay[d.k]||0]));
+ if(who.length)pdfHBars(doc,isU?"By driver - who was driving":"By truck",who.slice(0,12),n=>String(n));
+ const cx=isU?[doc.M,doc.M+118,doc.M+250]:[doc.M,doc.M+118,doc.M+190],head=()=>{doc.rect(doc.M-4,doc.y-5,doc.W-2*doc.M+8,16,"#eef0f6");doc.text("Time",cx[0],8.5,{b:1});doc.text(isU?"Driver":"Truck",cx[1],8.5,{b:1});doc.text("Event",cx[2],8.5,{b:1});doc.text("Location",doc.W-doc.M,8.5,{right:1,b:1});doc.y-=17};
+ doc.page();doc.text("All "+tot+" events",doc.M,14,{b:1});doc.y-=22;head();
+ E.forEach(e=>{if(doc.y-14<doc.M+16){doc.page();head()}
+  const tm=e.time?new Date(e.time).toLocaleString("en-US",{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"",w2=isU?String(e.driver||"-"):String(e.num||e.vehicle||"-");
+  doc.text(tm,cx[0],8.5,{c:"#555555"});doc.text(doc.fit(w2,cx[2]-cx[1]-6,8.5,isU?0:1),cx[1],8.5,{b:isU?0:1,c:isU&&!e.driver?"#999999":"#111111"});
+  doc.text(doc.fit((e.labels||[]).join(", ")+(e.g!=null&&+e.g>0?"  "+(+e.g).toFixed(2)+" g":""),doc.W-doc.M-cx[2]-110,8.5),cx[2],8.5,{c:"#c0392b"});
+  doc.text(e.lat!=null&&e.lng!=null?(+e.lat).toFixed(4)+", "+(+e.lng).toFixed(4):"",doc.W-doc.M,8.5,{right:1,c:"#777777"});doc.y-=13});
+ return doc.bytes(foot)}
+function vuExport(kind){closePops();const u=PG.vu,R=PG.vr,rg=vpRange();if(!u||!rg||!R||R.busy||R.err||!R.accounts)return toast(t("pdf_empty"),"er");
+ const E=vpRows(),isU=u.t=="t",tr=isU?(byId(DB.trucks,u.id)||byId(RD().trucks,u.id)):null,co=tr&&compOf(tr.company),
+  nm=String(u.n).replace(/[^A-Za-z0-9._-]+/g,"-").replace(/^-+|-+$/g,"")||(isU?"unit":"driver"),dd=vuYmd(rg[0])+"_"+vuYmd(vuLast(rg));
+ if(kind=="csv"){if(!E.length)return toast(t("pdf_empty"),"er");
+  return download("violations-"+nm+"-"+dd+".csv",csv([t("vr_time"),t("vr_unit"),t("tr_comp"),t("vr_drv"),t("vr_ev"),"Lat","Lng"],E.map(e=>[e.time,e.num||e.vehicle||"",(compOf(vrCoOf(e))||{}).n||"",e.driver||"",e.labels.join(";"),e.lat??"",e.lng??""])))}
+ saveBlob("violations-"+nm+"-"+dd+".pdf",vuPdf(E,{isU,label:String(u.n),co:co?co.n:"",period:vuPeriod(rg," - "),ty:PG.vty||"",days:vuDays(rg)}),"application/pdf")}
+A.vuPdf=()=>vuExport("pdf");A.vuCsv=()=>vuExport("csv");
+/* <<< v6:vu1 */
 boot();
 </script></body></html>
