@@ -2446,9 +2446,9 @@ Object.assign(D,{pacc_lv_none:["No access","Ruxsat yo‘q","Нет доступ�
 pacc_deny:["You don’t have access to do this. This section is read only for you.","Sizda bu amalga ruxsat yo‘q. Bu bo‘lim siz uchun faqat o‘qish.","У вас нет доступа к этому действию. Раздел только для чтения."],
 pacc_banner:["Read only: you can look at this section but not change anything in it.","Faqat o‘qish: bu bo‘limni ko‘rasiz, lekin hech narsani o‘zgartira olmaysiz.","Только чтение: раздел можно смотреть, но нельзя ничего менять."],
 pacc_md_s:["Choose for each person: No access, Only read (can look, cannot change) or Can edit. Saved at once.","Har odam uchun tanlang: Ruxsat yo‘q, Faqat o‘qish (ko‘radi, o‘zgartira olmaydi) yoki Tahrirlay oladi. Darrov saqlanadi.","Для каждого выберите: Нет доступа, Только чтение (смотрит, не меняет) или Может менять. Сохраняется сразу."]});
-const RO_A=/^(rpMdV|ptuPick|ptuEnter|ptuClose|ptuPdf|ptuChk|sfOpenInv|sfRepSee|vpSet|vpRe|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivDrill|ivHist|ivClearAll|pgUn|vpGrp|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView|thOpen|thNav|thK|thMore|thClr|dtPick|dtZoom|dtPan|dtPlay|dtDay|dtRef|dtStop|dtVid|vlTrDayNav)$/;
+const RO_A=/^(rpMdV|pgqClear|ptuPick|ptuEnter|ptuClose|ptuPdf|ptuChk|sfOpenInv|sfRepSee|vpSet|vpRe|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivDrill|ivHist|ivClearAll|pgUn|vpGrp|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView|thOpen|thNav|thK|thMore|thClr|dtPick|dtZoom|dtPan|dtPlay|dtDay|dtRef|dtStop|dtVid|vlTrDayNav)$/;
 const RO_C=/^(ivF|tlF|inF|trSort|ivSel|ivAll|ivDate|vpDate|advComp|tgF|thFrom|thTo|dtDate|dtSp|vlTrDay)$/;
-const RO_I=/^(vsI|ptq|trq|tlq|iq|gq|drQ|dcQ|hdQ|inQ|ivQ|ivUnit|vnQ|vnQ0|vnN0|vnPlQ|tgF|thQ)$/;
+const RO_I=/^(vsI|ptq|pgq|trq|tlq|iq|gq|drQ|dcQ|hdQ|inQ|ivQ|ivUnit|vnQ|vnQ0|vnN0|vnPlQ|tgF|thQ)$/;
 function roBlock(re,name,more){if(!aiSrv()||USER.owner)return false;const vw=USER.role=="viewer";if(vw?V=="profile":pageMode(V)!="read")return false;if(re.test(name)||(more&&more.test(name)))return false;toast(t(vw?"vw_deny":"pacc_deny"),"er");return true}
 function roGuard(name,kind){return roBlock(kind=="c"?RO_C:kind=="i"?RO_I:RO_A,name,typeof USER!="undefined"&&USER&&USER.role=="viewer"?(kind=="c"?RO_VC:kind=="i"?RO_VI:RO_VA):null)}
 const roBanner=()=>`<div class="note" style="margin:0 0 12px;grid-column:auto">${ic("eye",14)} ${t("pacc_banner")}</div>`;
@@ -4185,14 +4185,16 @@ const ptAgo=ms=>{if(!ms)return"–";const m=Math.round((Date.now()-ms)/60000);re
 const ptTagH=g=>(g.tags||[]).length?`${(g.tags||[]).map(x=>`<span class="tg" style="color:var(--ac);border-color:var(--ac)">${esc(x.u?"@"+x.u:x.n||x.id)}</span>`).join(" ")} <small class="mu">${t("pg_man")}</small>`:(g.sug||[]).length?`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${(g.sug||[]).map(x=>esc(x.u?"@"+x.u:x.n||x.id)).join(", ")} · ${t("pg_sug")}</span>`:`<span style="color:var(--am);font-size:calc(12px*var(--fz,1))">${t("pg_none")}</span>`;
 PAGES.ptigrp=()=>{const s=ptS();ptLoad();const data=s.data,ed=canInt(),all=((data||{}).groups||[]),ign=all.filter(x=>x.ign),G=all.filter(x=>!x.ign||s.showIgn),T=DB.trucks.filter(x=>!x.archived&&(!pgCo()||x.company==pgCo())),on=T.filter(x=>x.tg),off=T.filter(x=>!x.tg).sort((a,b)=>natCmp(a.num,b.num));
  const vis=G.filter(x=>{const tr=x.truck&&byId(DB.trucks,x.truck);return pgShow(x,tr,ed)}).sort((a,b)=>{const ta=a.truck&&byId(DB.trucks,a.truck),tb=b.truck&&byId(DB.trucks,b.truck);return (!ta)-(!tb)||natCmp(ta?ta.num:a.title,tb?tb.num:b.title)});
+ const Q=pgFind(all,T,ed),vq=Q.on?Q.groups:vis,qa=!data&&typeof SERVER!="undefined"&&SERVER?"":pgqAns(Q,ed);
  const row=x=>{const tr=x.truck&&byId(DB.trucks,x.truck)&&byId(DB.trucks,x.truck).tg==x.chat?byId(DB.trucks,x.truck):null,co=tr&&compOf(tr.company);
   return `<tr class="rw" ${x.ign?'style="opacity:.55"':""}><td><b>${esc(x.alias||x.title||"–")}</b>${x.alias&&x.title?`<div class="mu" style="font-size:calc(11px*var(--fz,1))">${esc(x.title)}</div>`:""}<div class="mu" style="font-size:calc(11px*var(--fz,1))"><code>${esc(x.chat)}</code></div></td>
 <td>${co?tag(co.n,co.c):`<span class="mu">–</span>`}</td><td>${tr?`<b data-a="openTruck2" data-id="${tr.id}" style="cursor:pointer">${esc(tr.num)}</b>`:(()=>{const sg=ed&&ptSuggest(x.alias||x.title);return sg?`<button class="b bs bp" data-a="pgLink" data-c2="${esc(x.chat)}" data-t="${sg.id}">${ic("link",12)} ${t("pg_link",esc(sg.num))}</button>`:`<span style="color:var(--am)">${t("pt_pick")}</span>`})()}</td><td>${ptTagH(x)}</td>
 <td>${x.title?`<span style="color:var(--gn)">${ic("check",12)} ${t("pg_in")}</span>`:`<span class="mu">${t("pg_notseen")}</span>`}</td><td class="mu">${ptAgo(x.at)}</td>
 <td style="text-align:right;white-space:nowrap">${ed?(x.ign?`<button class="b bs" data-a="pgUnhide" data-c2="${esc(x.chat)}">${t("pg_unhide")}</button>`:`<button class="b bs" data-a="pgEdit" data-c2="${esc(x.chat)}">${ic("pen",13)} ${t("pg_edit")}</button>`):""}</td></tr>`};
- return `<div class="pg w"><div class="row" style="margin:4px 0 14px;flex-wrap:wrap;gap:10px"><h1 style="margin:0;font-size:calc(20px*var(--fz,1));flex:1">${t("ptigrp")}</h1>${ed&&data&&data.bot?`<a class="b bp" href="https://t.me/${esc(data.bot)}?startgroup=true" target="_blank" rel="noopener">${ic("plus",14)} ${t("pg_addbot")}</a>`:""}${ed?`<button class="b" data-a="pgAdd">${ic("plus",14)} ${t("pt_addg")}</button>`:""}</div>
+ return `<div class="pg w"><div class="row" style="margin:4px 0 14px;flex-wrap:wrap;gap:10px"><h1 style="margin:0;font-size:calc(20px*var(--fz,1))">${t("ptigrp")}</h1>${pgqBar()}<span style="flex:1 1 0"></span>${ed&&data&&data.bot?`<a class="b bp" href="https://t.me/${esc(data.bot)}?startgroup=true" target="_blank" rel="noopener">${ic("plus",14)} ${t("pg_addbot")}</a>`:""}${ed?`<button class="b" data-a="pgAdd">${ic("plus",14)} ${t("pt_addg")}</button>`:""}</div>
+${qa}
 <div class="stt"><div><b>${vis.filter(x=>x.truck).length}</b><small>${t("pg_t")}</small></div><div><b style="color:var(--gn)">${on.length} / ${T.length}</b><small>${t("pg_with")}</small></div><div><b style="color:var(--rd)">${off.length}</b><small>${t("pg_without")}</small></div><div><b>${vis.filter(x=>x.truck&&(x.tags||[]).length).length}</b><small>${t("pg_tagged")}</small></div></div>
-${pgcNote(G,ed)}${!data&&typeof SERVER!="undefined"&&SERVER?`<div class="card cp mu">${t("pt_load")}</div>`:`<div class="card tw pgt" style="margin-top:12px"><table style="min-width:980px"><tr><th>${t("pg_grp")}</th><th>${t("tr_comp")}</th><th>${t("pg_unit")}</th><th>${t("pg_drv")}</th><th>${t("pg_bot")}</th><th>${t("pg_last")}</th><th></th></tr>${vis.map(row).join("")||`<tr><td colspan="7">${empty("users",t("pt_none"))}</td></tr>`}</table></div><div class="pgcards">${vis.map(pgCard).join("")||`<div class="card cp">${empty("users",t("pt_none"))}</div>`}</div>
+${pgcNote(G,ed)}${!data&&typeof SERVER!="undefined"&&SERVER?`<div class="card cp mu">${t("pt_load")}</div>`:`${Q.on&&!vq.length?"":`<div class="card tw pgt" style="margin-top:12px"><table style="min-width:980px"><tr><th>${t("pg_grp")}</th><th>${t("tr_comp")}</th><th>${t("pg_unit")}</th><th>${t("pg_drv")}</th><th>${t("pg_bot")}</th><th>${t("pg_last")}</th><th></th></tr>${vq.map(row).join("")||`<tr><td colspan="7">${empty("users",t("pt_none"))}</td></tr>`}</table></div><div class="pgcards">${vq.map(pgCard).join("")||`<div class="card cp">${empty("users",t("pt_none"))}</div>`}</div>`}
 ${ed&&ign.length?`<div style="margin-top:8px"><button class="lnk" data-a="pgIgn">${s.showIgn?t("pg_ign_hide"):t("pg_ign_show",ign.length)}</button></div>`:""}`}
 <div class="card cp" style="margin-top:16px"><div class="lbl">${t("pg_without")} — ${off.length}</div><div class="bd" style="flex-wrap:wrap;gap:6px">${off.map(x=>`<span class="tg" data-a="openTruck2" data-id="${x.id}" style="cursor:pointer">${esc(String(x.num).replace(/\s*[-–].*$/,""))}</span>`).join("")||`<span class="mu">–</span>`}</div>${off.length?`<div class="mu" style="font-size:calc(12px*var(--fz,1));margin-top:10px">${t("pt_conn_h")}</div>`:""}</div>
 ${ed?`<div class="note" style="margin-top:12px;font-size:calc(12px*var(--fz,1))">${t("pt_priv")}</div>`:""}</div>`};
@@ -8927,5 +8929,66 @@ function ptuPdf(tr){const W=612,Mg=40,R=W-Mg,doc=PDFDoc(612,792),GREY="#6b7280",
  return doc.bytes(`TOPGFLEET · PTI history · ${asc(num)} · ${tz}`)}
 A.ptuPdf=async()=>{const tr=byId(DB.trucks,rpS().u);if(!tr)return;await ptWhyEnsure(ptuWeeks(tr).slice(0,4));saveBlob(`PTI-history-${ptuNum(tr).replace(/\W+/g,"_")}.pdf`,ptuPdf(tr),"application/pdf")};
 /* <<< v6:ptu1 */
+/* >>> v6:pgs1 */
+/* ---------- PTI Groups: "is there a group for this unit / driver / group name?" ---------- */
+Object.assign(D,{
+ pgq_ph:["Search unit, driver or group…","Unit, driver yoki guruh qidirish…","Поиск юнита, водителя или группы…"],
+ pgq_clear:["Clear the search","Qidiruvni tozalash","Очистить поиск"],
+ pgq_ok:["Group connected","Guruh ulangan","Группа подключена"],
+ pgq_none:["No group for this unit","Bu unitga guruh yo‘q","У этого юнита нет группы"],
+ pgq_cand:["A group named “{0}” exists but is not connected to this unit","“{0}” nomli guruh bor, lekin bu unitga ulanmagan","Группа «{0}» есть, но не подключена к этому юниту"],
+ pgq_id:["Connected by id {0}, but the bot has not seen this group yet","{0} ID bilan ulangan, lekin bot bu guruhni hali ko‘rmagan","Подключена по id {0}, но бот эту группу ещё не видел"],
+ pgq_nf:["No group and no unit found for “{0}”","“{0}” bo‘yicha guruh ham, unit ham topilmadi","По «{0}» не найдено ни группы, ни юнита"],
+ pgq_cnt:["{0} groups found","{0} ta guruh topildi","Найдено групп: {0}"],
+ pgq_oth:["Not in the company you picked. Found in: {0}. Choose All companies to see it.","Siz tanlagan company’da yo‘q. Topilgan joyi: {0}. Ko‘rish uchun All companies ni tanlang.","Нет в выбранной компании. Найдено: {0}. Выберите All companies."],
+ pgq_more:["and {0} more units: type more of the number","va yana {0} ta unit: raqamni to‘liqroq yozing","и ещё юнитов: {0}. Введите номер полнее"]
+});
+const pgqToks=q=>String(q||"").trim().toLowerCase().split(/\s+/).filter(Boolean);
+/* page() draws inside scoped(): DB then holds only the picked company, RD() is the whole data */
+const pgqDrv=tr=>RD().drivers.filter(d=>d.truck==tr.id).map(d=>d.name).filter(Boolean);
+/* the unit a group is really connected to (the group and the unit agree) */
+const pgqLinked=x=>{const tr=x.truck&&byId(DB.trucks,x.truck);return tr&&tr.tg==x.chat?tr:null};
+/* everything a person can type to find a group: its names, the unit it belongs to (or the number in its name), the unit's drivers, the driver tags */
+function pgqHay(x){const tr=x.truck&&byId(DB.trucks,x.truck),sg=!tr&&ptSuggest(x.alias||x.title);
+ return [x.alias,x.title,tr&&tr.num,tr&&pgqDrv(tr).join(" "),sg&&sg.num,(x.tags||[]).map(g=>[g.n,g.u,g.id].join(" ")).join(" "),(x.sug||[]).map(g=>[g.n,g.u].join(" ")).join(" ")].filter(Boolean).join(" ").toLowerCase()}
+/* every word must be found; a long number also finds the chat id of the group */
+const pgqHit=(hay,chat,toks)=>toks.every(k=>hay.includes(k)||(k.length>=5&&/^-?\d+$/.test(k)&&String(chat).includes(k)));
+const pgqUnitHit=(tr,toks)=>{const n=String(tr.num||"").trim().toLowerCase(),d=pgqDrv(tr).join(" ").toLowerCase();return toks.every(k=>n.includes(k)||d.includes(k))};
+function pgFind(all,T,ed){const q=String(PG.pgq||"").trim();if(!q)return{on:false};
+ const toks=pgqToks(q),ql=q.toLowerCase(),
+  cmp=(a,b)=>{const ta=a.truck&&byId(DB.trucks,a.truck),tb=b.truck&&byId(DB.trucks,b.truck);return(!ta)-(!tb)||natCmp(ta?ta.num:a.title,tb?tb.num:b.title)},
+  rank=tr=>{const n=String(tr.num||"").trim().toLowerCase();return n==ql?0:n.startsWith(toks[0])?1:2};
+ /* hidden groups ("not a driver group") are searched too: the question is whether the group exists at all */
+ const groups=all.filter(x=>pgShow(x,x.truck&&byId(DB.trucks,x.truck),ed)&&pgqHit(pgqHay(x),x.chat,toks)).sort(cmp),
+  units=T.filter(tr=>pgqUnitHit(tr,toks)).sort((a,b)=>rank(a)-rank(b)||natCmp(a.num,b.num));
+ const ids=new Set(T.map(x=>x.id)),oth=!units.length&&!groups.length&&RD()!==DB?RD().trucks.filter(tr=>!tr.archived&&!ids.has(tr.id)&&pgqUnitHit(tr,toks)).slice(0,3):[];
+ return{on:true,q,groups,units,oth,all,ed}}
+/* what is known about the group of one unit: connected / connected by id only / a group with its number exists but is not connected / none */
+function pgqState(tr,Q){const g=Q.all.find(x=>tr.tg&&String(x.chat)==String(tr.tg));
+ if(g)return{k:"ok",g};
+ if(tr.tg)return{k:"id",id:tr.tg};
+ const c=Q.ed?Q.all.filter(x=>!x.ign&&!pgqLinked(x)&&(s=>s&&s.id==tr.id)(ptSuggest(x.alias||x.title))):[];
+ return c.length?{k:"cand",c}:{k:"none"}}
+function pgqAns(Q,ed){if(!Q.on)return"";
+ let h="";
+ if(Q.units.length){
+  h=Q.units.slice(0,6).map((tr,i)=>{const c=compOf(tr.company),dr=pgqDrv(tr).join(" & "),st=pgqState(tr,Q);
+   const who=`<span style="min-width:150px;display:flex;gap:4px 8px;align-items:baseline;flex-wrap:wrap"><b data-a="openTruck2" data-id="${tr.id}" style="cursor:pointer">${esc(ptuNum(tr))}</b>${dr?`<span class="mu">${esc(dr)}</span>`:""}${c?tag(c.n,c.c):""}</span>`;
+   let ans;
+   if(st.k=="ok"){const g=st.g;ans=`<span style="color:var(--gn);white-space:nowrap">${ic("check",13)} <b>${t("pgq_ok")}</b></span><span>${esc(g.alias||g.title||g.chat)}</span><span class="mu">${g.title?t("pg_in"):t("pg_notseen")} · ${t("pg_last")}: ${ptAgo(g.at)}</span>`}
+   else if(st.k=="id")ans=`<span style="color:var(--am)">⚠ ${t("pgq_id",esc(st.id))}</span>`;
+   else if(st.k=="cand"){const g=st.c[0];ans=`<span style="color:var(--am)">⚠ ${t("pgq_cand",esc(g.alias||g.title||g.chat))}</span>${ed?`<button class="b bs bp" data-a="pgLink" data-c2="${esc(g.chat)}" data-t="${tr.id}">${ic("link",12)} ${t("pg_link",esc(ptuNum(tr)))}</button>`:""}`}
+   else ans=`<span style="color:var(--rd);white-space:nowrap">${ic("x",13)} <b>${t("pgq_none")}</b></span>${ed?`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${t("pt_conn_h")}</span>`:""}`;
+   return `<div class="pgqr" style="display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;padding:9px 0;${i?"border-top:1px solid var(--ln)":""}">${who}<span style="display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;flex:1 1 260px;min-width:0">${ans}</span></div>`}).join("");
+  if(Q.units.length>6)h+=`<div class="mu" style="padding:8px 0 0;border-top:1px solid var(--ln);font-size:calc(12px*var(--fz,1))">${t("pgq_more",Q.units.length-6)}</div>`}
+ else if(Q.groups.length)h=`<div class="mu" style="padding:2px 0">${t("pgq_cnt",Q.groups.length)}</div>`;
+ else{h=`<div style="color:var(--rd)"><b>${t("pgq_nf",esc(Q.q))}</b></div>`;
+  if(Q.oth.length)h+=`<div class="mu" style="margin-top:4px">${t("pgq_oth",Q.oth.map(tr=>esc(ptuNum(tr))+" ("+esc((compOf(tr.company)||{}).n||"–")+")").join(", "))}</div>`}
+ return `<div class="card cp" id="pgqa" style="margin-top:12px;padding-top:${Q.units.length?"4px":"12px"};padding-bottom:${Q.units.length?"4px":"12px"}" role="status">${h}</div>`}
+const pgqBar=()=>{const q=String(PG.pgq||"");
+ return `<div class="gs" style="flex:1 1 240px;max-width:380px;width:auto;display:block">${ic("srch",15)}<input id="pgq" data-i="pgq" autocomplete="off" value="${esc(q)}" placeholder="${esc(t("pgq_ph"))}" aria-label="${esc(t("pgq_ph"))}" style="padding-right:${q?32:10}px">${q?`<button type="button" data-a="pgqClear" aria-label="${esc(t("pgq_clear"))}" title="${esc(t("pgq_clear"))}" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);width:24px;height:24px;border:0;background:transparent;color:var(--mu);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0">${ic("x",14)}</button>`:""}</div>`};
+I.pgq=el=>{PG.pgq=el.value;page()};
+A.pgqClear=()=>{PG.pgq="";page();const i=$("#pgq");if(i)i.focus()};
+/* <<< v6:pgs1 */
 boot();
 </script></body></html>
