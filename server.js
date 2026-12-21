@@ -147,7 +147,7 @@ async function sessionOf(req) {
 // What a view-only ("Management") person may still send: sign out, their own password / 2-step sign-in / sessions / profile / saved views / Telegram link,
 // the page's error report, and a video request from the Video Library (it only asks Samsara for a clip). Everything else that writes is refused here, for every route at once.
 const VIEWER_WRITES = [['POST', /^\/api\/(logout|password|usage|client-error)$/], ['POST', /^\/api\/2fa\/[a-z]+$/], ['POST', /^\/api\/me\/sessions\/close-others$/], ['DELETE', /^\/api\/me\/sessions\/[\w-]+$/],
-  ['PATCH', /^\/api\/me$/], ['PUT', /^\/api\/me\/views$/], ['POST', /^\/api\/tg\/(code|unlink|digest)$/], ['POST', /^\/api\/sam\/videos$/]];
+  ['PATCH', /^\/api\/me$/], ['PUT', /^\/api\/me\/views$/], ['POST', /^\/api\/tg\/(code|unlink|digest)$/], ['POST', /^\/api\/sam\/videos$/], ['POST', /^\/api\/sam\/videos\/[\w-]+\/telegram$/]];   // a Management person may ask for a video, and have the bot send it to their own Telegram
 const viewerMay = req => req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || (() => { const p = String(req.originalUrl || req.url || '').split('?')[0].replace(/\/+$/, ''); return VIEWER_WRITES.some(([m, re]) => m === req.method && re.test(p)); })();
 const auth = (stage = 'full') => wrap(async (req, res, next) => {
   const s = await sessionOf(req);
@@ -1370,7 +1370,7 @@ app.get('/api/roadside/:tok/f/:fid', limit('rsf', 240, 600e3), wrap(async (req, 
 // ---------- Samsara / Motive (read-only; keys sealed on the server) ----------
 const TM = TELEM.make({ q, C, audit, loadAll, loadColls, allowedOf });
 TM.routes(app, { auth, staff, intOk, wrap, limit, okId, denyOf, roOf, mainOnly });
-const SL = require('./lib/samlive').make(TM.h, { q, audit, loadAll, loadColls, allowedOf, dataDir: DATA_DIR }); SL.routes(app, { auth, staff, wrap, limit, denyOf, roOf, mainOnly });
+const SL = require('./lib/samlive').make(TM.h, { q, audit, loadAll, loadColls, allowedOf, dataDir: DATA_DIR, tg: TG }); SL.routes(app, { auth, staff, wrap, limit, denyOf, roOf, mainOnly });
 // Reports page: costs, budget, driver settlement, shop ratings, safety ranking, fuel-card statements (lib/rpapi.js)
 require('./lib/rpapi').mount(app, { q, auth, staff, wrap, limit, okId, loadAll, scopeState, allowedOf, denyOf, roOf, kvGet, saveKv, wsAudit, TG, geo: geoOne, TM, express, geoGap: process.env.FUEL_GEO_GAP === undefined ? undefined : +process.env.FUEL_GEO_GAP });
 app.use('/api', (req, res) => res.status(404).json({ error: 'none' }));

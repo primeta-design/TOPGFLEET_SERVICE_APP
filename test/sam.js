@@ -133,11 +133,13 @@ global.fetch = async (u, o = {}) => {
   r = await call('GET', `/api/sam/videos/${id}/file`); ok(r.s === 200 && r.b.length > 1000 && /attachment/.test(r.h['content-disposition'] || ''), 'download the video');
   { const f = path.join(work, 'got.mp4'); fs.writeFileSync(f, r.b); if (process.env.KEEPV) fs.copyFileSync(f, process.env.KEEPV); let info = ''; try { execFileSync(FF, ['-hide_banner', '-i', f]); } catch (e) { info = String(e.stderr); }
     ok(/Video: h264/.test(info) && !/Audio:/.test(info) && /1280x360|1280x/.test(info.replace(/\s+/g, ' ')) || (/Video: h264/.test(info) && !/Audio:/.test(info)), 'h264, no sound (sound off was asked)'); }
-  // a plain road clip with sound: Samsara's own file, through a fresh link
-  r = await call('POST', '/api/sam/videos', { acc: veh.acc, sid: veh.sid, start: new Date(Date.now() - 600e3).toISOString(), sec: 120, cams: 'road', audio: true });
-  ok(r.s === 200 && CALLS.filter(c => c.m === 'POST').pop().b.mediaType === 'videoLowRes', 'longer than a minute: lower quality');
-  const id2 = r.j.job.id; await sleep(8200); r = await call('GET', '/api/sam/videos/' + id2); ok(r.j.job.status === 'ready' && !r.j.job.out && r.j.job.files.length === 1, 'nothing to change: ready at once, Samsara’s own file');
-  r = await call('GET', `/api/sam/videos/${id2}/file?i=0`); ok(r.s === 302 && r.h.location === 'https://media.example/road', 'download goes to a fresh Samsara link');
+  // a plain road clip with sound: put together here with no change to the picture (copied), the sound kept. "std" = Samsara's own lower-quality single request for a clip over a minute
+  r = await call('POST', '/api/sam/videos', { acc: veh.acc, sid: veh.sid, start: new Date(Date.now() - 600e3).toISOString(), sec: 120, cams: 'road', audio: true, q: 'std' });
+  { const P = CALLS.filter(c => c.m === 'POST' && c.p === '/cameras/media/retrieval'); ok(r.s === 200 && P.length === 2 && P[1].b.mediaType === 'videoLowRes', 'longer than a minute, "standard": one lower-quality request'); }
+  const id2 = r.j.job.id; r = await call('GET', '/api/sam/videos/' + id2); ok(r.j.job.status === 'processing', 'uploaded: being put together (a plain clip is copied, not re-encoded)');
+  for (let i = 0; i < 40 && r.j.job.status === 'processing'; i++) { await sleep(500); r = await call('GET', '/api/sam/videos/' + id2); }
+  ok(r.j.job.status === 'ready' && r.j.job.out && r.j.job.aud === true && r.j.job.size > 1000, 'ready: a file kept here, with a sound track');
+  r = await call('GET', `/api/sam/videos/${id2}/file`); ok(r.s === 200 && r.b.length > 1000 && /attachment/.test(r.h['content-disposition'] || ''), 'download: the file itself');
   r = await call('GET', '/api/sam/videos'); ok(r.j.jobs.length === 2, 'both requests listed');
   r = await call('DELETE', '/api/sam/videos/' + id2); r = await call('GET', '/api/sam/videos'); ok(r.j.jobs.length === 1, 'removed from the list');
   // fault code history: how many times, since when it is active, when it went away

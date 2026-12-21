@@ -2331,6 +2331,57 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(['is_hint','is_closing','is_addnote','is_link','is_link_ok','dl_gone_i','sf_cmt_t','sf_cmt_ph','sf_cmt_add','sf_cmt_none'].every(k => A.ev(`D.${k}&&D.${k}.length==3&&D.${k}.every(x=>x&&x.length>2)`)), 'the new texts exist in English, Uzbek and Russian');
     A.ev('DB.issues.length=0;closeDr();go("today")'); await sleep(80);
   }
+  // ---- Video Library: a row of the list (the sound choice, Send to bot, the pieces) and the Quality box ----
+  {
+    const J = (x = {}) => JSON.stringify(Object.assign({ id: 'v1', name: 'Unit 7201', num: '4381', truck: 't1', acc: 'a', accN: 'Main', start: '2026-12-20T15:00:00Z', end: '2026-12-20T15:05:00Z', o: { res: 'high', cams: 'road', audio: true, speed: false, stamp: true }, status: 'ready', err: null, at: '2026-12-20T15:10:00Z', by: 'Boss', files: [], out: true, size: 39845888, done: null, aud: true, w: 1280, h: 720, dur: 300, parts: { n: 5, ok: 5 }, miss: 0, tg: null }, x));
+    const row = (x, ed = true) => A.ev(`vlRowH(${J(x)},${ed})`);
+    let h = row();
+    ok(/data-a="vlSnd" data-id="v1" aria-pressed="true"/.test(h) && /With sound/.test(h) && /href="\/api\/sam\/videos\/v1\/file" download/.test(h) && /data-a="vlTg" data-id="v1"/.test(h) && />\s*<svg[^>]*>.*?<\/svg> Send to bot<\/button>/.test(h) && /1280×720 · 38 MB/.test(h), 'Video list: a ready clip has the sound toggle (on), Download, Send to bot and its size');
+    A.ev('VLSND.v1=false'); h = row();
+    ok(/aria-pressed="false"/.test(h) && /No sound/.test(h) && /file\?snd=0" download/.test(h), 'Video list: sound switched off → Download asks for the version without sound');
+    A.ev('delete VLSND.v1');
+    h = row({ aud: false });
+    ok(/data-a="vlSnd"[^>]*disabled/.test(h) && !/snd=0/.test(h) && /camera recorded none/.test(h), 'Video list: a camera with no sound → the toggle is shut and says why, nothing to take out');
+    h = row({ o: { res: 'high', cams: 'road', audio: false } });
+    ok(/data-a="vlSnd"[^>]*disabled/.test(h) && /switched off when this video was requested/.test(h) && /🔇/.test(h), 'Video list: a clip asked for without sound → the toggle is shut with its reason');
+    h = row({ tg: { st: 'sending', at: Date.now(), to: null, n: 0, err: null } });
+    ok(/data-a="vlTg"[^>]*disabled/.test(h) && /Sending…/.test(h), 'Video list: while it is being sent the button is shut and says so');
+    h = row({ tg: { st: 'sent', at: Date.now() - 120e3, to: '@nate_tg', n: 2, err: null } });
+    ok(/Send again/.test(h) && /Sent to @nate_tg · 2m ago/.test(h) && /2 parts/.test(h), 'Video list: sent → "Send again" and who got it, when and in how many parts');
+    h = row({ tg: { st: 'failed', at: Date.now(), to: null, n: 0, err: 'blocked' } });
+    ok(/vlx er/.test(h) && /press Start/.test(h) && /Send to bot<\/button>/.test(h), 'Video list: Telegram refused → the reason and what to do are shown, the button stays');
+    h = row({ tg: { st: 'failed', at: Date.now(), to: null, n: 0, err: 'something-new' } });
+    ok(/Telegram did not accept it/.test(h), 'Video list: a reason the page does not know → the general text');
+    h = row({ status: 'pending', out: false, size: null, w: null, h: null, aud: null, parts: { n: 5, ok: 2 } });
+    ok(/2 of 5 pieces ready/.test(h) && !/vlTg/.test(h) && !/vlSnd/.test(h) && /vlDel/.test(h), 'Video list: waiting for the truck → "2 of 5 pieces ready", no Download / Send yet');
+    h = row({ miss: 2 });
+    ok(/2 of 5 pieces were not available/.test(h), 'Video list: a clip with gaps says how many pieces are missing');
+    h = row({}, false);
+    ok(!/vlDel/.test(h) && /vlTg/.test(h) && /vlSnd/.test(h), 'Video list: a person who cannot edit has no trash, but can send and download');
+    h = row({ out: false, files: [{ i: 0, input: 'dashcamRoadFacing', size: null }], size: null, aud: null, w: null, h: null, parts: null });
+    ok(/file\?i=0" target="_blank"/.test(h) && /vlTg/.test(h), 'Video list: an older request keeps its link to Samsara\'s own file, and can be sent too');
+    A.ev('VLSND.v1=false'); h = row({ out: false, files: [{ i: 0, input: 'dashcamRoadFacing', size: null }], parts: null }); A.ev('delete VLSND.v1');
+    ok(/file\?i=0&snd=0" download/.test(h) && !/_blank/.test(h), 'Video list: an older request without sound → a download made on the server (no new tab)');
+    h = row({ gone: true });
+    ok(/data-a="vlAgain" data-id="v1"/.test(h) && /Prepare again/.test(h) && !/vlTg/.test(h) && !/vlSnd/.test(h) && !/\/file/.test(h) && /clips are kept for 7 days/.test(h) && !/38 MB/.test(h), 'Video list: a clip whose saved file was cleaned up offers "Prepare again" (no broken download, no Send)');
+    ok(A.ev('vwAllowed("vlAgain","a")') && ['vl_again', 'vl_gone', 'vl_preparing'].every(k => A.ev(`D.${k}&&D.${k}.length==3&&D.${k}.every(x=>x&&x.length>2)`)), 'Video list: a view-only person may press it; its texts exist in 3 languages');
+    // the form: the Quality box is shut for a clip up to a minute and open above it; no "HD" mark on the short lengths
+    A.ev('vlS().vlen=30'); h = A.ev('vlVideoH()');
+    ok(/<select id="vl_ql" data-c="vlF" disabled>/.test(h) && /<option value="hd" selected>High \(HD\)<\/option>/.test(h) && !/ · HD<\/option>/.test(h), 'Video form: a clip of 30 s → Quality is shut at High (HD); the length list has no HD marks');
+    A.ev('vlS().vlen=300;vlS().vq2="std"'); h = A.ev('vlVideoH()');
+    ok(/<select id="vl_ql" data-c="vlF" >/.test(h) && /<option value="std" selected>Standard \(faster\)<\/option>/.test(h), 'Video form: a clip of 5 min → Quality is open, the earlier choice stays');
+    A.ev('delete vlS().vq2;vlS().vlen=30');
+    ok(/1-minute pieces/.test(A.ev('D.vl_hd[0]')) && /1 daqiqalik/.test(A.ev('D.vl_hd[1]')) && /по 1 минуте/.test(A.ev('D.vl_hd[2]')), 'Video form: the hint says how a long clip in HD is made, in 3 languages');
+    ok(['vl_ql', 'vl_ql_hd', 'vl_ql_sd', 'vl_tg', 'vl_tg_t', 'vl_tg_ing', 'vl_tg_again', 'vl_tg_start', 'vl_tg_ok', 'vl_tg_done', 'vl_tg_n', 'vl_tg_you', 'vl_tg_e_not_linked', 'vl_tg_e_bot_off', 'vl_tg_e_blocked', 'vl_tg_e_toobig', 'vl_tg_e_gone', 'vl_tg_e_prep', 'vl_tg_e_failed', 'vl_tg_e_busy', 'vl_tg_e_notready', 'vl_tg_e_none', 'vl_snd_on', 'vl_snd_off', 'vl_snd_on_t', 'vl_snd_off_t', 'vl_snd_none', 'vl_snd_req', 'vl_parts', 'vl_miss', 'vl_preparing'].every(k => A.ev(`D.${k}&&D.${k}.length==3&&D.${k}.every(x=>x&&x.length>2)`)), 'Video Library: the new texts exist in English, Uzbek and Russian');
+    ok(A.ev('vwAllowed("vlTg","a")&&vwAllowed("vlSnd","a")'), 'Video Library: a view-only (Management) person may use Send to bot and the sound toggle');
+    // the list is followed every 3 s while a clip is being sent, and a finished sending is announced once
+    A.ev(`(()=>{window.__t=[];const _t=window.toast;try{toast=(m,k)=>window.__t.push(m+"|"+(k||""))}catch(e){}})()`);
+    A.ev(`vlTgNote([${J({ tg: { st: 'sending', at: 1 } })}],[${J({ tg: { st: 'sent', at: 2, to: '@nate_tg', n: 1 } })}])`);
+    A.ev(`vlTgNote([${J({ tg: { st: 'sent', at: 1, to: '@x', n: 1 } })}],[${J({ tg: { st: 'sent', at: 2, to: '@x', n: 1 } })}])`);
+    A.ev(`vlTgNote([${J({ tg: { st: 'sending', at: 1 } })}],[${J({ tg: { st: 'failed', at: 2, err: 'toobig' } })}])`);
+    const T = A.ev('window.__t');
+    ok(T.length === 2 && /Sent to your Telegram \(@nate_tg\)/.test(T[0]) && /Too big for Telegram/.test(T[1]) && /\|er$/.test(T[1]), 'Video list: a finished sending is announced once (sent → message, failed → red message); an old "sent" says nothing');
+  }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} UI2 CHECKS PASSED`);
   srv.close(); await pg.stop(); process.exit(errs.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
