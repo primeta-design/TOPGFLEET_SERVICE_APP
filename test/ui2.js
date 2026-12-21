@@ -2466,6 +2466,82 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const T = A.ev('window.__t');
     ok(T.length === 2 && /Sent to your Telegram \(@nate_tg\)/.test(T[0]) && /Too big for Telegram/.test(T[1]) && /\|er$/.test(T[1]), 'Video list: a finished sending is announced once (sent → message, failed → red message); an old "sent" says nothing');
   }
+  // ---- Diagnostics: everything Samsara lists on its vehicle page, behind a ^ row under the tiles; Samsara is asked only while it is open ----
+  {
+    const q = s => A.d.querySelector(s), qa = s => [...A.d.querySelectorAll(s)], txt = () => (q('#c') || { textContent: '' }).textContent, strip = h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const iso = s => new Date(Date.now() - s * 1000).toISOString();
+    const ROWS = [{ k: 'engine', v: 'On', u: 'str', at: iso(60) }, { k: 'odo', v: 436816, u: 'mi', at: iso(120) }, { k: 'fuel', v: 68, u: 'pct', at: iso(60) }, { k: 'def', v: 53, u: 'pct', at: iso(60) }, { k: 'rpm', v: 1187, u: 'rpm', at: iso(30) }, { k: 'load', v: 98, u: 'pct', at: iso(30) },
+      { k: 'airin', v: 30.17, u: 'psi', at: iso(30) }, { k: 'ambient', v: 64.2, u: 'f', at: iso(3600) }, { k: 'baro', v: 12.91, u: 'psi', at: iso(300) }, { k: 'batt', v: 13.903, u: 'v', at: iso(60) }, { k: 'boost', v: 17.4, u: 'psi', at: iso(30) }, { k: 'coolant', v: 185, u: 'f', at: iso(30) },
+      { k: 'dpflamp', v: 'on', u: 'str', at: iso(7 * 86400) }, { k: 'soot', v: 250, u: 'pct', at: iso(7200) }, { k: 'hoursEcu', v: 45780660, u: 'sec', at: iso(120) }, { k: 'oilp', v: 50.47, u: 'psi', at: iso(30) }, { k: 'hours', v: 45780660, u: 'sec', at: iso(120) }, { k: 'torque', v: 95, u: 'pct', at: iso(30) }];
+    const DG = (o = {}) => ({ fetched: iso(0), rows: ROWS, miss: [], more: null, errors: [], ...o });
+    const answer = async (st, body) => { A.ev(`(()=>{const r=window.__dh.shift();if(r)r({s:${st},j:${JSON.stringify(body)},json:true})})()`); await sleep(70); };
+    const val = k => { const el = qa('.dgr').find(r => r.querySelector('.dgn').textContent === k); return el ? el.querySelector('.dgv').textContent : null; };
+    const X = sid => `{kind:"vehicle",sid:"${sid}",acc:"acc${sid}",accN:"TOPG",name:"Unit ${sid}",seen:new Date(Date.now()-60e3).toISOString()}`;
+    const setD = body => A.ev(`(()=>{const d=vlDg();d.open=true;d.busy=0;d.err="";d.dkey="acc3403|3403";d.data=${JSON.stringify(body)};d.t=Date.now()})()`), H = () => A.ev('vlDgH(vlS().info,vlS().sel)'), nq = () => A.ev('window.__dq.length');
+    A.ev('closeDr();closeMd();go("today")'); await sleep(80);
+    A.ev(`(()=>{window.__api3=window.__api3||api;window.__dq=[];window.__dh=[];localStorage.removeItem("tf2_dgo");PG.vl=undefined;const ago=s=>new Date(Date.now()-s*1000).toISOString();
+      window.__dinf=sid=>({kind:"vehicle",sid,acc:"acc"+sid,accN:"TOPG",fetched:ago(0),errors:[],name:"Unit "+sid,vin:"VIN"+sid,make:"Freightliner",model:"Cascadia",year:"2024",plate:"",gps:{lat:33.6,lng:-84.3,at:ago(30),mph:0,addr:"addr "+sid},odo:{mi:436816,src:"obd",at:ago(60)},fuel:null,def:null,coolF:null,batt:null,engine:null,faults:{at:ago(60),cel:false,lights:[],codes:[]}});
+      api=function(m,u){u=String(u);
+        if(u.indexOf("/api/sam/info")>=0){const sid=u.split("sid=")[1].split("&")[0];return Promise.resolve({s:200,j:window.__dinf(sid),json:true})}
+        if(u.indexOf("/api/sam/faults")>=0||u.indexOf("/api/sam/trail")>=0)return Promise.resolve({s:404,j:{error:"none"},json:true});
+        if(u.indexOf("/api/sam/diag")>=0){window.__dq.push(u);return new Promise(res=>{window.__dh.push(res)})}
+        return window.__api3.apply(this,arguments)}})()`);
+    A.ev('go("vlib")'); await sleep(80);
+    A.ev(`vlPick(${X('3403')})`); await sleep(150);
+    // closed: the ^ row under the tiles, nothing asked from Samsara
+    ok(A.ev('vlS().info&&vlS().info.sid') === '3403' && !!q('.vldg') && q('.vldg [data-a=vlDgTog]').getAttribute('aria-expanded') === 'false' && /Diagnostics/.test(q('.vldg').textContent) && /everything Samsara shows about this vehicle/.test(q('.vldg').textContent), 'diagnostics: the card has a "Diagnostics" row with the ^ (closed) and a hint');
+    ok(!!q('.vlts') && (q('.vlts').compareDocumentPosition(q('.vldg')) & 4) === 4 && !!q('.vldg .vlfh-t svg'), 'diagnostics: the row is under the tiles, with the chevron icon');
+    ok(!q('.dgr') && nq() === 0, 'diagnostics: closed → no list, and Samsara is not asked');
+    // open
+    A.ev('A.vlDgTog()'); await sleep(60);
+    ok(nq() === 1 && A.ev('window.__dq[0]') === '/api/sam/diag?acc=acc3403&sid=3403' && A.ev('localStorage.getItem("tf2_dgo")') === '"1"' && q('.vldg [data-a=vlDgTog]').getAttribute('aria-expanded') === 'true' && /loading/.test(q('.vldg').textContent), 'diagnostics: opened → one request for this vehicle, "loading…", the choice is remembered');
+    await answer(200, DG());
+    ok(qa('.dgr').length === 18 && /readings: 18/.test(q('.vldg').textContent) && qa('.dgh span').map(e => e.textContent).join('|') === 'Diagnostic|Value|Last updated', 'diagnostics: the answer → 18 rows, the count in the header, three columns');
+    ok(qa('.dgn').map(e => e.textContent).join('|') === 'Engine State|Odometer (ECU)|Fuel Level|DEF Level|Engine Speed|Engine Load|Air Inlet Pressure|Air Inlet (Ambient Air) Temp|Barometric Pressure|Battery Voltage|Boost Pressure|Engine Coolant Temp|DPF Lamp Status|DPF Soot Load|Engine Hours (ECU)|Engine Oil Pressure|Engine Hours|Torque', 'diagnostics: the names and the order of Samsara\'s own list');
+    ok(val('Engine State') === 'On' && val('Odometer (ECU)') === '436,816 mi' && val('Fuel Level') === '68%' && val('DEF Level') === '53%' && val('Engine Speed') === '1,187 RPM' && val('Engine Load') === '98%', 'diagnostics: values like Samsara\'s page (1) — ' + ['Odometer (ECU)', 'Engine Speed', 'Engine Load'].map(val).join(' · '));
+    ok(val('Air Inlet Pressure') === '30.17 PSI' && val('Air Inlet (Ambient Air) Temp') === '64.2°F' && val('Barometric Pressure') === '12.91 PSI' && val('Battery Voltage') === '13.903 V' && val('Boost Pressure') === '17.4 PSI' && val('Engine Coolant Temp') === '185°F', 'diagnostics: values like Samsara\'s page (2) — PSI, °F, V');
+    ok(val('DPF Lamp Status') === 'On' && val('DPF Soot Load') === '250%' && val('Engine Hours (ECU)') === '12716h 51m' && val('Engine Oil Pressure') === '50.47 PSI' && val('Engine Hours') === '12716h 51m' && val('Torque') === '95%', 'diagnostics: values like Samsara\'s page (3) — engine hours as 12716h 51m');
+    { const r = qa('.dgr').find(x => x.querySelector('.dgn').textContent === 'DPF Lamp Status');
+      ok(/7d ago/.test(r.querySelector('.dgu').textContent) && /[A-Z][a-z]{2} \d+, \d{4}/.test(r.querySelector('.dgu small').textContent), 'diagnostics: "last updated" says how long ago, and the exact date and time under it — ' + r.querySelector('.dgu').textContent); }
+    ok(/Power Takeoff \(ECU\) is not in Samsara’s API/.test(q('.vldg').textContent) && /Show less/.test(q('.vldg').textContent), 'diagnostics: the list says what Samsara\'s API does not have, and has a "Show less" button');
+    // the card loads again (it does so every 45 seconds): the open list is asked again, and stays on the screen meanwhile
+    A.ev('A.vlRefresh()'); await sleep(120);
+    ok(nq() === 2 && qa('.dgr').length === 18, 'diagnostics: the card loads again → the open list is asked again, the rows stay while it waits');
+    await answer(200, DG({ rows: ROWS.map(r => r.k === 'rpm' ? { ...r, v: 1300 } : r) }));
+    ok(val('Engine Speed') === '1,300 RPM', 'diagnostics: the new answer replaces the numbers');
+    // close, then the card loads again: closed → not asked; opened again a moment later → what is there is fresh, not asked
+    A.ev('A.vlDgTog()'); await sleep(40);
+    ok(!q('.dgr') && q('.vldg [data-a=vlDgTog]').getAttribute('aria-expanded') === 'false' && A.ev('localStorage.getItem("tf2_dgo")') === '"0"' && /everything Samsara shows/.test(q('.vldg').textContent), 'diagnostics: closed again → the list is gone, the hint is back, the choice is remembered');
+    A.ev('A.vlRefresh()'); await sleep(120); ok(nq() === 2, 'diagnostics: the card loads while the section is closed → Samsara is not asked');
+    A.ev('A.vlDgTog()'); await sleep(40); ok(nq() === 2 && qa('.dgr').length === 18, 'diagnostics: opened again within seconds → the rows come at once, no new request');
+    // what the server could not read: the missing ones are named, with the reason and Samsara\'s own words
+    const MISS = ['airin', 'boost', 'dpflamp', 'soot', 'torque'], R13 = ROWS.filter(r => !MISS.includes(r.k)); let h;
+    setD(DG({ rows: R13, miss: MISS, more: { why: 'off', http: 403, msg: 'This endpoint is not enabled for this client. <b>x</b>', rid: 'rq1' } })); h = H();
+    ok((h.match(/class="dgr"/g) || []).length === 13 && /Readings API \(a beta\)/.test(strip(h)) && /Samsara representative/.test(strip(h)) && /Missing: Air Inlet Pressure, Boost Pressure, DPF Lamp Status, DPF Soot Load, Torque/.test(strip(h)) && /<span class="dgdet">Samsara: 403 · This endpoint is not enabled for this client\. &lt;b&gt;x&lt;\/b&gt; · request rq1<\/span>/.test(h), 'diagnostics: the Readings API is not switched on → 13 rows, what is missing, who can fix it, Samsara\'s own message (escaped) — ' + strip(h).slice(-330));
+    setD(DG({ rows: R13, miss: MISS, more: { why: 'scope', http: 403, msg: 'no', rid: '' } })); h = H(); ok(/“Read Readings”/.test(strip(h)) && /<span class="dgdet">Samsara: 403 · no<\/span>/.test(h), 'diagnostics: a token without the Readings right → says which right');
+    setD(DG({ rows: R13, miss: MISS, more: { why: 'busy', http: 429, msg: '', rid: '' } })); h = H(); ok(/Samsara is busy/.test(strip(h)) && /will load in a minute/.test(strip(h)), 'diagnostics: Samsara busy → "will load in a minute"');
+    setD(DG({ rows: R13, miss: MISS, more: { why: 'err', http: 0, msg: '', rid: '' } })); h = H(); ok(/Some diagnostics could not be loaded/.test(strip(h)) && !/dgdet/.test(h), 'diagnostics: another failure → one plain line, no detail line when there is no code');
+    setD(DG({ rows: [] })); h = H(); ok(/Samsara sent no diagnostics for this vehicle/.test(strip(h)) && !/class="dgr"/.test(h), 'diagnostics: nothing came → says so, no empty table');
+    setD(DG({ rows: [{ k: 'engine', v: '<img src=x onerror=alert(1)>', u: 'str', at: iso(5) }, { k: 'weird', v: 5, u: 'pct', at: iso(5) }] })); h = H(); ok(!/<img/.test(h) && /&lt;img/.test(h) && /weird/.test(strip(h)), 'diagnostics: text from Samsara is escaped; a name this page does not know is shown as it came');
+    ok(A.ev('vlDgH(vlS().info,{kind:"trailer"})') === '' && A.ev('vlDgH({sid:"1"},{kind:"vehicle"})') === '' && A.ev('vlDgH(null,{kind:"vehicle"})') === '', 'diagnostics: a trailer (or an unit without a Samsara id) has no Diagnostics row');
+    ok(A.ev('vlDgV({u:"sec",v:3600})') === '1h 0m' && A.ev('vlDgV({u:"sec",v:59})') === '0h 0m' && A.ev('vlDgV({u:"mi",v:1234567})') === '1,234,567 mi' && A.ev('vlDgV({u:"str",v:"dpfLampOn"})') === 'Dpf Lamp On' && A.ev('vlDgV({u:"f",v:-4})') === '-4°F', 'diagnostics: formats — hours and minutes, thousands, a word in capitals, a negative temperature');
+    // errors: no rows at all → the reason; a failed reload after a good answer keeps the rows
+    A.ev('(()=>{delete vlS().dg;localStorage.setItem("tf2_dgo",JSON.stringify("1"))})()'); let n0 = nq(); A.ev('A.vlRefresh()'); await sleep(120);
+    ok(nq() === n0 + 1, 'diagnostics: the open choice is remembered — a card that loads asks at once');
+    await answer(502, { error: 'scope', detail: 'x' }); ok(/Read Vehicle Statistics/.test(q('.vldg').textContent) && !q('.dgr'), 'diagnostics: Samsara refused everything → the reason, no list');
+    A.ev('A.vlRefresh()'); await sleep(120); await answer(429, { error: 'busy' }); ok(/busy/.test(q('.vldg').textContent) && !q('.dgr'), 'diagnostics: Samsara busy → the reason');
+    A.ev('A.vlRefresh()'); await sleep(120); await answer(502, { error: 'http', detail: 'boom' }); ok(/Samsara refused: boom/.test(q('.vldg').textContent), 'diagnostics: another error → Samsara\'s message');
+    A.ev('A.vlRefresh()'); await sleep(120); await answer(200, DG()); ok(qa('.dgr').length === 18, 'diagnostics: works again');
+    A.ev('A.vlRefresh()'); await sleep(120); await answer(429, { error: 'busy' }); ok(qa('.dgr').length === 18 && /busy/.test(q('.vldg').textContent), 'diagnostics: a failed reload keeps the rows that are there and says why');
+    // another unit while the first answer is still on its way: the old answer never lands on the new unit
+    A.ev('(()=>{delete vlS().dg})()'); A.ev(`vlPick(${X('3403')})`); await sleep(150); A.ev(`vlPick(${X('3404')})`); await sleep(150);
+    ok(nq() >= 2 && /sid=3404$/.test(A.ev('window.__dq[window.__dq.length-1]')) && A.ev('window.__dh.length') === 2, 'diagnostics: two units picked quickly → one request each');
+    await answer(200, DG({ rows: [{ k: 'torque', v: 11, u: 'pct', at: iso(5) }] }));
+    ok(!q('.dgr') && /loading/.test(q('.vldg').textContent), 'diagnostics: the late answer of the first unit is not shown on the second');
+    await answer(200, DG({ rows: [{ k: 'torque', v: 22, u: 'pct', at: iso(5) }] })); ok(val('Torque') === '22%' && qa('.dgr').length === 1, 'diagnostics: the answer for the unit on the screen is shown');
+    ok(A.ev('Object.keys(D).filter(k=>k.indexOf("dg_")==0).every(k=>D[k].length==3&&D[k].every(x=>x&&x.length>1))') && A.ev('Object.keys(D).filter(k=>k.indexOf("dg_")==0).length') >= 33, 'the diagnostics texts exist in English, Uzbek and Russian');
+    A.ev('api=window.__api3;PG.vl=undefined;localStorage.removeItem("tf2_dgo");go("today")'); await sleep(80);
+  }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} UI2 CHECKS PASSED`);
   srv.close(); await pg.stop(); process.exit(errs.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

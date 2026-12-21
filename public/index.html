@@ -4453,7 +4453,7 @@ function vlLoad(s0){const s=s0||vlS(),x=s.sel;if(!x)return;clearTimeout(VLT);con
   
   if(r.s==404&&!x.acc&&x.truck){const tr=byId(DB.trucks,x.truck);s.sel=null;s.info=null;if(tr){s.q=tr.num;s.want={sid:tr.tsid,id:tr.id};vlFindRun("all")}else page();return}   // not found by id: the old way (search)
   if(r.s==200&&r.j&&!x.acc&&r.j.acc){x.acc=r.j.acc;x.accN=r.j.accN||""}
-  if(r.s==200){s.info=r.j;s.at=Date.now()}else if(!(s.quiet&&s.info&&s.info.sid))s.info={err:vlErr(r)};s.quiet=0;if(s.info&&s.info.sid&&s.info.faults)vlFhLoad();vlTrKick(s);if((V=="vlib"&&s.tab=="info")||V=="truck")page()
+  if(r.s==200){s.info=r.j;s.at=Date.now()}else if(!(s.quiet&&s.info&&s.info.sid))s.info={err:vlErr(r)};s.quiet=0;if(s.info&&s.info.sid&&s.info.faults)vlFhLoad();vlDgLoad(true);vlTrKick(s);if((V=="vlib"&&s.tab=="info")||V=="truck")page()
   VLT=setTimeout(()=>{if(s.lt===tk&&V=="vlib"&&PG.vl===s&&s.tab=="info"&&s.sel===x&&!document.hidden&&!$("#md").innerHTML){s.quiet=1;vlLoad()}},45000)})}
 A.vlOther=el=>{const s=vlS(),o=((s.sel||{}).others||[])[+el.dataset.i];if(!o)return;const cur=s.sel,rest=(cur.others||[]).filter(z=>z!==o);vlPick(Object.assign({},o,{dups:cur.dups,others:[Object.assign({},cur,{others:undefined}),...rest],num:cur.num,truck:cur.truck}))};
 A.vlRefresh=()=>vlLoad();A.vlClear=()=>{const s=vlS();s.sel=null;s.info=null;page()};A.vlClearV=()=>{vlS().vsel=null;page()};
@@ -4486,7 +4486,7 @@ ${I.sid?`<div class="mu vlid" style="margin-top:3px;font-size:calc(11.5px*var(--
 <button class="b bs" data-a="vlRefresh">${ic("refresh",13)} ${t("vl_refresh")}</button><button class="bi" data-a="vlClear" aria-label="${esc(t("close"))}">${ic("x",16)}</button></div>
 ${dead?`<div class="note" style="margin-top:12px;border-color:var(--rd);color:var(--rd);font-weight:600">⚠ ${t("vl_dead",esc(vlAgo(g.at).replace(/ ago$| oldin$| назад$/,"")))}</div>`:""}${vlOthersH(x)}${g.lat!=null?`<div style="margin-top:12px;display:flex;gap:8px;align-items:flex-start"><span style="color:var(--gn);display:flex;margin-top:2px">${ic("pin",16)}</span><div><span title="${esc(t("vl_latlng"))} (${esc(ll)})" style="font-weight:600">${esc(g.addr||ll)}</span> <a href="https://www.google.com/maps?q=${encodeURIComponent(ll)}" target="_blank" rel="noopener" title="${esc(t("vl_map"))}" style="color:var(--ac)">${ic("link",13)}</a>
 <div class="mu" style="margin-top:3px;font-size:calc(12.5px*var(--fz,1))">${esc(vlDT(g.at))} · ${t("vl_upd")} ${esc(vlAgo(g.at))}</div><div class="mu" style="font-size:calc(11.5px*var(--fz,1));font-family:monospace">${esc(ll)}</div></div></div><div id="vl_map" class="vlmap${V=="vlib"?" xl":""}"></div>${vlTrH(x,I)}`:""}
-${tiles?`<div class="vlts">${tiles}</div>`:""}${I.errors&&I.errors.length?`<div class="note" style="margin-top:10px;font-size:calc(12px*var(--fz,1))">${t("vl_partial",esc([...new Set(I.errors)].join(", ")))}</div>`:""}</div>${fl}`}
+${tiles?`<div class="vlts">${tiles}</div>`:""}${I.errors&&I.errors.length?`<div class="note" style="margin-top:10px;font-size:calc(12px*var(--fz,1))">${t("vl_partial",esc([...new Set(I.errors)].join(", ")))}</div>`:""}${vlDgH(I,x)}</div>${fl}`}
 const vlSeen=x=>{const at=Date.parse(x.seen||"");if(!isFinite(at))return ` <span class="vlseen" style="color:var(--mu)">● ${t("vl_never")}</span>`;const age=Date.now()-at,c=age<3600e3?"var(--gn)":age<864e5?"var(--am)":"var(--rd)",mv=age<30*60e3&&x.mph>=3;
  return ` <span class="vlseen" style="color:${c}" title="${esc(vlDT(x.seen))}">● ${mv?t("vl_moving",Math.round(x.mph))+" · ":""}${age<120e3?t("vl_now"):esc(t("vl_ago",agoTxt(at)))}</span>`};
 const vlCo=x=>{if(ptCo())return "";const r=x.truck?byId(DB.trucks,x.truck):x.trailer?byId(DB.trailers,x.trailer):null,c=r&&r.company?compOf(r.company):null;return c?`<span class="tag" style="margin-left:6px">${dot(c.c)} ${esc(c.n)}</span>`:""};
@@ -9366,5 +9366,78 @@ function vlTgNote(o,n){try{if(!Array.isArray(o)||!Array.isArray(n))return;
 /* quality: every size is for every length; only "Standard" (a longer clip in one lower-resolution request) makes no difference for a clip of a minute or less, so that one choice is shut there (and a chosen "Standard" goes back to the original) */
 {const _f=C.vlF;C.vlF=function(){_f.apply(this,arguments);try{const q=document.getElementById("vl_ql"),l=document.getElementById("vl_len");if(q&&l){const sh=+l.value<=60,o=q.querySelector('option[value="std"]');if(o)o.disabled=sh;if(sh&&q.value=="std"){q.value="hd";vlS().vq2="hd"}}}catch(e){}}}
 /* <<< v6:vl2 */
+/* >>> v6:dg1 */
+/* ===== Diagnostics: everything Samsara lists on its own vehicle page (odometer, engine hours, DEF, pressures, DPF, torque…), one tap away (the ^ row under the tiles). Asked from Samsara only while it is open. ===== */
+Object.assign(D,{
+ dg_t:["Diagnostics","Diagnostika","Диагностика"],
+ dg_hint:["everything Samsara shows about this vehicle — tap to open","Samsara bu mashina haqida ko‘rsatadigan hamma narsa — ochish uchun bosing","всё, что Samsara показывает об этой машине — нажмите, чтобы открыть"],
+ dg_sum:["readings: {0}","ko‘rsatkichlar: {0}","показателей: {0}"],
+ dg_load:["loading…","yuklanmoqda…","загрузка…"],
+ dg_h_name:["Diagnostic","Ko‘rsatkich","Показатель"],
+ dg_h_val:["Value","Qiymati","Значение"],
+ dg_h_upd:["Last updated","Oxirgi yangilanish","Обновлено"],
+ dg_none:["Samsara sent no diagnostics for this vehicle.","Samsara bu mashina uchun diagnostika ma’lumotini yubormadi.","Samsara не прислала диагностику для этой машины."],
+ dg_e_scope:["Samsara refused the request. In Samsara, give the API token “Read Vehicle Statistics” (Vehicles category) and “Read Readings” (Readings category).","Samsara so‘rovni rad etdi. Samsara’da API token’ga “Read Vehicle Statistics” (Vehicles bo‘limi) va “Read Readings” (Readings bo‘limi) ruxsatlarini bering.","Samsara отклонила запрос. В Samsara дайте токену права «Read Vehicle Statistics» (раздел Vehicles) и «Read Readings» (раздел Readings)."],
+ dg_n_scope:["Some diagnostics are not shown: Samsara refused the request. In Samsara, give the API token the “Read Readings” permission (Readings category).","Ba’zi ko‘rsatkichlar ko‘rinmayapti: Samsara so‘rovni rad etdi. Samsara’da API token’ga “Read Readings” ruxsatini bering (Readings bo‘limida).","Часть показателей не показана: Samsara отклонила запрос. В Samsara дайте токену право «Read Readings» (раздел Readings)."],
+ dg_n_off:["Some diagnostics are not shown: Samsara has not switched its Readings API (a beta) on for this organization. Only Samsara can do that — ask your Samsara representative.","Ba’zi ko‘rsatkichlar ko‘rinmayapti: Samsara bu tashkilot uchun Readings API’ni (beta) hali yoqmagan. Buni faqat Samsara qila oladi — Samsara vakilingizdan so‘rang.","Часть показателей не показана: Samsara ещё не включила Readings API (бета) для этой организации. Это может сделать только Samsara — попросите представителя Samsara."],
+ dg_n_busy:["Samsara is busy — the missing diagnostics will load in a minute.","Samsara band — yetishmayotgan ko‘rsatkichlar bir daqiqadan keyin yuklanadi.","Samsara занята — недостающие показатели загрузятся через минуту."],
+ dg_n_err:["Some diagnostics could not be loaded.","Ba’zi ko‘rsatkichlarni yuklab bo‘lmadi.","Часть показателей не удалось загрузить."],
+ dg_miss:["Missing: {0}","Yetishmayapti: {0}","Нет данных: {0}"],
+ dg_pto:["Power Takeoff (ECU) is not in Samsara’s API, so only Samsara’s own page shows it.","Power Takeoff (ECU) Samsara API’sida yo‘q, shuning uchun uni faqat Samsara’ning o‘z sahifasi ko‘rsatadi.","Power Takeoff (ECU) нет в API Samsara, поэтому его показывает только сама Samsara."],
+ dg_k_engine:["Engine State","Dvigatel holati","Состояние двигателя"],
+ dg_k_odo:["Odometer (ECU)","Odometr (ECU)","Одометр (ECU)"],
+ dg_k_fuel:["Fuel Level","Yoqilg‘i darajasi","Уровень топлива"],
+ dg_k_def:["DEF Level","DEF darajasi","Уровень DEF"],
+ dg_k_rpm:["Engine Speed","Dvigatel tezligi","Обороты двигателя"],
+ dg_k_load:["Engine Load","Dvigatel yuklamasi","Нагрузка двигателя"],
+ dg_k_airin:["Air Inlet Pressure","Havo kirishi bosimi","Давление на впуске воздуха"],
+ dg_k_ambient:["Air Inlet (Ambient Air) Temp","Havo kirishi (tashqi havo) harorati","Температура воздуха на впуске (наружного)"],
+ dg_k_baro:["Barometric Pressure","Barometrik bosim","Барометрическое давление"],
+ dg_k_batt:["Battery Voltage","Akkumulyator kuchlanishi","Напряжение аккумулятора"],
+ dg_k_boost:["Boost Pressure","Turbo (boost) bosimi","Давление наддува"],
+ dg_k_coolant:["Engine Coolant Temp","Sovutish suyuqligi harorati","Температура охлаждающей жидкости"],
+ dg_k_dpflamp:["DPF Lamp Status","DPF chirog‘i holati","Лампа DPF"],
+ dg_k_soot:["DPF Soot Load","DPF kuyindi darajasi","Загрузка DPF сажей"],
+ dg_k_hoursEcu:["Engine Hours (ECU)","Dvigatel soatlari (ECU)","Моточасы (ECU)"],
+ dg_k_oilp:["Engine Oil Pressure","Dvigatel moyi bosimi","Давление масла двигателя"],
+ dg_k_hours:["Engine Hours","Dvigatel soatlari","Моточасы"],
+ dg_k_torque:["Torque","Burovchi moment","Крутящий момент"]});
+const vlDg=()=>vlS().dg||(vlS().dg={open:ld("tf2_dgo","0")=="1"});
+// asked from Samsara only while the section is open: when it is opened, and every time the card itself is loaded again (the card refreshes itself every 45 seconds)
+function vlDgLoad(force){const s=vlS(),I=s.info,x=s.sel,d=vlDg();
+ if(!d.open||!I||!I.sid||!I.acc||!x||x.kind=="trailer")return;
+ const key=I.acc+"|"+I.sid;if(d.busy&&d.key==key)return;
+ if(!force&&d.dkey==key&&d.data&&Date.now()-d.t<15e3)return;   // opened again a moment after it was closed: what is there is fresh enough
+ d.busy=1;d.key=key;
+ api("GET",`/api/sam/diag?acc=${encodeURIComponent(I.acc)}&sid=${encodeURIComponent(I.sid)}`).then(r=>{if(s!==PG.vl||d.key!=key)return;   // another page or another unit meanwhile: this answer is old
+  d.busy=0;d.t=Date.now();
+  if(r.s==200&&r.j){d.data=r.j;d.dkey=key;d.err=""}
+  else{if(d.dkey!=key)d.data=null;d.err=r.j&&r.j.error=="scope"?t("dg_e_scope"):r.j&&r.j.error=="busy"||r.s==429?t("vl_e_busy"):t("vl_e_other",(r.j&&(r.j.detail||r.j.error))||r.s)}
+  if((V=="vlib"&&s.tab=="info")||V=="truck")page()})}
+const vlDgK=k=>D["dg_k_"+k]?t("dg_k_"+k):String(k);
+const vlDgV=r=>{const v=r.v;switch(r.u){
+ case "mi":return (+v).toLocaleString("en-US")+" mi";
+ case "rpm":return (+v).toLocaleString("en-US")+" RPM";
+ case "pct":return v+"%";
+ case "psi":return v+" PSI";
+ case "f":return v+"°F";
+ case "v":return v+" V";
+ case "sec":{const m=Math.floor((+v||0)/60);return Math.floor(m/60)+"h "+m%60+"m"}   // like Samsara: 12716h 51m
+ default:return String(v).replace(/([a-z])([A-Z])/g,"$1 $2").replace(/[_-]+/g," ").trim().replace(/^./,c=>c.toUpperCase())}};
+function vlDgH(I,x){if(!I||!I.sid||!I.acc||!x||x.kind=="trailer")return "";
+ const d=vlDg(),key=I.acc+"|"+I.sid,cur=d.dkey==key&&d.data?d.data:null,busy=!!(d.busy&&d.key==key),rows=cur&&Array.isArray(cur.rows)?cur.rows:[],
+  sm=!d.open?t("dg_hint"):cur?(rows.length?t("dg_sum",rows.length):""):busy?t("dg_load"):"",
+  head=`<div class="row" style="gap:10px;margin-bottom:6px;flex-wrap:wrap"><button class="vlfh-t" data-a="vlDgTog" aria-expanded="${!!d.open}"><span style="display:inline-block;transition:transform .15s;transform:rotate(${d.open?180:0}deg)">${ic("down",14)}</span> ${t("dg_t")}${sm?`<span class="mu" style="font-weight:500;text-transform:none;letter-spacing:0"> · ${esc(sm)}</span>`:""}</button></div>`,
+  W=b=>`<div class="vldg" style="margin-top:16px;border-top:1px solid var(--ln);padding-top:12px">${head}${b}</div>`;
+ if(!d.open)return W("");
+ const er=d.err?`<div class="mu" style="color:var(--rd);margin-bottom:6px;font-size:calc(12.5px*var(--fz,1))">${esc(d.err)}</div>`:"";
+ if(!cur)return W(er||(busy?`<div class="mu">${t("dg_load")}</div>`:""));
+ const mo=cur.more,det=mo&&mo.http?`<span class="dgdet">${esc("Samsara: "+[mo.http,mo.msg,mo.rid?"request "+mo.rid:""].filter(Boolean).join(" · "))}</span>`:"",
+  note=mo?`<div class="dgnote">${t("dg_n_"+(["scope","off","busy"].includes(mo.why)?mo.why:"err"))}${(cur.miss||[]).length?` <span class="dgmiss">${esc(t("dg_miss",cur.miss.map(vlDgK).join(", ")))}</span>`:""}${det}</div>`:"";
+ if(!rows.length)return W(er+`<div class="mu">${t("dg_none")}</div>${note}`);
+ return W(`${er}<div class="dg"><div class="dgh"><span>${t("dg_h_name")}</span><span>${t("dg_h_val")}</span><span>${t("dg_h_upd")}</span></div>${rows.map(r=>`<div class="dgr"><span class="dgn">${esc(vlDgK(r.k))}</span><b class="dgv">${esc(vlDgV(r))}</b><span class="dgu">${r.at?`${esc(vlAgo(r.at))}<small>${esc(vlDT(r.at))}</small>`:"–"}</span></div>`).join("")}</div>${note}<div class="mu dgfoot">${t("dg_pto")}</div><button class="b bs" data-a="vlDgTog" style="margin-top:8px">${t("vl_fh_less")}</button>`)}
+A.vlDgTog=()=>{const d=vlDg();d.open=!d.open;sv("tf2_dgo",d.open?"1":"0");if(d.open)vlDgLoad();if((V=="vlib"&&vlS().tab=="info")||V=="truck")page()};
+document.head.insertAdjacentHTML("beforeend",`<style id="dg1css">.vldg .dgh,.vldg .dgr{display:grid;grid-template-columns:minmax(150px,1.5fr) minmax(90px,1fr) minmax(130px,1fr);gap:2px 14px;align-items:baseline;padding:7px 0;border-top:1px solid var(--ln)}.vldg .dgh{border-top:0;padding:2px 0 6px;font-size:calc(11px*var(--fz,1));font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}.vldg .dgr{font-size:calc(13px*var(--fz,1))}.vldg .dgv{font-variant-numeric:tabular-nums}.vldg .dgu{color:var(--mu)}.vldg .dgu small{display:block;font-size:calc(11px*var(--fz,1));opacity:.85}.vldg .dgnote{margin-top:10px;font-size:calc(12.5px*var(--fz,1));color:var(--am)}.vldg .dgmiss{color:var(--mu)}.vldg .dgdet{display:block;margin-top:3px;font-family:ui-monospace,Menlo,monospace;font-size:calc(11.5px*var(--fz,1));color:var(--mu);word-break:break-word}.vldg .dgfoot{margin-top:8px;font-size:calc(11.5px*var(--fz,1))}@media(max-width:560px){.vldg .dgh{display:none}.vldg .dgr{grid-template-columns:1fr auto}.vldg .dgu{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}.vldg .dgu small{display:inline}}</style>`);
+/* <<< v6:dg1 */
 boot();
 </script></body></html>

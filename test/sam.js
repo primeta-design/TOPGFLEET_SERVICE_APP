@@ -6,7 +6,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpgs-')); try { fs.chmodSync
 const FF = require('ffmpeg-static'), work = fs.mkdtempSync(path.join(os.tmpdir(), 'samv-'));
 execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=15', '-f', 'lavfi', '-i', 'sine=f=440', '-t', '4', '-shortest', '-y', path.join(work, 'road.mp4')]);
 execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=15', '-t', '4', '-y', path.join(work, 'cab.mp4')]);
-const CALLS = [], HIST_CALLS = [], DEV_CALLS = [], TRH_CALLS = []; let trhMode = ''; const realFetch = global.fetch; let devMode = 0, devMsg = '', devDelay = 0, mediaState = 'pending', scopeFail = false, trailFail = 0, trailFailAfter = null, trailEndless = false, statsFail = false;
+const CALLS = [], HIST_CALLS = [], DEV_CALLS = [], TRH_CALLS = []; let trhMode = ''; const realFetch = global.fetch; let devMode = 0, devMsg = '', devDelay = 0, mediaState = 'pending', scopeFail = false, trailFail = 0, trailFailAfter = null, trailEndless = false, statsFail = false, dgStats = 0, dgRead = 0, dgReadMsg = '', dgDrop = []; const DIAG_CALLS = [], READ_CALLS = [];
 const TRAIL_CALLS = [], TRAIL_PTS = (() => { const base = Date.now() - 5 * 3600e3, P = [], at = m => new Date(base + m * 60e3).toISOString(), MI_LON = 0.016694, MI_LAT = 0.014554;   // one mile east at latitude 30 / one mile north, in degrees
   const pt = (m, la, lo, mph, ad) => ({ time: at(m), latitude: la, longitude: lo, speedMilesPerHour: mph, ...(ad ? { reverseGeo: { formattedLocation: ad } } : {}) });
   for (let m = 0; m <= 90; m++) P.push(pt(m, 30, -90 + m * MI_LON, 60));
@@ -29,6 +29,16 @@ global.fetch = async (u, o = {}) => {
   if (p === '/fleet/trailers') return scopeFail ? J({ message: 'no' }, 403) : J({ data: [{ id: '9001', name: '26V149-RAWDEAL LOGISTICS' }], pagination: { hasNextPage: false } });
   if (statsFail && p === '/fleet/vehicles/stats' && U.searchParams.get('types') === 'gps' && /281476/.test(U.searchParams.get('vehicleIds'))) return J({ message: 'boom' }, 500);
   if (p === '/fleet/vehicles/stats' && /281476/.test(U.searchParams.get('vehicleIds'))) return J({ data: [{ id: '281476', gps: { time: '2026-08-14T20:39:00Z' } }, { id: '281477', gps: { time: new Date(Date.now() - 3600e3).toISOString() } }, { id: '281478', gps: { time: '2025-01-01T00:00:00Z' } }, { id: '281480', gps: { time: new Date(Date.now() - 60e3).toISOString() } }] });
+  const DGT = U.searchParams.get('types') || '';
+  if (p === '/fleet/vehicles/stats' && /^(engineStates,obdOdometerMeters|defLevelMilliPercent,engineRpm|ambientAirTemperatureMilliC|engineCoolantTemperatureMilliC,obdEngineSeconds|syntheticEngineSeconds)/.test(DGT)) {   // the diagnostics list: the statistics part (three types a request)
+    DIAG_CALLS.push(Object.fromEntries(U.searchParams)); if (dgStats) return J({ message: 'diag stats down', requestId: 'rqs' + dgStats }, dgStats);
+    const now = new Date().toISOString(), V = { engineStates: ['engineState', 'On'], obdOdometerMeters: ['obdOdometerMeters', 1609.344 * 436816], fuelPercents: ['fuelPercent', 68], defLevelMilliPercent: ['defLevelMilliPercent', 53000], engineRpm: ['engineRpm', 1187], engineLoadPercent: ['engineLoadPercent', 98], ambientAirTemperatureMilliC: ['ambientAirTemperatureMilliC', 17889], barometricPressurePa: ['barometricPressurePa', 89000], batteryMilliVolts: ['batteryMilliVolts', 13903], engineCoolantTemperatureMilliC: ['engineCoolantTemperatureMilliC', 85000], obdEngineSeconds: ['obdEngineSeconds', 45780660], engineOilPressureKPa: ['engineOilPressureKPa', 348], syntheticEngineSeconds: ['syntheticEngineSeconds', 45780660] }, x = { id: '281474', name: '149' };
+    for (const k of DGT.split(',')) if (V[k] && !dgDrop.includes(k)) x[V[k][0]] = { time: now, value: V[k][1] };
+    return J({ data: [x], pagination: { hasNextPage: false } }); }
+  if (p === '/readings/latest') { READ_CALLS.push(Object.fromEntries(U.searchParams)); if (dgRead) return J({ message: dgReadMsg || 'no', requestId: 'rqr' + dgRead }, dgRead);
+    const at = new Date(Date.now() - 90e3).toISOString(), V = { airInletPressure: 208, boostPressurePa: 120, dpfLampStatus: 'on', dpfSootLoadPercent: 250, torquePercent: 95 }, L = [];
+    for (const k of (U.searchParams.get('readingIds') || '').split(',')) if (k in V) { L.push({ readingId: k, entityId: U.searchParams.get('entityIds'), value: V[k], happenedAtTime: at }); L.push({ readingId: k, entityId: '999', value: 1, happenedAtTime: at }); }   // ...and a value of another vehicle, which must be ignored
+    return J({ data: L, pagination: { endCursor: '', hasNextPage: false } }); }
   if (p === '/fleet/vehicles/stats') { const t = U.searchParams.get('types'), x = { id: '281474', name: '149' }, now = new Date().toISOString();
     if (t.includes('gps')) Object.assign(x, { gps: { time: now, latitude: 32.713378906, longitude: -96.303398132, speedMilesPerHour: 61, reverseGeo: { formattedLocation: 'I 20, Terrell, TX, 75160' } }, obdOdometerMeters: { time: now, value: 1609344 * 742 } });
     if (t.includes('faultCodes')) Object.assign(x, { fuelPercent: { time: now, value: 18 }, engineState: { time: now, value: 'On' }, faultCodes: { time: now, canBusType: 'J1939', j1939: { checkEngineLights: { warningIsOn: true }, diagnosticTroubleCodes: [{ spnId: 3226, spnDescription: 'Aftertreatment NOx', fmiId: 2, fmiDescription: 'Data erratic', occurrenceCount: 3, sourceAddressName: 'Engine #1' }] } } });
@@ -167,6 +177,42 @@ global.fetch = async (u, o = {}) => {
   r = await call('GET', `/api/sam/faults?acc=${veh.acc}&sid=${veh.sid}&days=9999`); ok(r.s === 200 && r.j.days === 90, 'fault history: the range is capped at 90 days');
   r = await call('GET', '/api/sam/faults?acc=' + veh.acc + '&sid=' + encodeURIComponent('a b')); ok(r.s === 400, 'fault history: a bad id is refused');
   r = await call('GET', '/api/sam/faults?acc=nope&sid=' + veh.sid); ok(r.s === 404, 'fault history: an unknown account → 404');
+  // the diagnostics: everything Samsara lists on its own vehicle page — the statistics (three types a request) and the Readings API (air inlet and boost pressure, DPF, torque)
+  { const dg = (sid = veh.sid) => call('GET', `/api/sam/diag?acc=${veh.acc}&sid=${sid}`), realNow = Date.now; let skew = 0; Date.now = () => realNow() + skew;
+    const KEYS = 'engine,odo,fuel,def,rpm,load,airin,ambient,baro,batt,boost,coolant,dpflamp,soot,hoursEcu,oilp,hours,torque', by = k => (r.j.rows || []).find(x => x.k === k), V = k => { const x = by(k); return x ? x.v + '|' + x.u : null; }, nAll = () => DIAG_CALLS.length + READ_CALLS.length;
+    try {
+      DIAG_CALLS.length = 0; READ_CALLS.length = 0; r = await dg();
+      ok(r.s === 200 && r.j.rows.length === 18 && r.j.rows.map(x => x.k).join() === KEYS && r.j.more === null && r.j.miss.length === 0 && !r.j.errors.length && isFinite(Date.parse(r.j.fetched)), 'diagnostics: 18 rows in the order of Samsara\'s list, nothing missing');
+      ok(V('engine') === 'On|str' && V('odo') === '436816|mi' && V('fuel') === '68|pct' && V('def') === '53|pct' && V('rpm') === '1187|rpm' && V('load') === '98|pct', 'diagnostics: engine state, odometer (m → mi), fuel, DEF (milli-% → %), RPM, load — ' + KEYS.split(',').slice(0, 6).map(V).join(' '));
+      ok(V('airin') === '30.17|psi' && V('ambient') === '64.2|f' && V('baro') === '12.91|psi' && V('batt') === '13.903|v' && V('boost') === '17.4|psi' && V('coolant') === '185|f', 'diagnostics: pressures in PSI (kPa and Pa), temperatures in °F, battery in V — ' + ['airin', 'ambient', 'baro', 'batt', 'boost', 'coolant'].map(V).join(' '));
+      ok(V('dpflamp') === 'on|str' && V('soot') === '250|pct' && V('hoursEcu') === '45780660|sec' && V('oilp') === '50.47|psi' && V('hours') === '45780660|sec' && V('torque') === '95|pct', 'diagnostics: DPF lamp and soot, engine hours (seconds), oil pressure, torque — ' + ['dpflamp', 'soot', 'hoursEcu', 'oilp', 'hours', 'torque'].map(V).join(' '));
+      ok(Math.abs(Date.now() - Date.parse(by('rpm').at)) < 20e3 && Math.abs(Date.now() - Date.parse(by('torque').at) - 90e3) < 20e3, 'diagnostics: every row carries the time Samsara measured it (statistics: its "time", readings: "happenedAtTime")');
+      ok(DIAG_CALLS.length === 5 && DIAG_CALLS.every(c => c.types.split(',').length <= 3 && c.vehicleIds === '281474') && [...new Set(DIAG_CALLS.flatMap(c => c.types.split(',')))].length === 13, 'diagnostics: the statistics are asked in 5 requests of at most 3 types, only for this truck, 13 types');
+      ok(READ_CALLS.length === 2 && READ_CALLS.every(c => c.entityType === 'asset' && c.entityIds === '281474' && c.readingIds.split(',').length <= 3) && READ_CALLS.map(c => c.readingIds).join() === 'airInletPressure,boostPressurePa,dpfLampStatus,dpfSootLoadPercent,torquePercent', 'diagnostics: the Readings API is asked for this one vehicle, 3 readings at most a request — ' + READ_CALLS.map(c => c.readingIds).join(' | '));
+      const n1 = nAll(); r = await dg(); ok(r.s === 200 && r.j.rows.length === 18 && nAll() === n1, 'diagnostics: one answer is kept for 20 seconds (Samsara is not asked again)');
+      skew = 25e3; r = await dg(); ok(r.s === 200 && nAll() === n1 + 7, 'diagnostics: after 20 seconds Samsara is asked again (7 requests)');
+      // the Readings API is a beta: what it refuses is told, and the rest still shows
+      skew = 60e3; dgRead = 403; dgReadMsg = 'This endpoint is not enabled for this client. Please reach out to Samsara to enable it.'; r = await dg(); dgRead = 0; dgReadMsg = '';
+      ok(r.s === 200 && r.j.rows.length === 13 && r.j.rows.map(x => x.k).join() === 'engine,odo,fuel,def,rpm,load,ambient,baro,batt,coolant,hoursEcu,oilp,hours' && r.j.more && r.j.more.why === 'off' && r.j.more.http === 403 && /not enabled/.test(r.j.more.msg) && r.j.more.rid === 'rqr403' && r.j.miss.join() === 'airin,boost,dpflamp,soot,torque', 'diagnostics: the Readings API "not enabled for this client" → the 13 statistics rows, "off" with Samsara\'s own message and request id, the 5 missing ones named');
+      skew = 120e3; dgRead = 403; r = await dg(); dgRead = 0; ok(r.s === 200 && r.j.rows.length === 13 && r.j.more.why === 'scope' && r.j.more.msg === 'no', 'diagnostics: a token without the Readings right → "scope"');
+      skew = 180e3; dgRead = 429; r = await dg(); dgRead = 0; ok(r.s === 200 && r.j.rows.length === 13 && r.j.more.why === 'busy', 'diagnostics: Samsara busy → "busy"');
+      skew = 240e3; dgRead = 500; r = await dg(); dgRead = 0; ok(r.s === 200 && r.j.rows.length === 13 && r.j.more.why === 'err' && r.j.more.http === 500, 'diagnostics: another Readings error → "err"');
+      skew = 300e3; r = await dg(); ok(r.s === 200 && r.j.rows.length === 18 && r.j.more === null, 'diagnostics: nothing is kept against the Readings API — complete again as soon as it answers');
+      // the statistics fail, the readings answer: the rows that came are shown
+      skew = 360e3; dgStats = 500; r = await dg(); dgStats = 0; ok(r.s === 200 && r.j.rows.map(x => x.k).join() === 'airin,boost,dpflamp,soot,torque' && r.j.errors.length === 5 && r.j.more === null, 'diagnostics: the statistics fail → only the readings are shown (and the errors counted)');
+      // both fail: an error, with what Samsara said
+      skew = 420e3; dgStats = 403; dgRead = 500; r = await dg(); dgStats = 0; dgRead = 0; ok(r.s === 502 && r.j.error === 'scope' && r.j.detail === 'diag stats down', 'diagnostics: nothing at all came → 502 with the reason (403 → "scope") and Samsara\'s message');
+      skew = 480e3; dgStats = 429; dgRead = 429; r = await dg(); dgStats = 0; dgRead = 0; ok(r.s === 502 && r.j.error === 'busy', 'diagnostics: nothing came because Samsara is busy → "busy"');
+      // a truck that does not report some of them: those rows are left out (nothing invented)
+      skew = 540e3; dgDrop = ['obdOdometerMeters', 'engineRpm']; r = await dg(); dgDrop = []; ok(r.s === 200 && r.j.rows.length === 16 && !by('odo') && !by('rpm') && by('torque') && r.j.more === null, 'diagnostics: what the truck does not report is left out (16 rows)');
+      // the values of another vehicle in the readings answer are never taken (the mock sends value 1 for entity 999 next to every real one)
+      skew = 600e3; r = await dg(); ok(r.s === 200 && V('torque') === '95|pct' && V('boost') === '17.4|psi', 'diagnostics: a reading of another vehicle in the answer is ignored');
+      // guards
+      const n2 = nAll(); r = await dg('999999'); ok(r.s === 404 && nAll() === n2, 'diagnostics: a vehicle that is not in that account → 404 (Samsara not asked)');
+      r = await dg(encodeURIComponent('a b')); ok(r.s === 400, 'diagnostics: a bad id is refused');
+      r = await call('GET', '/api/sam/diag?acc=nope&sid=' + veh.sid); ok(r.s === 404, 'diagnostics: an unknown account → 404');
+      r = await call('GET', '/api/sam/diag?acc=' + veh.acc); ok(r.s === 400, 'diagnostics: no vehicle id → 400');
+    } finally { Date.now = realNow; dgStats = 0; dgRead = 0; dgReadMsg = ''; dgDrop = []; } }
   // the trail: where a truck drove (the GPS history of a period, thinned for the map, with its stops and miles)
   { const { trailShape } = require('../lib/samlive.js'); const T0 = Date.parse('2026-12-16T12:00:00Z'), P0 = (m, la, lo, mph) => ({ time: new Date(T0 + m * 60e3).toISOString(), latitude: la, longitude: lo, speedMilesPerHour: mph });
     let e = trailShape([]); ok(e.n === 0 && e.pts.length === 0 && e.stops.length === 0 && e.mi === 0 && e.last === null, 'trail: no points → an empty trail');
@@ -216,6 +262,7 @@ global.fetch = async (u, o = {}) => {
   r = await call('GET', '/api/sam/truck-info?truck=t1'); ok(r.s === 403, 'blocked: cannot open live info either');
   r = await call('GET', `/api/sam/faults?acc=${veh.acc}&sid=${veh.sid}`); ok(r.s === 403, 'blocked: cannot read the fault code history either');
   r = await call('GET', `/api/sam/trail?acc=${veh.acc}&sid=281475`); ok(r.s === 403, 'blocked: cannot read the trail either');
+  r = await call('GET', `/api/sam/diag?acc=${veh.acc}&sid=${veh.sid}`); ok(r.s === 403, 'blocked: cannot read the diagnostics either');
   r = await call('POST', '/api/sam/videos', { acc: veh.acc, sid: veh.sid, start: new Date(Date.now() - 600e3).toISOString(), sec: 10 }); ok(r.s === 403, 'blocked: cannot request video');
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} SAMSARA CHECKS PASSED`);
   srv.close(); await pg.stop(); fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(work, { recursive: true, force: true }); process.exit(errs.length ? 1 : 0);
