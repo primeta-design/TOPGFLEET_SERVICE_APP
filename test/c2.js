@@ -127,9 +127,9 @@ global.fetch = async (u, o) => {
   const now = new Date().toISOString();
   SAMDATA = [
     { id: '501', name: '4381', faultCodes: { time: now, canBusType: 'J1939', j1939: { checkEngineLights: { warningIsOn: true, stopIsOn: false }, diagnosticTroubleCodes: [{ spnId: 3226, fmiId: 2, spnDescription: 'Aftertreatment NOx', fmiDescription: 'Data erratic', occurrenceCount: 3 }] } }, fuelPercents: { time: now, value: 13 }, defLevelMilliPercent: { time: now, value: 42000 } },
-    { id: '502', name: '4382', fuelPercents: { time: now, value: 80 } },
-    { id: '503', name: '9999', fuelPercents: { time: now, value: 1 } },   // an archived truck on the site
-    { id: '777', name: 'Not ours', fuelPercents: { time: now, value: 5 } }];
+    { id: '502', name: '4382', fuelPercent: { time: now, value: 80 } },   // the snapshot's real name for the reading (the call is asked for "fuelPercents")
+    { id: '503', name: '9999', fuelPercents: { time: now, value: 1 } },   // an archived truck on the site (the other spelling is read too)
+    { id: '777', name: 'Not ours', fuelPercent: { time: now, value: 5 } }];
   SAM.length = 0; const wr = await SERVER.TM.watch('main');
   ok(wr && Object.keys(wr.trucks).sort().join() === 't1,t2', 'the pull keeps the trucks that are on the site (not the archived one, not strangers): ' + (wr && Object.keys(wr.trucks)));
   { const k = (await H.q("SELECT value FROM kv WHERE ws='main' AND key='telemLive'")).rows[0].value, t = k.trucks.t1;

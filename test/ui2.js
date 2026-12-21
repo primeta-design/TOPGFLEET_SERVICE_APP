@@ -2283,8 +2283,31 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     h = st(G(0, 30, { engine: { v: 'On', at: ago(9 * 3600) } })); ok(/data-k="idle"/.test(h) && !/since/.test(h), 'live card: engine On but the truck stands → "Idle" (no "since": the time of the engine state is not when it stopped)');
     h = st(G(2, 30, { engine: { v: 'Off', at: ago(3 * 3600 + 10) } })); ok(/data-k="off"/.test(h) && /<b>0<\/b>/.test(h) && /lcp off"><i><\/i>Off</.test(h) && /engine off · since [^·]+ · 3 h 00 min/.test(strip(h)), 'live card: engine Off → "Off", speed 0, since when — ' + strip(h));
     h = st(G(62, 2 * 3600, { engine: { v: 'Off', at: ago(2 * 3600) } })); ok(/data-k="off"/.test(h), 'live card: no GPS point for 2 h but the engine is Off → "Off" (a parked truck is not "lost")');
-    h = st(G(62, 2 * 3600, { engine: { v: 'On', at: ago(3 * 3600) } })); ok(/data-k="lost"/.test(h) && !/lcsp/.test(h) && /No signal/.test(h) && /Last speed seen: 62 MPH · 2h ago/.test(strip(h)), 'live card: no GPS point for 2 h, engine not Off → "No signal" and the last speed (no big number) — ' + strip(h));
+    h = st(G(62, 2 * 3600, { engine: { v: 'On', at: ago(3 * 3600) } })); ok(/data-k="lost"/.test(h) && !/lcsp/.test(h) && /No signal/.test(h), 'live card: no GPS point for 2 h, engine not Off → "No signal" (no big number) — ' + strip(h));
+    ok(/last signal [^·]+ · 2 h 0\d min ago/.test(strip(h)) && /Before that: driving at 62 MPH · engine On/.test(strip(h)) && /Last known location: 1, 2/.test(strip(h)), 'live card: "No signal" says when the last signal was and how long ago, what the truck was doing before it (speed, engine) and where it was — ' + strip(h));
+    h = st(G(0, 2 * 3600, { engine: { v: 'Idle', at: ago(3 * 3600) }, gps: { lat: 1, lng: 2, at: ago(2 * 3600), mph: 0, addr: 'I 20, Terrell, TX' } })); ok(/Before that: standing still · engine Idle/.test(strip(h)) && /Last known location: I 20, Terrell, TX/.test(strip(h)), 'live card: no signal while it stood → "standing still", and the place name when Samsara gave one — ' + strip(h));
     h = st(G(0, 20)); ok(/data-k="stop"/.test(h) && strip(h) === '0 MPH Stopped', 'live card: standing, no engine data → "Stopped"');
+    // a trailer: Moving / Stopped, and since when (from its GPS history, which the server reads); it is never "No signal" just because a parked trailer's box checks in rarely
+    h = st(G(0, 20, { since: { k: 'stop', at: ago(4 * 3600 + 10 * 60), over: false } }), 'trailer'); ok(/data-k="stop"/.test(h) && /Stopped/.test(h) && /since [^·]+ · 4 h 10 min/.test(strip(h)), 'trailer: standing → "Stopped", since when and for how long — ' + strip(h));
+    h = st(G(0, 6 * 3600, { since: { k: 'stop', at: ago(30 * 3600), over: false } }), 'trailer'); ok(/data-k="stop"/.test(h) && !/No signal/.test(h) && /1 d 6 h/.test(strip(h)), 'trailer: its last point is 6 hours old and it stood still → "Stopped" (not "No signal"), 1 d 6 h — ' + strip(h));
+    h = st(G(0, 6 * 3600, { since: { k: 'stop', at: null, over: true } }), 'trailer'); ok(/Stopped/.test(h) && /for more than 3 days/.test(strip(h)), 'trailer: standing for the whole 3 days Samsara was asked about → "for more than 3 days"');
+    h = st(G(45, 10 * 60, { since: { k: 'mv', at: ago(95 * 60), over: false } }), 'trailer'); ok(/data-k="mv"/.test(h) && /Moving/.test(h) && /since [^·]+ · 1 h 35 min/.test(strip(h)), 'trailer: moving → "Moving", since when — ' + strip(h));
+    h = st(G(45, 3 * 3600, { since: { k: 'mv', at: ago(5 * 3600), over: false } }), 'trailer'); ok(/data-k="lost"/.test(h) && /Before that: driving at 45 MPH/.test(strip(h)), 'trailer: it was moving at its last point and nothing came for 3 hours → "No signal", it was driving — ' + strip(h));
+    h = st(G(0, 20, { since: { k: 'mv', at: ago(60), over: false } }), 'trailer'); ok(!/since/.test(h), 'trailer: a "since" for the other state (old answer) is not used');
+    h = st(G(0, 20), 'trailer'); ok(strip(h) === '0 MPH Stopped', 'trailer: no history from Samsara → just "Stopped"');
+    // the trail the card has drawn tells since when a truck without engine data has been standing / driving
+    A.ev(`(()=>{const s=vlS();s.sel={kind:"vehicle",acc:"a1",sid:"77"};s.info={sid:"77",acc:"a1"};s.trR="24h";window.__trSet=(o)=>{s.trl=Object.assign({rk:vlTrKey(s),pts:[[Math.round(Date.now()/1000)-9000,1,2,40],[Math.round(Date.now()/1000)-60,1,2,0]],stops:[],last:null},o)}})()`);
+    const nowS = Math.round(Date.now() / 1000);
+    A.ev(`__trSet({stops:[{a:${nowS - 3000},b:${nowS},la:1,lo:2,ad:"",min:50}],last:{t:${nowS - 30},la:1,lo:2,mph:0}})`); h = st(G(0, 20)); ok(/Stopped/.test(h) && /since [^·]+ · 50 min/.test(strip(h)), 'live card: no engine data, the trail ends in a stop that is still going → "Stopped since …" — ' + strip(h));
+    A.ev(`__trSet({pts:[[${nowS - 9000},1,2,50],[${nowS - 1200},1,2,45],[${nowS - 100},1,2,0]],stops:[],last:{t:${nowS - 100},la:1,lo:2,mph:0}})`); h = st(G(0, 20)); ok(/since [^·]+ · (2[01]|19) min/.test(strip(h)), 'live card: stopped for less than 10 minutes → since the last point that moved — ' + strip(h));
+    A.ev(`__trSet({pts:[[${nowS - 9000},1,2,50],[${nowS - 100},1,2,52]],stops:[{a:${nowS - 6000},b:${nowS - 4000},la:1,lo:2,ad:"",min:33}],last:{t:${nowS - 100},la:1,lo:2,mph:52}})`); h = st(G(52, 30)); ok(/Driving/.test(h) && /since [^·]+ · 1 h 0[67] min/.test(strip(h)), 'live card: driving → since the last stop ended — ' + strip(h));
+    A.ev(`__trSet({stops:[{a:${nowS - 9000},b:${nowS},la:1,lo:2,ad:"",min:150}],pts:[[${nowS - 9000},1,2,0],[${nowS - 60},1,2,0]],last:{t:${nowS - 30},la:1,lo:2,mph:0}})`); h = st(G(0, 20)); ok(!/since/.test(h), 'live card: a stop that begins with the period itself does not say "since" (the real start is earlier)');
+    A.ev(`__trSet({stops:[{a:${nowS - 7200},b:${nowS - 600},la:1,lo:2,ad:"",min:110}],last:{t:${nowS - 600},la:1,lo:2,mph:0}})`); h = st(G(0, 2 * 3600 - 5, { engine: { v: 'On', at: ago(3 * 3600) }, gps: { lat: 1, lng: 2, at: ago(600), mph: 0 } }));   // the point is only 10 minutes old: not lost yet
+    ok(/data-k="idle"/.test(h), 'live card: a point 10 minutes old is not "No signal"');
+    A.ev(`__trSet({stops:[{a:${nowS - 5400},b:${nowS - 2700 + 20},la:1,lo:2,ad:"",min:45}],pts:[[${nowS - 9000},1,2,40],[${nowS - 2700},1,2,0]],last:{t:${nowS - 2700},la:1,lo:2,mph:0}})`);
+    h = st({ gps: { lat: 1, lng: 2, at: ago(2700), mph: 0 }, engine: { v: 'On', at: ago(3 * 3600) } }); ok(/data-k="lost"/.test(h) && /Before that: stopped for 45 min · engine On/.test(strip(h)), 'live card: no signal, and before it the truck had been standing for 45 minutes → says so — ' + strip(h));
+    A.ev('vlS().trR="yday"'); h = st(G(0, 20)); ok(!/since/.test(h), 'live card: yesterday\'s trail is not used for "since" (it does not end now)');
+    A.ev('(()=>{const s=vlS();s.sel=null;s.info=null;s.trl=null;s.trR=ld("tf2_vltr","24h")})()');
     h = st(G(null, 20)); ok(/<b>–<\/b>/.test(h), 'live card: no speed value → a dash, not "null"');
     ok(st({ gps: { lat: 1, lng: 2 } }) === '' && st({}) === '' && st({ gps: null }) === '', 'live card: no position at all → nothing');
     // the camera
@@ -2299,10 +2322,37 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     h = cm(G(0, 30, { cam: CAM(ago(60), { hs: 'dataPending', why: 'dataPending' }) })); ok(!/lcw/.test(h), 'camera: "data pending" is not a warning');
     ok(/No camera found for this vehicle in Samsara/.test(cm({ cam: { st: 'none' } })), 'camera: no camera for the vehicle → says so');
     ok(/Read Devices/.test(cm({ cam: { st: 'na', why: 'scope' } })) && /busy/.test(cm({ cam: { st: 'na', why: 'busy' } })) && /could not be loaded/.test(cm({ cam: { st: 'na', why: 'err' } })), 'camera: the status is not available → says why (the token right, busy, error)');
+    h = cm({ cam: { st: 'na', why: 'off', http: 404, msg: 'Object not found.', rid: '8916e1c1' } }); ok(/Devices API/.test(strip(h)) && /representative/.test(strip(h)) && /<span class="lcdet">Samsara: 404 · Object not found\. · request 8916e1c1<\/span>/.test(h), 'camera: the Devices API is not on (404) → says to ask the Samsara representative, and shows exactly what Samsara answered — ' + strip(h));
+    h = cm({ cam: { st: 'na', why: 'scope', http: 403, msg: 'Token lacks <b>scope</b>' } }); ok(/refused/.test(strip(h)) && /Samsara: 403 · Token lacks &lt;b&gt;scope&lt;\/b&gt;/.test(h) && !/<b>scope/.test(h), 'camera: a refusal (403) shows its code and message, escaped');
+    ok(!/lcdet/.test(cm({ cam: { st: 'na', why: 'busy' } })), 'camera: without an answer code there is no detail line');
     h = cm(G(0, 30, { cam: CAM(ago(60), { model: '<img src=x onerror=alert(1)>', serial: '"><b>x' }) })); ok(!/<img/.test(h) && !/"><b>/.test(h), 'camera: text from Samsara is escaped');
     ok(A.ev('Object.keys(D).filter(k=>k.indexOf("lc_")==0).every(k=>D[k].length==3&&D[k].every(x=>x&&x.length>1))') && A.ev('Object.keys(D).filter(k=>k.indexOf("lc_")==0).length') >= 30, 'the live card texts exist in English, Uzbek and Russian');
     // the time under the mouse on the trail: to the second
     ok(/\d{1,2}:\d{2}:34/.test(A.ev('vlTrTS(Date.UTC(2026,11,19,13,12,34)/1000)')), 'trail: the time on the line, on A / B and on the stops is written with seconds');
+  }
+  // ---- the timeline bar: − / + next to the day picker (zoom around the chosen time, down to 30 seconds) ----
+  {
+    const ev = x => A.ev(x), nowS = Math.round(Date.now() / 1000), day = ev('dtYmd(new Date())'), rng = ev(`dtDay("${day}")`);
+    ok(ev('DT_ZS.map(q=>q[0]+":"+q[1]).join()') === 'day:0,12h:43200,6h:21600,3h:10800,1h:3600,30m:1800,15m:900,5m:300,2m:120,1m:60,30s:30' && ev('DT_PRE.join()') === 'day,6h,1h,15m', 'timeline: the zoom ladder goes from the whole day down to 30 seconds; the four quick buttons stay');
+    ok(ev('DT_ZS.every(q=>D[q[2]]&&D[q[2]].length==3&&D[q[2]].every(x=>x&&x.length>1))') && ev('["dt_zm","dt_zo","dt_zi","dt_zv"].every(k=>D[k]&&D[k].length==3&&D[k].every(x=>x&&x.length>1))'), 'timeline: every zoom step and the − / + texts exist in English, Uzbek and Russian');
+    const tk = w => ev(`dtTicks(${JSON.stringify(w)}).map(x=>x[1])`), t0 = rng[0] + 15 * 3600 + 7;
+    ok(tk([t0, t0 + 30]).length >= 2 && tk([t0, t0 + 30]).every(x => /:\d\d:\d\d/.test(x)), 'timeline: a 30 second window has a tick every 10 seconds, with the seconds written — ' + tk([t0, t0 + 30]));
+    ok(tk([t0, t0 + 120]).every(x => /:\d\d:\d\d/.test(x)) && tk([t0, t0 + 300]).every(x => !/:\d\d:\d\d/.test(x)) && tk([rng[0], rng[1]]).length <= 10, 'timeline: seconds only while ticks are less than a minute apart; the whole day still has few ticks');
+    // a truck's day in the Video Library, with a chosen time
+    ev(`(()=>{const s=vlS();s.vsel={kind:"vehicle",sid:"9",acc:"a"};const st=dtS();Object.assign(st,{day:"${day}",ld:0,err:"",T:{from:new Date(${rng[0]}*1000).toISOString(),to:new Date(${rng[1]}*1000).toISOString(),pts:[[${rng[0] + 3600},1,2,40],[${rng[0] + 7200},1.1,2.1,50],[${rng[0] + 50000},1.2,2.2,0]],stops:[],mi:10,drive:60,stop:10,max:50,rk:"x"},zoom:"day",c:null,cur:null,pk:null})})()`);
+    const win = () => ev('(()=>{const w=dtWin(DTH.v());return [Math.round(w[0]),Math.round(w[1])].join()})()').split(',').map(Number), pk = rng[0] + 40000;
+    ok(/disabled/.test(ev('dtZmH("v").match(/data-d="-1"[^>]*/)[0]')) && !/disabled/.test(ev('dtZmH("v").match(/data-d="1"[^>]*/)[0]')) && /Whole day/.test(ev('dtZmH("v")')), 'timeline: on the whole day "−" is off, "+" is on, and the box says what the bar shows');
+    ev(`DTH.v().st.pk=${pk};DTH.v().st.cur=${pk + 5000}`);   // chosen at pk; the mouse moved elsewhere afterwards
+    let zs = [];
+    for (let i = 0; i < 10; i++) { ev('A.dtZm({dataset:{h:"v",d:"1"}})'); const w = win(); zs.push(w[1] - w[0]); if (!(w[0] <= pk && pk <= w[1])) zs.push('LOST'); }
+    ok(zs.join() === '43200,21600,10800,3600,1800,900,300,120,60,30', 'timeline: "+" ten times → 12 h, 6 h, 3 h, 1 h, 30 min, 15 min, 5 min, 2 min, 1 min, 30 s, always around the chosen time — ' + zs);
+    ok(ev('A.dtZm({dataset:{h:"v",d:"1"}})') === false && win()[1] - win()[0] === 30 && /disabled/.test(ev('dtZmH("v").match(/data-d="1"[^>]*/)[0]')) && /30 s/.test(ev('dtZmH("v")')), 'timeline: at 30 seconds "+" stops (and is greyed out)');
+    { const w = win(); ok(w[0] <= pk - 14 && w[1] >= pk + 14, 'timeline: the chosen moment is in the middle of the 30 second window — ' + (pk - w[0]) + ' s from its start'); }
+    ev('A.dtZm({dataset:{h:"v",d:"-1"}})'); ok(win()[1] - win()[0] === 60 && ev('DTH.v().st.zoom') === '1m', 'timeline: "−" goes one step back out');
+    ev('A.dtZoom({dataset:{h:"v",z:"15m"}})'); ok(win()[1] - win()[0] === 900 && /15 min/.test(ev('dtZmH("v")')), 'timeline: a quick button sets the window too, and the label follows');
+    ev('DTH.v().st.pk=null;DTH.v().st.cur=null;A.dtZm({dataset:{h:"v",d:"1"}})'); ok(win()[1] - win()[0] === 300, 'timeline: nothing chosen → it zooms around the middle of what is shown');
+    ev('A.dtZoom({dataset:{h:"v",z:"day"}})'); ok(ev('A.dtZm({dataset:{h:"v",d:"-1"}})') === false, 'timeline: on the whole day "−" does nothing');
+    ev('PG.dt=null;vlS().vsel=null');
   }
   // ---- F4-1: work notes (review) on an issue, the closing note, a link to one issue ----
   {
@@ -2365,14 +2415,48 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     h = row({ gone: true });
     ok(/data-a="vlAgain" data-id="v1"/.test(h) && /Prepare again/.test(h) && !/vlTg/.test(h) && !/vlSnd/.test(h) && !/\/file/.test(h) && /clips are kept for 7 days/.test(h) && !/38 MB/.test(h), 'Video list: a clip whose saved file was cleaned up offers "Prepare again" (no broken download, no Send)');
     ok(A.ev('vwAllowed("vlAgain","a")') && ['vl_again', 'vl_gone', 'vl_preparing'].every(k => A.ev(`D.${k}&&D.${k}.length==3&&D.${k}.every(x=>x&&x.length>2)`)), 'Video list: a view-only person may press it; its texts exist in 3 languages');
-    // the form: the Quality box is shut for a clip up to a minute and open above it; no "HD" mark on the short lengths
+    // the form: the Quality box lists the sizes (original, 1080p … 240p, and Standard over a minute); "Standard" is shut for a clip up to a minute; no "HD" mark on the length list
+    const qopts = h => [...h.matchAll(/<option value="([^"]+)"( disabled)?( selected)?>([^<]*)<\/option>/g)].filter(m => /^(hd|1080|720|480|360|240|std)$/.test(m[1])).map(m => ({ v: m[1], dis: !!m[2], sel: !!m[3], tx: m[4] }));
     A.ev('vlS().vlen=30'); h = A.ev('vlVideoH()');
-    ok(/<select id="vl_ql" data-c="vlF" disabled>/.test(h) && /<option value="hd" selected>High \(HD\)<\/option>/.test(h) && !/ · HD<\/option>/.test(h), 'Video form: a clip of 30 s → Quality is shut at High (HD); the length list has no HD marks');
+    { const q = qopts(h);
+      ok(/<select id="vl_ql" data-c="vlF">/.test(h) && !/<select id="vl_ql"[^>]*disabled/.test(h), 'Video form: the Quality box is never shut (a clip of 30 s can be made smaller too)');
+      ok(q.map(x => x.v).join() === 'hd,1080,720,480,360,240,std' && q.map(x => x.tx).join('|') === 'Original — the camera’s best (HD)|1080p — Full HD|720p — HD|480p — smaller file|360p — small file|240p — smallest file|Standard (faster)', 'Video form: Quality lists Original, 1080p, 720p, 480p, 360p, 240p and Standard — no 4K / 90 fps (the cameras have none)');
+      ok(q.filter(x => x.sel).map(x => x.v).join() === 'hd' && q.find(x => x.v === 'std').dis && q.filter(x => x.dis).length === 1 && !/ · HD<\/option>/.test(h), 'Video form: a clip of 30 s → Original is chosen, only "Standard" is shut (it makes no difference up to a minute)'); }
+    A.ev('vlS().vlen=30;vlS().vq2="std"'); h = A.ev('vlVideoH()');
+    ok(qopts(h).filter(x => x.sel).map(x => x.v).join() === 'hd', 'Video form: "Standard" left over from a long clip shows as Original on a short one');
     A.ev('vlS().vlen=300;vlS().vq2="std"'); h = A.ev('vlVideoH()');
-    ok(/<select id="vl_ql" data-c="vlF" >/.test(h) && /<option value="std" selected>Standard \(faster\)<\/option>/.test(h), 'Video form: a clip of 5 min → Quality is open, the earlier choice stays');
+    { const q = qopts(h); ok(/<select id="vl_ql" data-c="vlF">/.test(h) && q.filter(x => x.sel).map(x => x.v).join() === 'std' && !q.some(x => x.dis), 'Video form: a clip of 5 min → every choice is open, the earlier choice (Standard) stays'); }
+    A.ev('vlS().vq2="720"'); h = A.ev('vlVideoH()');
+    ok(qopts(h).filter(x => x.sel).map(x => x.v).join() === '720', 'Video form: the size chosen before (720p) stays chosen');
+    A.ev('vlS().vq2="4k"'); h = A.ev('vlVideoH()');
+    ok(qopts(h).filter(x => x.sel).map(x => x.v).join() === 'hd', 'Video form: a choice that does not exist (old or wrong) falls back to Original');
     A.ev('delete vlS().vq2;vlS().vlen=30');
+    ok(['1080', '720', '480', '360', '240', 'hd', 'std', '', 'x'].map(v => A.ev(`vlQh(${JSON.stringify(v)})`)).join() === '1080,720,480,360,240,0,0,0,0', 'Video form: only a real size goes to the server (Original / Standard send 0)');
+    { // the request: the page sends the size that is chosen
+      A.ev(`window.__rq=[];window.__api0=window.api;api=(m,u,b)=>{window.__rq.push({m,u,b});return Promise.resolve({s:200,j:{job:{id:"vz",name:"x",start:b.start,end:b.start,o:{},status:"pending"}}})};`);
+      A.ev(`(()=>{const s=vlS();s.vsel={kind:"vehicle",acc:"a",sid:"s1",name:"Unit 1"};s.vlen=120;s.vq2="480";})()`);
+      A.ev(`(()=>{const d=document.createElement("div");d.id="__vq";d.innerHTML='<input id="vl_t" value="'+new Date(Date.now()-3600e3).toISOString().slice(0,16)+'"><select id="vl_len"><option value="120" selected>2</option></select><select id="vl_cams"><option value="road" selected>r</option></select><input type="checkbox" id="vl_au" checked><input type="checkbox" id="vl_sp"><input type="checkbox" id="vl_st" checked><select id="vl_ql"><option value="hd">hd</option><option value="480" selected>480</option></select>';document.body.appendChild(d)})()`);
+      A.ev('A.vlReq()'); let q = A.ev('window.__rq.slice(-1)[0]');
+      ok(q && q.u === '/api/sam/videos' && q.b.h === 480 && q.b.q === 'hd' && q.b.sec === 120, 'Video request: 480p chosen → the request carries h=480 (picture made smaller on the server), high-resolution pieces');
+      A.ev(`document.getElementById("vl_ql").innerHTML='<option value="std" selected>std</option>'`); A.ev('A.vlReq()'); q = A.ev('window.__rq.slice(-1)[0]');
+      ok(q.b.h === 0 && q.b.q === 'std', 'Video request: Standard over a minute → q=std, no size');
+      A.ev(`document.getElementById("vl_ql").innerHTML='<option value="hd" selected>hd</option>'`); A.ev('A.vlReq()'); q = A.ev('window.__rq.slice(-1)[0]');
+      ok(q.b.h === 0 && q.b.q === 'hd', 'Video request: Original → h=0, q=hd');
+      A.ev(`api=window.__api0;document.getElementById("__vq").remove();clearTimeout(VLJ_T);VLJ=null;delete vlS().vsel;delete vlS().vq2;vlS().vlen=30`); }
+    // the row: the size that was chosen, the real picture size, frame rate and file size
+    h = row({ o: { res: 'high', h: 720, cams: 'road', audio: true, speed: false, stamp: false }, w: 1280, h: 720, fps: 30, size: 20971520 });
+    ok(/ · 720p<\/td>/.test(h) && /1280×720 · 30 fps · 20 MB/.test(h), 'Video list: a clip made smaller says 720p, and its real size, frame rate and file size');
+    h = row({ o: { res: 'high', h: 720, cams: 'road', audio: true }, w: 640, h: 360, fps: 15, size: 2097152 });
+    ok(/ · 360p<\/td>/.test(h) && /640×360 · 15 fps · 2\.0 MB/.test(h), 'Video list: asked for 720p but the camera has only 360p → the row says 360p (never made bigger)');
+    h = row({ o: { res: 'high', h: 240, cams: 'road', audio: true }, status: 'pending', out: false, size: null, w: null, h: null, fps: null, parts: null });
+    ok(/ · 240p<\/td>/.test(h) && !/ fps/.test(h), 'Video list: a clip still being made shows the size that was asked for (240p), no frame rate yet');
+    h = row({ w: 1920, h: 1080, fps: 29.97, size: 35651584 });
+    ok(/ · HD<\/td>/.test(h) && /1920×1080 · 30 fps · 34 MB/.test(h), 'Video list: no size chosen → the old "HD" mark; 29.97 fps is shown as 30 fps');
+    h = row({ w: 1920, h: 1080, fps: null });
+    ok(/1920×1080 · 38 MB/.test(h) && !/ fps/.test(h), 'Video list: an older clip (no frame rate known) shows no fps');
     ok(/1-minute pieces/.test(A.ev('D.vl_hd[0]')) && /1 daqiqalik/.test(A.ev('D.vl_hd[1]')) && /по 1 минуте/.test(A.ev('D.vl_hd[2]')), 'Video form: the hint says how a long clip in HD is made, in 3 languages');
-    ok(['vl_ql', 'vl_ql_hd', 'vl_ql_sd', 'vl_tg', 'vl_tg_t', 'vl_tg_ing', 'vl_tg_again', 'vl_tg_start', 'vl_tg_ok', 'vl_tg_done', 'vl_tg_n', 'vl_tg_you', 'vl_tg_e_not_linked', 'vl_tg_e_bot_off', 'vl_tg_e_blocked', 'vl_tg_e_toobig', 'vl_tg_e_gone', 'vl_tg_e_prep', 'vl_tg_e_failed', 'vl_tg_e_busy', 'vl_tg_e_notready', 'vl_tg_e_none', 'vl_snd_on', 'vl_snd_off', 'vl_snd_on_t', 'vl_snd_off_t', 'vl_snd_none', 'vl_snd_req', 'vl_parts', 'vl_miss', 'vl_preparing'].every(k => A.ev(`D.${k}&&D.${k}.length==3&&D.${k}.every(x=>x&&x.length>2)`)), 'Video Library: the new texts exist in English, Uzbek and Russian');
+    ok(/1080p at up to 30 fps/.test(A.ev('D.vl_hd[0]')) && /no 4K or 60 \/ 90 fps/.test(A.ev('D.vl_hd[0]')) && /4K yoki 60 \/ 90 fps/.test(A.ev('D.vl_hd[1]')) && /4K или 60 \/ 90 к\/с/.test(A.ev('D.vl_hd[2]')), 'Video form: the hint says what the cameras really record (1080p, 30 fps, no 4K / 90 fps) and what the smaller sizes are for, in 3 languages');
+    ok(['vl_ql', 'vl_ql_hd', 'vl_ql_1080', 'vl_ql_720', 'vl_ql_480', 'vl_ql_360', 'vl_ql_240', 'vl_ql_sd', 'vl_tg', 'vl_tg_t', 'vl_tg_ing', 'vl_tg_again', 'vl_tg_start', 'vl_tg_ok', 'vl_tg_done', 'vl_tg_n', 'vl_tg_you', 'vl_tg_e_not_linked', 'vl_tg_e_bot_off', 'vl_tg_e_blocked', 'vl_tg_e_toobig', 'vl_tg_e_gone', 'vl_tg_e_prep', 'vl_tg_e_failed', 'vl_tg_e_busy', 'vl_tg_e_notready', 'vl_tg_e_none', 'vl_snd_on', 'vl_snd_off', 'vl_snd_on_t', 'vl_snd_off_t', 'vl_snd_none', 'vl_snd_req', 'vl_parts', 'vl_miss', 'vl_preparing'].every(k => A.ev(`D.${k}&&D.${k}.length==3&&D.${k}.every(x=>x&&x.length>2)`)), 'Video Library: the new texts exist in English, Uzbek and Russian');
     ok(A.ev('vwAllowed("vlTg","a")&&vwAllowed("vlSnd","a")'), 'Video Library: a view-only (Management) person may use Send to bot and the sound toggle');
     // the list is followed every 3 s while a clip is being sent, and a finished sending is announced once
     A.ev(`(()=>{window.__t=[];const _t=window.toast;try{toast=(m,k)=>window.__t.push(m+"|"+(k||""))}catch(e){}})()`);

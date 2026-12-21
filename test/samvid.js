@@ -11,6 +11,7 @@ const mk = (...a) => execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y
 mk('-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=15', '-f', 'lavfi', '-i', 'sine=f=440', '-t', '4', '-shortest', '-pix_fmt', 'yuv420p', path.join(work, 'road.mp4'));   // 4 s, with a sound
 mk('-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=15', '-t', '4', '-pix_fmt', 'yuv420p', path.join(work, 'cab.mp4'));   // 4 s, no sound
 mk('-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=15', '-f', 'lavfi', '-i', 'sine=f=330', '-t', '24', '-shortest', '-c:v', 'libx264', '-g', '15', '-b:v', '500k', '-maxrate', '500k', '-bufsize', '1000k', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path.join(work, 'long.mp4'));   // 24 s, a key frame every second (so it can be cut), about 2 MB
+mk('-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=15,noise=alls=60:allf=t+u', '-f', 'lavfi', '-i', 'sine=f=220', '-t', '6', '-shortest', '-c:v', 'libx264', '-b:v', '6M', '-minrate', '6M', '-maxrate', '6M', '-bufsize', '3M', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path.join(work, 'noisy.mp4'));   // 6 s, 1280 × 720, noisy: about 6 Mbit/s, hard to make small
 const probe = f => { let e = ''; try { execFileSync(FF, ['-hide_banner', '-i', f], { stdio: ['ignore', 'ignore', 'pipe'] }); } catch (x) { e = String(x.stderr); } const d = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(e), v = /Video:[^\n]*?,\s*(\d{2,5})x(\d{2,5})/.exec(e);
   return { dur: d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : 0, w: v ? +v[1] : 0, h: v ? +v[2] : 0, aud: /Audio:/.test(e), vid: /Video: h264/.test(e) }; };
 const realFetch = global.fetch, sleep = ms => new Promise(z => setTimeout(z, ms));
@@ -118,6 +119,34 @@ global.fetch = async (u, o = {}) => {
     const d1 = await dl(j.id), d2 = await dl(j.id, '?snd=0'); ok(d1.s === 200 && !d1.p.aud && d2.s === 200 && !/no-sound/.test(d2.cd) && d2.b.length === d1.b.length, 'nothing to take out: "without sound" gives the same file'); }
   r = await req({ sec: 30, cams: 'road', audio: false }); { const j = await ready(r.j.job.id); const d = await dl(j.id); ok(j.status === 'ready' && j.aud === false && d.s === 200 && !d.p.aud && d.p.vid && d.p.w === 640, 'sound switched off when asked for: the file has none (picture copied, not re-encoded)'); }
 
+  /* ---------- the size: Original / 1080p … 240p (the cameras have no 4K and no 60 / 90 fps; a picture is never made bigger than the camera gave) ---------- */
+  let idSm = null;
+  { const plain = await ready((await req({ sec: 30, cams: 'road' })).j.job.id);   // the camera's own picture, copied
+    ok(plain.status === 'ready' && plain.w === 640 && plain.h === 360 && near(plain.fps, 15, 0.6) && plain.o.h === undefined, 'no size chosen: the camera’s own 640 × 360 picture, its frame rate (15 fps) is on the row');
+    r = await req({ sec: 30, cams: 'road', h: 240 }); const s240 = await ready(r.j.job.id); idSm = s240.id;
+    ok(r.j.job.o.h === 240 && s240.status === 'ready' && s240.h === 240 && s240.w === 426 && s240.aud === true && near(s240.dur, 4, 1.5) && near(s240.fps, 15, 0.6) && s240.size > 1000, '240p chosen: the same clip made smaller here (426 × 240), the sound and the frame rate kept');
+    const d240 = await dl(s240.id); ok(d240.s === 200 && d240.p.h === 240 && d240.p.aud && d240.p.vid, 'download: the 240p file (H.264, with its sound)');
+    const d240n = await dl(s240.id, '?snd=0'); ok(d240n.s === 200 && d240n.p.h === 240 && !d240n.p.aud && d240n.p.vid, '240p without sound: the same picture, no sound track');
+    for (const h of [360, 480, 720, 1080]) { r = await req({ sec: 30, cams: 'road', h }); const j = await ready(r.j.job.id);
+      ok(r.j.job.o.h === h && j.status === 'ready' && j.w === 640 && j.h === 360 && near(j.size, plain.size, 64), h + 'p chosen but the camera has only 360p: never made bigger — the camera’s own file, copied (same size as with no choice)'); }
+    r = await req({ sec: 30, cams: 'road', h: 1234 }); ok(r.s === 200 && r.j.job.o.h === undefined, 'a size that does not exist is ignored (the camera’s own picture)');
+    r = await req({ sec: 30, cams: 'road', h: 'abc' }); ok(r.s === 200 && r.j.job.o.h === undefined, 'a size that is not a number is ignored');
+    r = await req({ sec: 100, cams: 'road', h: 360, speed: true, stamp: true }); { const j = await ready(r.j.job.id); ok(j.status === 'ready' && j.h === 360 && j.w === 640 && j.aud === true && near(j.dur, 8, 1.5), '360p asked for with speed / time on the picture: written at the size the camera has (not enlarged)'); }
+    r = await req({ sec: 100, cams: 'road', h: 240, stamp: true }); { const j = await ready(r.j.job.id); ok(j.status === 'ready' && j.h === 240 && j.w === 426 && j.aud === true && near(j.dur, 8, 1.5), '240p with the time on the picture: two pieces joined, written at 240p'); }
+    r = await req({ sec: 100, cams: 'both', h: 240, stamp: true }); { const j = await ready(r.j.job.id); ok(j.status === 'ready' && j.h === 240 && j.w === 852 && j.aud === true && near(j.dur, 8, 1.5), 'both cameras side by side at 240p: each 240 high (2 × 426 wide), the sound of the road camera'); }
+    const nP = POSTS.length; pendAll = true; r = await req({ sec: 90, q: 'std', h: 480 }); pendAll = false;
+    ok(POSTS.length === nP + 1 && POSTS[nP].mediaType === 'videoLowRes' && r.j.job.o.res === 'low' && r.j.job.o.h === 480, '"Standard" over a minute and a size: one lower-resolution request; the size is kept for the picture made here'); await call('DELETE', '/api/sam/videos/' + r.j.job.id); }
+  // a hard-to-compress 1280 × 720 picture (about 6 Mbit/s from the camera): every smaller size is really smaller, and stays under the most it should take
+  { mediaFile = 'noisy'; const src = (await ready((await req({ sec: 30, cams: 'road' })).j.job.id)); const kbps = j => Math.round(j.size * 8 / 1000 / (j.dur || 1));
+    ok(src.status === 'ready' && src.w === 1280 && src.h === 720 && kbps(src) > 4000 && near(src.fps, 15, 0.6), 'the test camera: 1280 × 720, about ' + kbps(src) + ' kbit/s (copied as it is)');
+    r = await req({ sec: 30, cams: 'road', h: 720 }); { const j = await ready(r.j.job.id); ok(j.status === 'ready' && j.w === 1280 && j.h === 720 && near(j.size, src.size, 64), '720p chosen and the camera has 720p: its own file, copied (same size)'); }
+    const cap = { 480: 1400, 360: 800, 240: 450 }; let last = kbps(src);   // the picture's top kbit/s per size (+ the sound, + the first seconds, which the rate control lets through: a 6 s test clip shows it much more than a minute does)
+    for (const h of [480, 360, 240]) { r = await req({ sec: 30, cams: 'road', h }); const j = await ready(r.j.job.id), top = cap[h] + Math.round(0.9 * 2 * cap[h] / (j.dur || 1)) + 140;
+      ok(j.status === 'ready' && j.h === h && j.aud === true && kbps(j) <= top && kbps(j) < last && j.size < src.size / 2, h + 'p: ' + j.w + ' × ' + j.h + ', ' + kbps(j) + ' kbit/s (at most ' + top + ' here), smaller than the size before (' + last + ')'); last = kbps(j); }
+    r = await req({ sec: 30, cams: 'road', h: 1080, stamp: true }); { const j = await ready(r.j.job.id); ok(j.status === 'ready' && j.h === 720 && j.w === 1280 && kbps(j) <= 5000 + 160, '1080p with the time on the picture: written at the camera’s 720, not enlarged, ' + kbps(j) + ' kbit/s'); }
+    r = await req({ sec: 30, cams: 'road', stamp: true }); { const j = await ready(r.j.job.id); ok(j.status === 'ready' && j.h === 720 && kbps(j) > 2800, 'Original with the time on the picture: new picture at high quality (CRF 21, no cap), ' + kbps(j) + ' kbit/s'); }
+    mediaFile = 'road'; }
+
   /* ---------- Send to bot ---------- */
   const post = (id, b) => call('POST', `/api/sam/videos/${id}/telegram`, b || {});
   const sent = async (id, st = ['sent', 'failed']) => { let j = await mine(id); for (let i = 0; i < 150 && !(j.tg && st.includes(j.tg.st)); i++) { await sleep(300); j = await mine(id); } return j; };
@@ -142,6 +171,9 @@ global.fetch = async (u, o = {}) => {
     ok(P.every((x, i) => new RegExp(`Part ${i + 1} of ${P.length}`).test(x.caption) && /_part\d+\.mp4$/.test(x.name)) && P.every(x => probe(x.file).aud && probe(x.file).h === 720) && near(tot, 24, 2.5), 'the parts are numbered, keep the sound and the 720 picture, and together are the whole 24 s'); }
   { const k1 = TGOK.length; r = await post(idL, { sound: false }); const j = await sent(idL, ['sent']); for (let i = 0; i < 80 && TGOK.length - k1 < 3; i++) await sleep(250); const P = TGOK.slice(k1); ok(P.length >= 3 && P.every(x => !probe(x.file).aud && x.size <= 700000), 'a big clip without sound: parts too, none has a sound track'); }
   delete process.env.TG_VIDEO_MAX;
+  // a clip made smaller says its size in the caption, and what arrives is that smaller file
+  { const k = TGOK.length; r = await post(idSm); const j = await sent(idSm); const t = TGOK[TGOK.length - 1];
+    ok(j.tg.st === 'sent' && TGOK.length === k + 1 && /240p/.test(t.caption) && !/ HD /.test(t.caption) && t.w === '426' && t.h === '240' && probe(t.file).h === 240 && probe(t.file).aud, 'Send to bot: a 240p clip goes as 240p (the caption says 240p, the file is the small one, with its sound)'); }
   // Telegram's answers
   tgMode = 'blocked'; r = await post(id3); { const j = await sent(id3, ['failed']); ok(j.tg.st === 'failed' && j.tg.err === 'blocked', 'the person blocked the bot (or never pressed Start): "failed — blocked" is shown'); }
   tgMode = '429once'; { const t0 = Date.now(), k = TGOK.length; r = await post(id3); await sleep(300); const j = await sent(id3, ['sent']); ok(j.tg.st === 'sent' && TGOK.length === k + 1 && Date.now() - t0 >= 900, 'Telegram said "wait 1 second": the bot waited and sent it again'); }
