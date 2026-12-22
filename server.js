@@ -10,6 +10,7 @@ const TG = require('./lib/telegram');
 const MAIL = require('./lib/mail');
 const TELEM = require('./lib/telematics');
 const TRASH = require('./lib/trash');
+const DOCCUR = require('./lib/doccur');   // which document records are current and which are history
 const { diffOf } = TRASH;
 
 const PROD = process.env.NODE_ENV === 'production';
@@ -20,9 +21,9 @@ const LOGIN_MAX = +process.env.RATE_LOGIN_MAX || 12;
 const SESSION_HOURS = 12, PW_STAGE_MIN = 10, LOCK_AFTER = 5, LOCK_MIN = 15;
 const COLLS = new Set(['trucks', 'trailers', 'drivers', 'issues', 'plans', 'svc', 'docs', 'inv', 'vend', 'links', 'hist', 'insp', 'park']);
 const KV_FLEET = new Set(['pti', 'ck', 'ph']);          // fleet-wide documents (members may write)
-const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg', 'pmTrig', 'dvirTrig', 'pmCfg', 'pmWarn', 'mods', 'apprv', 'docReq', 'budget', 'fuel', 'cfgEd'];   // admin-only
+const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg', 'pmTrig', 'dvirTrig', 'pmCfg', 'pmWarn', 'mods', 'apprv', 'docReq', 'docTerm', 'budget', 'fuel', 'cfgEd'];   // admin-only
 // company-wide rules every person works under (modules on/off, required documents, the PM "due soon" limit, budgets, fuel rules): the owner, or people the owner put on the list `cfgEd`
-const CFG_KEYS = new Set(['mods', 'docReq', 'pmWarn', 'budget', 'fuel']);
+const CFG_KEYS = new Set(['mods', 'docReq', 'docTerm', 'pmWarn', 'budget', 'fuel']);
 // Telegram language and quiet hours (for the whole bot, and per company): 'en' | 'ru' | 'uz'; { on, from: 'HH:MM', to: 'HH:MM' }
 const langOk = v => v === undefined || v === '' || ['en', 'ru', 'uz'].includes(v);
 const quietOk = q => q === undefined || (q && typeof q === 'object' && !Array.isArray(q) && (q.on === undefined || typeof q.on === 'boolean') && ['from', 'to'].every(f => q[f] === undefined || q[f] === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(q[f])));
@@ -567,6 +568,11 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
   }
   if (!req.u.is_owner && deletes.some(x => x.c === 'park')) { const pe = await kvGet(req.ws, 'pkDel'); if (!(Array.isArray(pe) && pe.includes(req.u.id))) return res.status(403).json({ error: 'owner' }); }   // closed parking records: only the owner, or people the owner approved, may delete
   if (!req.u.is_owner && deletes.some(x => x.c === 'vend')) return res.status(403).json({ error: 'owner' });   // only the owner may delete a vendor
+  if (!req.u.is_owner && req.u.role !== 'admin' && deletes.some(x => x.c === 'docs')) {   // a document is deleted by the owner or an admin, not by a member (its unit going away takes its documents with it)
+    const ids = deletes.filter(x => x.c === 'docs').map(x => x.id), gone = new Set(deletes.filter(x => x.c === 'trucks' || x.c === 'trailers').map(x => x.id));
+    const rows = (await q("SELECT id,data FROM records WHERE ws=$1 AND coll='docs' AND id=ANY($2)", [req.ws, ids])).rows;
+    if (rows.some(r => !gone.has(r.data && r.data.uid))) return res.status(403).json({ error: 'owner' });
+  }
   { const lim = [...await denyOf(req.u), ...await roOf(req.u)]; if (lim.length) { const blocked = new Set(lim.flatMap(k => SECTION_COLLS[k] || [])), pmLim = lim.includes('pm'), isPm = x => x.c === 'plans' && x.d && x.d.pm;   /* a PM service plan (pm:1) belongs to the PM section, the other plans to Maintenance */
     if (upserts.some(x => isPm(x) ? pmLim : blocked.has(x.c)) || deletes.some(x => blocked.has(x.c)) || (pmLim && (kv.pmCfg !== undefined || kv.pmTrig !== undefined)) || (lim.includes('pti') && kv.pti !== undefined) || (lim.includes('inspections') && kv.dvirTrig !== undefined)) return res.status(403).json({ error: 'section' }); } }
   const kvKeys = Object.keys(kv);
@@ -595,6 +601,7 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
       if (k === 'comps' && !(Array.isArray(kv[k]) && kv[k].length <= 200 && kv[k].every(c => c && okId(c.id) && typeof c.n === 'string' && c.n.length <= 120 && ['inv', 'mgr'].every(f => c[f] === undefined || c[f] === '' || (typeof c[f] === 'string' && /^-?\d{5,20}$/.test(c[f]))) && langOk(c.lang) && quietOk(c.quiet)))) return res.status(400).json({ error: 'bad', key: k });
       if (k === 'pmWarn') { const w = kv[k]; if (!(w && typeof w === 'object' && !Array.isArray(w) && Number.isInteger(w.mi) && w.mi >= 100 && w.mi <= 100000 && Number.isInteger(w.days) && w.days >= 1 && w.days <= 365)) return res.status(400).json({ error: 'bad', key: k }); }   // when PM shows "due soon"
       if (k === 'docReq') { const d = kv[k]; if (!(d && typeof d === 'object' && !Array.isArray(d) && Object.keys(d).every(x => x === 'truck' || x === 'trailer') && Object.values(d).every(L => Array.isArray(L) && L.length <= 4 && L.every(y => ['reg', 'ins', 'ann', 'perm'].includes(y))))) return res.status(400).json({ error: 'bad', key: k }); }   // the documents every truck / trailer must have
+      if (k === 'docTerm') { const d = kv[k], lim = { d: 3650, m: 120, y: 10 }; if (!(d && typeof d === 'object' && !Array.isArray(d) && Object.keys(d).every(x => ['reg', 'ins', 'ann', 'perm'].includes(x) && d[x] && typeof d[x] === 'object' && !Array.isArray(d[x]) && Object.keys(d[x]).every(f => f === 'n' || f === 'u') && ['d', 'm', 'y'].includes(d[x].u) && Number.isInteger(d[x].n) && d[x].n >= 1 && d[x].n <= lim[d[x].u]))) return res.status(400).json({ error: 'bad', key: k }); }   // how long each kind of document is valid: { ann: { n: 1, u: 'y' } } = one year
       if (k === 'budget') { const b = kv[k]; if (!(b && typeof b === 'object' && !Array.isArray(b) && Object.keys(b).length <= 200 && Object.entries(b).every(([c, v]) => (c === 'all' || okId(c)) && typeof v === 'number' && isFinite(v) && v >= 0 && v <= 1e9))) return res.status(400).json({ error: 'bad', key: k }); }   // the monthly spending limit: the whole fleet ("all") and each company
       if (k === 'fuel') { const f = kv[k], hm = v => v === undefined || /^([01]\d|2[0-3]):[0-5]\d$/.test(v); if (!(f && typeof f === 'object' && !Array.isArray(f) && (f.tank === undefined || (typeof f.tank === 'number' && f.tank >= 20 && f.tank <= 1000)) && hm(f.nightFrom) && hm(f.nightTo))) return res.status(400).json({ error: 'bad', key: k }); }   // fuel cards: the tank size over which a purchase is flagged, the night hours
       if (k === 'apprv') { okk = !!req.u.is_owner; const a = kv[k]; if (!(a && typeof a === 'object' && !Array.isArray(a) && (a.over === undefined || (Number.isInteger(a.over) && a.over > 0 && a.over <= 10000000)))) return res.status(400).json({ error: 'bad', key: k }); }   // invoices over this wait for the owner
@@ -1347,8 +1354,8 @@ const okTok = t => /^[A-Za-z0-9_-]{24,64}$/.test(String(t || ''));
 async function roadsideOf(tok) {
   if (!okTok(tok)) return null;
   const tr = (await q("SELECT ws,data FROM records WHERE coll='trucks' AND data->>'rsTok'=$1 LIMIT 1", [tok])).rows[0]; if (!tr) return null;
-  const docs = (await q("SELECT data FROM records WHERE ws=$2 AND coll='docs' AND data->>'kind'='truck' AND data->>'uid'=$1", [tr.data.id, tr.ws])).rows.map(r => r.data).filter(d => d.vis !== false);
-  return { tr: tr.data, docs, ws: tr.ws };
+  const docs = (await q("SELECT data FROM records WHERE ws=$2 AND coll='docs' AND data->>'kind'='truck' AND data->>'uid'=$1", [tr.data.id, tr.ws])).rows.map(r => r.data);
+  return { tr: tr.data, docs: DOCCUR.current(docs).filter(d => d.vis !== false), ws: tr.ws };   // an earlier registration / insurance / inspection that was renewed is not shown
 }
 const HIDEF_DEF = { tr: ['plate', 'cab', 'owner'], tl: ['ins', 'notes'] };   // same default as the site
 const hideOf = async (ws = 'main') => { const r = (await q("SELECT value FROM kv WHERE ws=$1 AND key='hideF'", [ws])).rows[0], h = (r && r.value) || HIDEF_DEF; return { tr: Array.isArray(h.tr) ? h.tr.filter(x => typeof x === 'string').slice(0, 20) : [], tl: Array.isArray(h.tl) ? h.tl.filter(x => typeof x === 'string').slice(0, 20) : [] }; };

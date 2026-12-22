@@ -775,11 +775,11 @@ function alertList(){const L=[],live=x=>x&&!x.archived,add=x=>L.push(x);
   const bits=[];if(s.rm!=null)bits.push(s.rm<0?t("a_over_by",nf(-s.rm)):t("a_in_mi",nf(s.rm)));if(s.rd!=null)bits.push(s.rd<0?t("a_over_d",-s.rd):t("a_in_d",s.rd));
   add({k:"m",st:s.st,unit:tr.num,title:p.name,detail:bits.join(" · "),o:"truck",id:tr.id,tid:tr.id,v:"maintenance",n:s.rd})});
  DB.trucks.forEach(tr=>{if(!live(tr))return;const c=cabState(tr);if(c&&c!="ok"){const n=dd(tr.cab);add({k:"c",st:c,unit:tr.num,title:t("a_cab"),detail:expTx(n)+" · "+fd(tr.cab),o:"truck",id:tr.id,tid:tr.id,v:"trucks",n})}});
- DB.docs.forEach(x=>{const s=docSt(x);if(s=="ok")return;const un=x.kind=="truck"?byId(DB.trucks,x.uid):byId(DB.trailers,x.uid);if(!live(un))return;const n=dd(x.exp);
+ docCur(DB.docs).forEach(x=>{const s=docSt(x);if(s=="ok")return;const un=x.kind=="truck"?byId(DB.trucks,x.uid):byId(DB.trailers,x.uid);if(!live(un))return;const n=dd(x.exp);
   add({k:"d",st:s,unit:un.num,title:x.title||t("dt_"+x.type),detail:expTx(n)+" · "+fd(x.exp),o:"doc",id:x.id,v:"documents",n})});
  DB.drivers.forEach(d=>[["lic","a_lic"],["med","a_med"]].forEach(([f,lb])=>{const s=drvSt(d[f]);if(!s||s=="ok")return;const n=dd(d[f]);add({k:"l",st:s,unit:d.name||"–",title:t(lb),detail:expTx(n)+" · "+fd(d[f]),o:"driver",id:d.id,v:"drivers",n})}));
  return L.sort((a,b)=>(a.st=="over"?0:1)-(b.st=="over"?0:1)||(a.n==null?1e9:a.n)-(b.n==null?1e9:b.n))}
-function unitDocs(kind,id){return DB.docs.filter(x=>x.kind==kind&&x.uid==id)}
+function unitDocs(kind,id){return docCur(DB.docs.filter(x=>x.kind==kind&&x.uid==id))}
 function todayData(){const R={cant:[],blk:[],soon:[]};
  DB.trucks.forEach(tr=>{const s=statOf(tr.status);if(s&&s.w===false)R.cant.push({u:tr.num,t:s.n,v:"trucks",o:"truck",id:tr.id})});
  alertList().forEach(a=>(a.st=="over"?R.blk:R.soon).push({u:a.unit,t:a.title,v:a.v,o:a.o,id:a.id}));return R}
@@ -930,7 +930,7 @@ PAGES.alerts=()=>{const L=alertList(),o=L.filter(a=>a.st=="over"),u=L.filter(a=>
 <div class="row" style="margin:-8px 0 14px;gap:10px"><span class="mu" style="flex:1;min-width:200px">${t("a_rule",warnDays())}</span>${pmWarnBtn()}</div>
 ${show.length?show.map(a=>`<div class="card cp row" style="margin-bottom:10px;cursor:pointer;border-left:3px solid ${a.st=="over"?"var(--rd)":"var(--am)"}" data-a="alOpen" data-o="${a.o}" data-id="${a.id}"><div class="ico">${ic({m:"wrench",c:"card",d:"file",l:"user"}[a.k]||"file",16)}</div><div style="flex:1"><b>${esc(a.unit)}</b> · ${esc(a.title)}<div class="mu">${esc(a.detail)}</div></div><span class="b bs">${t("open_t")}</span></div>`).join(""):`<div class="em" style="padding:70px 10px"><div style="color:var(--gn)">${ic("check",44)}</div><b style="display:block;color:var(--tx);font-size:calc(15px*var(--fz,1));margin-top:6px">${t("a_clear")}</b><div>${t("a_clear2")}</div></div>`}</div>`};
 A.alertTab=el=>{PG.af=el.dataset.v;page()};
-A.alOpen=el=>{closePops();const o=el.dataset.o,id=el.dataset.id;if(o=="doc")docForm(id);else if(o=="driver")driverView(id);else truckView(id)};
+A.alOpen=el=>{closePops();const o=el.dataset.o,id=el.dataset.id;if(o=="doc")docInfoOpen(id);else if(o=="driver")driverView(id);else truckView(id)};
 
 /* ===== TRUCKS ===== */
 const trS=()=>PG.tr||(PG.tr={view:ld("tf2_trv","board"),st:"all",q:"",adv:{comp:[],drv:"any",ins:"any",cab:"any",pm:"any"},sort:"status"});
@@ -1234,21 +1234,44 @@ const DOC_REQ={truck:["reg","ins","ann"],trailer:["reg","ins"]},DOC_EXP_REQ=["re
 const docReqCfg=k=>{const c=S.docReq&&Array.isArray(S.docReq[k])?S.docReq[k]:DOC_REQ[k];return(c||[]).filter(ty=>DOC_REQ_T.includes(ty))};
 const dcS=()=>PG.dc||(PG.dc={f:"all",q:""});
 const docReqOf=k=>docReqCfg(k).filter(ty=>!(ty=="ins"&&hf(k=="truck"?"tr":"tl","ins")));
-const unitsDocs=()=>[...DB.trucks.map(x=>({kind:"truck",id:x.id,num:x.num,co:x.company||""})),...DB.trailers.filter(x=>!x.archived).map(x=>({kind:"trailer",id:x.id,num:x.num,co:x.company||""}))].map(u=>{const docs=DB.docs.filter(d=>d.kind==u.kind&&d.uid==u.id),miss=docReqOf(u.kind).filter(ty=>!docs.some(d=>d.type==ty));return{...u,docs,miss,exp:docs.filter(d=>docSt(d)=="over").length,soon:docs.filter(d=>docSt(d)=="soon").length}});
+const unitsDocs=()=>{const hs=docHistSet(DB.docs);return [...DB.trucks.map(x=>({kind:"truck",id:x.id,num:x.num,co:x.company||""})),...DB.trailers.filter(x=>!x.archived).map(x=>({kind:"trailer",id:x.id,num:x.num,co:x.company||""}))].map(u=>{const all=DB.docs.filter(d=>d.kind==u.kind&&d.uid==u.id),docs=all.filter(d=>!hs.has(d.id)),hist=all.filter(d=>hs.has(d.id)),miss=docReqOf(u.kind).filter(ty=>!docs.some(d=>d.type==ty));return{...u,docs,hist,miss,exp:docs.filter(d=>docSt(d)=="over").length,soon:docs.filter(d=>docSt(d)=="soon").length}})};
 PAGES.documents=()=>{const s=dcS(),U=unitsDocs(),q=s.q.toLowerCase();
  const n={all:U.length,exp:U.filter(u=>u.exp).length,soon:U.filter(u=>u.soon).length,miss:U.filter(u=>u.miss.length).length};
  const L=U.filter(u=>(s.f=="all"||(s.f=="exp"&&u.exp)||(s.f=="soon"&&u.soon)||(s.f=="miss"&&u.miss.length))&&(!q||(u.num+" "+u.docs.map(d=>d.title).join(" ")).toLowerCase().includes(q))).sort((a,b)=>natCmp(a.num,b.num));
  return `<div class="pg n"><div class="row" style="margin:4px 0 14px"><h1 style="margin:0;font-size:calc(20px*var(--fz,1));flex:1">${t("documents")}</h1><div class="gs" style="width:220px;display:block">${ic("srch",15)}<input data-i="dcQ" value="${esc(s.q)}" placeholder="${esc(t("d_q"))}" aria-label="${esc(t("d_q"))}"></div><button class="b bp" data-a="addDoc">${ic("plus",14)} ${t("d_add")}</button></div>
 <div style="margin-bottom:12px">${tabsH([["all",t("d_units"),n.all],["exp",t("d_exp"),n.exp],["soon",t("d_30",warnDays()),n.soon],["miss",t("d_miss"),n.miss]],s.f,"dcTab")}</div>
 ${!U.length?`<div class="card">${empty("folder",t("d_empty"))}</div>`:L.length?`<div data-cog="doc">`+L.map(u=>`<div class="card cp" data-co="${esc(u.co||"")}" style="margin-bottom:10px"><div class="row" style="margin-bottom:6px"><b>${ic(u.kind=="truck"?"truck":"box",15)} ${esc(u.num)}</b>${u.miss.length?tag(t("d_missing_l",u.miss.map(m=>t("dt_"+m)).join(", ")),"var(--am)"):""}</div>${u.docs.length?u.docs.map(d=>{const st=docSt(d);return `<div class="row" style="padding:6px 0;border-top:1px solid var(--ln);flex-wrap:nowrap;cursor:pointer" data-a="openDoc" data-id="${d.id}"><div style="flex:1"><b>${esc(d.title||t("dt_"+d.type))}</b> ${attBadge(d)} <span class="mu">${t("dt_"+d.type)}${d.file?" · "+esc(d.file):""}</span></div>${d.exp?tag(`${t("d_expires")} ${fd(d.exp)}`,st=="over"?"var(--rd)":st=="soon"?"var(--am)":"var(--gn)"):""}</div>`}).join(""):`<div class="mu">–</div>`}</div>`).join("")+`</div>`:`<div class="em" style="padding:40px">${t("d_nomatch")}</div>`}</div>`};
-A.dcTab=el=>{dcS().f=el.dataset.v;page()};I.dcQ=el=>{dcS().q=el.value;page()};A.addDoc=()=>docForm();A.openDoc=el=>docForm(el.dataset.id);
-function docForm(id){const d=id?byId(DB.docs,id):null,f=d||{};if(!DB.trucks.length&&!DB.trailers.length){toast(t("d_empty"),"er");return}
- const cur=d?(d.kind=="truck"?truckNum(d.uid):trailerNum(d.uid)):"";
- openForm({title:d?esc(d.title||t("dt_"+d.type)):t("d_add"),sub:t("d_add_s"),icon:"folder",save:d?t("save"):t("d_add"),
- fields:[{k:"unit",l:t("d_unit"),req:true,unitNew:true,ph:t("d_unit_ph"),list:"units",val:cur},{k:"type",l:t("d_type"),half:true,t:"select",o:["reg","ins","perm","ann","other"].map(k=>[k,t("dt_"+k)]),val:f.type||"reg"},{k:"exp",l:t("d_expires"),half:true,t:"date",val:f.exp},
- {k:"title",l:t("d_title"),opt:true,ph:t("d_title_ph"),val:f.title},{k:"files",t:"files",val:f.files,old:f.file},{k:"vis",l:t("d_vis"),t:"check",val:f.vis!==false},{k:"notes",l:t("d_notes"),opt:true,t:"textarea",rows:2,val:f.notes}],
- check:o=>!unitByNum(o.unit)?t("iv_need"):DOC_EXP_REQ.includes(o.type)&&!o.exp?t("d_exp_need"):null,del:d?()=>{DB.docs=DB.docs.filter(x=>x.id!=id);refresh()}:null,
- onSave:o=>{const u=unitByNum(o.unit),kind=DB.trucks.includes(u)?"truck":"trailer",{unit,files,...r}=o;const row={...r,files:parseFiles(files),kind,uid:u.id};if(d)Object.assign(d,row);else DB.docs.push({id:uid(),...row});closeDr();refresh()}})}
+A.dcTab=el=>{dcS().f=el.dataset.v;page()};I.dcQ=el=>{dcS().q=el.value;page()};A.addDoc=()=>docForm();A.openDoc=el=>docInfoOpen(el.dataset.id);
+function docForm(id,o){o=o||{};const d=id?byId(DB.docs,id):null,f=d||{};if(!DB.trucks.length&&!DB.trailers.length){toast(t("d_empty"),"er");return}
+ const ren=!!(d&&DOC_RENEW.includes(d.type)&&!docHistSet(DB.docs).has(d.id)),nv=!!(ren&&o.nv),back=o.back||"",cur=d?(d.kind=="truck"?truckNum(d.uid):trailerNum(d.uid)):(o.unit||""),ty0=d?d.type:(o.type||"reg"),
+  iss0=nv?today():(f.iss||""),exp0=nv?(termAdd(today(),docTermOf(d.type))||""):(f.exp||"");
+ openForm({title:d?(nv?t("dx_new"):esc(d.title||t("dt_"+d.type))):t("d_add"),sub:nv?t("dx_new_s"):t("d_add_s"),icon:"folder",save:d?(nv?t("dx_new_save"):t("save")):t("d_add"),
+ pre:ren?`<div class="tabs" style="margin-bottom:12px"><button type="button" class="tb ${nv?"":"on"}" data-a="dfMode" data-id="${d.id}" data-v="edit">${t("dx_mode_edit")}</button><button type="button" class="tb ${nv?"on":""}" data-a="dfMode" data-id="${d.id}" data-v="new">${t("dx_mode_new")}</button></div>${nv?`<div class="note" style="grid-column:auto;margin:0 0 12px">${ic("info",14)} ${t("dx_nv_hint")}</div>`:""}`:"",
+ fields:[{k:"unit",l:t("d_unit"),req:true,unitNew:true,ph:t("d_unit_ph"),list:"units",val:cur},{k:"type",l:t("d_type"),t:"select",o:["reg","ins","perm","ann","other"].map(k=>[k,t("dt_"+k)]),val:ty0},
+ {k:"iss",l:t("dx_done"),half:true,t:"date",opt:true,val:iss0},{k:"exp",l:t("d_expires"),half:true,t:"date",val:exp0,hint:`<span id="dxh"></span>`},
+ {k:"title",l:t("d_title"),opt:true,ph:nv&&d.title?d.title:t("d_title_ph"),val:nv?"":f.title},{k:"files",t:"files",val:nv?[]:f.files,old:nv?"":f.file},{k:"vis",l:t("d_vis"),t:"check",val:f.vis!==false},{k:"notes",l:t("d_notes"),opt:true,t:"textarea",rows:2,val:nv?"":f.notes}],
+ check:o2=>!unitByNum(o2.unit)?t("iv_need"):DOC_EXP_REQ.includes(o2.type)&&!o2.exp?t("d_exp_need"):o2.iss&&o2.exp&&o2.exp<o2.iss?t("dx_bad_dates"):nv&&o2.exp&&d.exp&&o2.exp<d.exp?t("dx_nv_later",fd(d.exp)):null,
+ del:d&&!nv&&canDelDoc()?()=>{DB.docs=DB.docs.filter(x=>x.id!=id);refresh();if(back)setTimeout(()=>docInfo(back),30)}:null,
+ onSave:o2=>{const u=unitByNum(o2.unit),kind=DB.trucks.includes(u)?"truck":"trailer",{unit,files,iss,...r}=o2,fl=parseFiles(files),row={...r,files:fl,kind,uid:u.id},now=new Date().toISOString();
+  if(iss)row.iss=iss;
+  if(d&&!nv){const was=(d.files||[]).map(x=>x.id).join(),is=fl.map(x=>x.id).join();Object.assign(d,row);if(!iss)delete d.iss;if(was!==is){d.up=now;d.ub=meName()}}   // the upload time moves only when the files change
+  else DB.docs.push({id:uid(),...row,up:now,ub:meName()});
+  closeDr();refresh();if(back)setTimeout(()=>docInfo(back),30)}});
+ DR.dxBack=back;
+ setTimeout(()=>{const ty=$("#f_type"),is=$("#f_iss"),ex=$("#f_exp"),un=$("#f_unit");if(!ty||!is||!ex)return;
+  // the kinds chosen in Required documents for this unit come first
+  const regroup=()=>{const u=un?unitByNum(un.value):null,rq=docReqOf(u&&DB.trailers.includes(u)?"trailer":"truck"),all=["reg","ins","perm","ann","other"],a1=all.filter(k=>rq.includes(k)),a2=all.filter(k=>!rq.includes(k)),cv=ty.value,
+    og=(lb,L)=>L.length?`<optgroup label="${esc(lb)}">${L.map(k=>`<option value="${k}">${esc(t("dt_"+k))}</option>`).join("")}</optgroup>`:"";
+   ty.innerHTML=a1.length&&a2.length?og(t("dx_og_req"),a1)+og(t("dx_og_oth"),a2):all.map(k=>`<option value="${k}">${esc(t("dt_"+k))}</option>`).join("");ty.value=cv};
+  regroup();if(un){un.addEventListener("input",regroup);un.addEventListener("change",regroup)}
+  const tm0=docTermOf(f.type||ty0);ex.dataset.man=d&&!nv&&f.exp&&!(f.iss&&tm0&&f.exp==termAdd(f.iss,tm0))?"1":"";
+  const upd=()=>{const h=$("#dxh"),tm=docTermOf(ty.value);if(!h)return;if(!tm){h.innerHTML="";return}
+   const calc=is.value?termAdd(is.value,tm):"",n=ex.value?dd(ex.value):null;
+   h.innerHTML=esc(t("dx_term_is",termTx(tm)))+(n!=null?" · "+esc(dlTx(n)):"")+(calc&&ex.value&&calc!=ex.value?` · <button type="button" class="lnk" style="display:inline" data-a="dfTerm" data-v="${calc}">${esc(t("dx_use_term",fd(calc)))}</button>`:"")};
+  const auto=()=>{const tm=docTermOf(ty.value);if(tm&&is.value&&!ex.dataset.man)ex.value=termAdd(is.value,tm);upd()};
+  ["input","change"].forEach(ev=>{is.addEventListener(ev,auto);ex.addEventListener(ev,()=>{if(ex.dataset.skip){delete ex.dataset.skip;upd();return}ex.dataset.man="1";upd()})});
+  ty.addEventListener("change",auto);upd();
+  if(nv){const b=$("#dr [data-a=sfHist]");if(b)b.remove()}},60)}
 
 /* ===== VIOLATION REPORT ===== */
 PAGES.violations=()=>{const p=PG.vp||"";const opts=[["today",t("v_today")],["yest",t("v_yest")],["3",t("v_3")],["7",t("v_7")],["c",t("v_c")]];
@@ -2446,7 +2469,7 @@ Object.assign(D,{pacc_lv_none:["No access","Ruxsat yo‘q","Нет доступ�
 pacc_deny:["You don’t have access to do this. This section is read only for you.","Sizda bu amalga ruxsat yo‘q. Bu bo‘lim siz uchun faqat o‘qish.","У вас нет доступа к этому действию. Раздел только для чтения."],
 pacc_banner:["Read only: you can look at this section but not change anything in it.","Faqat o‘qish: bu bo‘limni ko‘rasiz, lekin hech narsani o‘zgartira olmaysiz.","Только чтение: раздел можно смотреть, но нельзя ничего менять."],
 pacc_md_s:["Choose for each person: No access, Only read (can look, cannot change) or Can edit. Saved at once.","Har odam uchun tanlang: Ruxsat yo‘q, Faqat o‘qish (ko‘radi, o‘zgartira olmaydi) yoki Tahrirlay oladi. Darrov saqlanadi.","Для каждого выберите: Нет доступа, Только чтение (смотрит, не меняет) или Может менять. Сохраняется сразу."]});
-const RO_A=/^(rpMdV|coFold|pgqClear|ptuPick|ptuEnter|ptuClose|ptuPdf|ptuChk|sfOpenInv|sfRepSee|vpSet|vpRe|vuPick|vuClear|vuQClr|vuEnter|vuPdf|vuCsv|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivDrill|ivHist|ivClearAll|pgUn|vpGrp|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView|thOpen|thNav|thK|thMore|thClr|dtPick|dtZoom|dtPan|dtPlay|dtDay|dtRef|dtStop|dtVid|vlTrDayNav)$/;
+const RO_A=/^(rpMdV|coFold|pgqClear|ptuPick|ptuEnter|ptuClose|ptuPdf|ptuChk|sfOpenInv|sfRepSee|vpSet|vpRe|vuPick|vuClear|vuQClr|vuEnter|vuPdf|vuCsv|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivDrill|ivHist|ivClearAll|pgUn|vpGrp|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|docInfo|docPdf1|dcPdfGo|aiBack|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView|thOpen|thNav|thK|thMore|thClr|dtPick|dtZoom|dtPan|dtPlay|dtDay|dtRef|dtStop|dtVid|vlTrDayNav)$/;
 const RO_C=/^(ivF|tlF|inF|trSort|ivSel|ivAll|ivDate|vpDate|vuDate|advComp|tgF|thFrom|thTo|dtDate|dtSp|vlTrDay)$/;
 const RO_I=/^(vsI|ptq|pgq|vuq|trq|tlq|iq|gq|drQ|dcQ|hdQ|inQ|ivQ|ivUnit|vnQ|vnQ0|vnN0|vnPlQ|tgF|thQ)$/;
 function roBlock(re,name,more){if(!aiSrv()||USER.owner)return false;const vw=USER.role=="viewer";if(vw?V=="profile":pageMode(V)!="read")return false;if(re.test(name)||(more&&more.test(name)))return false;toast(t(vw?"vw_deny":"pacc_deny"),"er");return true}
@@ -2903,7 +2926,7 @@ const recName=x=>String((x&&(x.num||x.name||x.title||x.desc||x.id))||"").slice(0
 function diff(){const up=[],del=[],kv={},isA=USER&&USER.role=="admin";
  COLLS.forEach(c=>{const old=SNAP.rec[c]||{},seen={};(DB[c]||[]).forEach(x=>{if(!x||!x.id)return;seen[x.id]=1;const j=JSON.stringify(x);if(old[x.id]!==j){const it={c,id:x.id,d:x,j},pk=patchOf(x,old[x.id]);if(pk){it.k=pk.k;it.b=pk.b}up.push(it)}});Object.keys(old).forEach(id=>{if(!seen[id])del.push({c,id})})});
  KVF.forEach(k=>{const j=JSON.stringify(DB[k]);if(SNAP.kv[k]!==j)kv[k]=DB[k]});
- KVS.forEach(k=>{if(!(k=="mods"||k=="docReq"||k=="pmWarn"||k=="budget"||k=="fuel"?canCfg():k=="cfgEd"?!!USER.owner:k=="pmCfg"?canInt():k=="pmTrig"||k=="dvirTrig"?canPtiTrig():k=="ptiCfg"?canInt():k=="ptiTrig"?canPtiTrig():k=="ptiTrigEd"?!!USER.owner:k=="prio"?canPrio():k=="comps"||k=="teams"?canComp():k=="tg"||k=="tmAcc"?canInt():k=="stEd"||k=="pkDel"||k=="pkSend"||k=="pinMove"||k=="prioEd"||k=="compEd"||k=="intEd"||k=="myMap"||k=="vnLay"?!!USER.owner:k=="tstat"||k=="stat"?canSt():isA))return;const j=JSON.stringify(S[k]);if(S[k]!==undefined&&SNAP.kv[k]!==j)kv[k]=S[k]});
+ KVS.forEach(k=>{if(!(k=="mods"||k=="docReq"||k=="docTerm"||k=="pmWarn"||k=="budget"||k=="fuel"?canCfg():k=="cfgEd"?!!USER.owner:k=="pmCfg"?canInt():k=="pmTrig"||k=="dvirTrig"?canPtiTrig():k=="ptiCfg"?canInt():k=="ptiTrig"?canPtiTrig():k=="ptiTrigEd"?!!USER.owner:k=="prio"?canPrio():k=="comps"||k=="teams"?canComp():k=="tg"||k=="tmAcc"?canInt():k=="stEd"||k=="pkDel"||k=="pkSend"||k=="pinMove"||k=="prioEd"||k=="compEd"||k=="intEd"||k=="myMap"||k=="vnLay"?!!USER.owner:k=="tstat"||k=="stat"?canSt():isA))return;const j=JSON.stringify(S[k]);if(S[k]!==undefined&&SNAP.kv[k]!==j)kv[k]=S[k]});
  return up.length||del.length||Object.keys(kv).length?{up,del,kv}:null}
 function serverSave(){sv("tf2_p",{lang:S.lang,theme:S.theme,col:S.col,sm:S.sm});if(!S.in)return;SYNC.pending=true;clearTimeout(SYNC.timer);SYNC.timer=setTimeout(flush,500)}
 async function flushNow(){clearTimeout(SYNC.timer);await flush()}
@@ -3910,7 +3933,7 @@ function trailerView(id){const x=byId(DB.trailers,id);if(!x){toast(t("tp_gone"),
  const c=compOf(x.company),st=S.tstat.find(s=>s.id==tlSt(x)),tr=x.truck&&byId(DB.trucks,x.truck),d=tr&&driverOf(tr.id),
   pk=DB.park.filter(p=>p.uid==x.id&&p.status!="closed").sort((a,b)=>String(b.from||"").localeCompare(String(a.from||"")))[0],
   oi=(()=>{const re=numRe(x.num);return DB.issues.filter(i=>i.status!="closed"&&re.test(String(i.title||"")))})(),
-  docs=DB.docs.filter(o=>o.kind=="trailer"&&o.uid==x.id),miss=docReqOf("trailer").filter(ty=>!docs.some(o=>o.type==ty)),
+  docs=unitDocs("trailer",x.id),miss=docReqOf("trailer").filter(ty=>!docs.some(o=>o.type==ty)),
   IV=DB.inv.filter(v=>v.trailer==x.id||(v.trailerT&&String(v.trailerT).trim().toLowerCase()==String(x.num).toLowerCase())),ivSum=IV.reduce((a,v)=>{const p=v.pend?null:invParts(v).find(q=>q.k=="l");return a+(p?p.a:0)},0),
   my=[hf("tl","model")?"":x.model,hf("tl","year")?"":x.year].filter(Boolean);
  DR.cfg=null;DR.tlid=id;
@@ -4829,23 +4852,18 @@ const vpRows=()=>{const ty=PG.vty||"";return ((PG.vr&&PG.vr.events)||[]).filter(
 A.vpCsv=()=>{closePops();download("violations.csv",csv([t("vr_time"),t("vr_unit"),t("tr_comp"),t("vr_drv"),t("vr_ev"),"Lat","Lng"],vpRows().map(e=>[e.time,e.num||e.vehicle||"",(compOf(vrCoOf(e))||{}).n||"",e.driver||"",e.labels.join("; "),e.lat??"",e.lng??""])))};
 A.vpPdf=()=>{closePops();vrpExport()};
 /* Documents: a table — a row per unit, a column per document type, the expiry date coloured in the cell; a missing one is one click to add */
-{const _dc=PAGES.documents;PAGES.documents=()=>{const s=dcS(),view=s.view||ld("tf2_dcv",innerWidth<=600?"cards":"table"),vt=tabsH([["table",t("t_view_t")],["cards",t("t_view_b")]],view,"dcView");
- const U=unitsDocs(),q=s.q.toLowerCase(),n={all:U.length,exp:U.filter(u=>u.exp).length,soon:U.filter(u=>u.soon).length,miss:U.filter(u=>u.miss.length).length};
- const L=dcFilt(U,s);
- const cols=["reg","ins","ann","perm","other"].filter(ty=>U.some(u=>docReqOf(u.kind).includes(ty)||u.docs.some(d=>d.type==ty))||["reg","ann"].includes(ty));
- const cell=(u,ty)=>{const D2=u.docs.filter(d=>d.type==ty);if(!D2.length){const req=docReqOf(u.kind).includes(ty);return `<td><button class="b bs ${req?"dcmiss":""}" data-a="addDocFor" data-k="${u.kind}" data-id="${u.id}" data-t="${ty}" title="${esc(t("d_add"))}">${req?t("d_miss1"):"+"}</button></td>`}
-  return `<td>${D2.map(d=>{const st=docSt(d);return `<button class="tg" data-a="openDoc" data-id="${d.id}" style="cursor:pointer;color:${st=="over"?"var(--rd)":st=="soon"?"var(--am)":"var(--gn)"};border-color:currentColor" title="${esc(d.title||t("dt_"+d.type))}">${d.exp?fd(d.exp):"✓"}${(d.files||[]).length>1?" · "+d.files.length:""}</button>`}).join(" ")}</td>`};
- return `<div class="pg w"><div class="row" style="margin:4px 0 14px"><h1 style="margin:0;font-size:calc(20px*var(--fz,1));flex:1">${t("documents")}</h1><div class="gs" style="width:220px;display:block">${ic("srch",15)}<input data-i="dcQ" value="${esc(s.q)}" placeholder="${esc(t("d_q"))}" aria-label="${esc(t("d_q"))}"></div><select class="sel" style="width:auto;padding:8px 30px 8px 11px;font-size:calc(13px*var(--fz,1))" data-c="dcSort" aria-label="${esc(t("t_sort"))}">${[["exp",t("d_sort_exp")],["unit",t("d_sort_unit")]].map(([v,l])=>`<option value="${v}" ${(s.sort||"exp")==v?"selected":""}>${l}</option>`).join("")}</select>${canCfg()?`<button class="b" data-a="docReqEd" title="${esc(t("d_req_s"))}">${ic("cog",14)} ${t("d_req_b")}</button>`:""}<button class="b" data-a="dcCsv">${ic("dl",14)} CSV</button><button class="b" data-a="dcPdf">${ic("file",14)} PDF</button><button class="b" data-a="dcBulk">${ic("up2",14)} ${t("d_bulk")}</button><button class="b bp" data-a="addDoc">${ic("plus",14)} ${t("d_add")}</button></div>
-<div style="margin-bottom:12px" class="row">${vt}<span style="width:8px"></span>${tabsH([["all",t("d_units"),n.all],["exp",t("d_exp"),n.exp],["soon",t("d_30",warnDays()),n.soon],["miss",t("d_miss"),n.miss]],s.f,"dcTab")}</div>
-${!U.length?`<div class="card">${empty("folder",t("d_empty"))}</div>`:L.length?(view=="cards"?dcCardsH(L):`<div class="card tw"><table data-cog="dct"><tr><th>${t("d_unit")}</th>${cols.map(c=>`<th>${t("dt_"+c)}</th>`).join("")}</tr>${L.map(u=>`<tr class="rw" data-co="${esc(u.co)}" data-uk="${esc(u.kind+":"+u.id)}"><td style="white-space:nowrap"><b>${ic(u.kind=="truck"?"truck":"box",14)} ${esc(u.num)}</b></td>${cols.map(c=>cell(u,c)).join("")}</tr>`).join("")}</table></div>`):`<div class="em" style="padding:40px">${t("d_nomatch")}</div>`}</div>`}}
+PAGES.documents=()=>dcPage();
 A.dcView=el=>{dcS().view=el.dataset.v;sv("tf2_dcv",el.dataset.v);page()};
 /* the unit whose document runs out first (or already has) comes first; units with no dated document go last */
 const dcNext=u=>{const L=u.docs.map(d=>d.exp?dd(d.exp):null).filter(n=>n!=null&&!isNaN(n));return L.length?Math.min(...L):1e9};
 const dcCmp=s=>(s.sort||"exp")=="unit"?(a,b)=>(a.kind==b.kind?0:a.kind=="truck"?-1:1)||natCmp(a.num,b.num):(a,b)=>dcNext(a)-dcNext(b)||(a.kind==b.kind?0:a.kind=="truck"?-1:1)||natCmp(a.num,b.num);
 C.dcSort=el=>{dcS().sort=el.value;page()};
-A.docReqEd=()=>{if(!canCfg())return;modal({title:t("d_req_t"),icon:"folder",w:460,body:`<p class="mu" style="margin-top:0">${t("d_req_s")}</p>${["truck","trailer"].map(k=>`<div class="lbl" style="margin-top:12px">${t(k=="truck"?"trucks":"trailers")}</div><div class="row" style="gap:6px 18px;flex-wrap:wrap">${DOC_REQ_T.map(ty=>`<label class="ck"><input type="checkbox" class="dq" data-k="${k}" data-t="${ty}" ${docReqCfg(k).includes(ty)?"checked":""}> ${t("dt_"+ty)}</label>`).join("")}</div>`).join("")}`,foot:`<button class="b" data-a="mdClose">${t("cancel")}</button><button class="b bp" data-a="docReqSave">${t("save")}</button>`})};
-A.docReqSave=()=>{if(!canCfg())return;const o={truck:[],trailer:[]};$$(".dq").forEach(c=>{if(c.checked)o[c.dataset.k].push(c.dataset.t)});S.docReq=o;closeMd();refresh();toast(t("saved"))};
-A.addDocFor=el=>{const u=el.dataset.k=="truck"?byId(DB.trucks,el.dataset.id):byId(DB.trailers,el.dataset.id);if(!u)return;docForm();setTimeout(()=>{const a=$("#f_unit"),b=$("#f_type");if(a){a.value=u.num;a.dispatchEvent(new Event("input"))}if(b)b.value=el.dataset.t},80)};
+A.docReqEd=()=>{if(!canCfg())return;const T=docTermAll();modal({title:t("d_req_t"),icon:"folder",w:480,body:`<p class="mu" style="margin-top:0">${t("d_req_s")}</p>${["truck","trailer"].map(k=>`<div class="lbl" style="margin-top:12px">${t(k=="truck"?"trucks":"trailers")}</div><div class="row" style="gap:6px 18px;flex-wrap:wrap">${DOC_REQ_T.map(ty=>`<label class="ck"><input type="checkbox" class="dq" data-k="${k}" data-t="${ty}" ${docReqCfg(k).includes(ty)?"checked":""}> ${t("dt_"+ty)}</label>`).join("")}</div>`).join("")}<div class="lbl" style="margin-top:20px">${t("dx_term_t")}</div><p class="mu" style="margin:0 0 6px">${t("dx_term_s")}</p>${DOC_REQ_T.map(ty=>{const x=T[ty],u=x&&["d","m","y"].includes(x.u)?x.u:"y";return `<div class="row dxt" style="gap:8px;flex-wrap:nowrap;margin:6px 0"><span style="flex:1;min-width:0">${t("dt_"+ty)}</span><input type="number" class="dxn" data-t="${ty}" min="1" max="3650" step="1" value="${x&&x.n>=1?x.n:""}" placeholder="–" style="width:84px;flex:none" aria-label="${esc(t("dx_term_n"))}"><select class="dxu" data-t="${ty}" style="width:116px;flex:none" aria-label="${esc(t("dx_term_t"))}">${[["d","dx_days_c"],["m","dx_months_c"],["y","dx_years_c"]].map(([v,l])=>`<option value="${v}" ${u==v?"selected":""}>${t(l)}</option>`).join("")}</select></div>`}).join("")}`,foot:`<button class="b" data-a="mdClose">${t("cancel")}</button><button class="b bp" data-a="docReqSave">${t("save")}</button>`})};
+A.docReqSave=()=>{if(!canCfg())return;const o={truck:[],trailer:[]};$$(".dq").forEach(c=>{if(c.checked)o[c.dataset.k].push(c.dataset.t)});
+ const tm={},lim={d:3650,m:120,y:10};let bad=false;$$("#md .dxn").forEach(i=>{i.classList.remove("bad");const ty=i.dataset.t,v=String(i.value).trim();if(!v)return;const un=$("#md .dxu[data-t="+ty+"]"),u=un?un.value:"y",n=+v;if(!(Number.isInteger(n)&&n>=1&&n<=(lim[u]||0))){i.classList.add("bad");bad=true;return}tm[ty]={n,u}});
+ if(bad){toast(t("dx_term_bad"),"er");return}
+ S.docReq=o;S.docTerm=tm;closeMd();refresh();toast(t("saved"))};
+A.addDocFor=el=>{const k=el.dataset.k,u=k=="truck"?byId(DB.trucks,el.dataset.id):byId(DB.trailers,el.dataset.id);if(!u)return;docForm(undefined,{unit:u.num,type:el.dataset.t,back:el.dataset.back?k+":"+u.id:""})};
 /* Shops Map list: 60 places at a time (was 300 cards and ~900 buttons at once); "Show more" adds the next 60 */
 {const _h=vnPlHtml;vnPlHtml=function(){VM.plRest=0;const h=_h.apply(this,arguments);return h+(VM.plRest>0?`<button class="b bs" data-a="vnMore" style="width:100%;margin:8px 0">${t("vn_more",VM.plRest)}</button>`:"")}}
 A.vnMore=()=>{VM.plMax=(VM.plMax||60)+60;vnPlDraw()};
@@ -4987,7 +5005,7 @@ document.addEventListener("change",e=>{if(e.target&&e.target.id=="bu_in"){buAdd(
 A.buSave=()=>{if(!BU)return;if(BU.busy>0)return toast(t("att_wait"),"er");const L=BU.rows.filter(r=>!r.err);if(!L.length)return toast(t("d_bu_none"),"er");
  let need=0;L.forEach(r=>{r.bad=!buUnit(r.unit);if(r.bad)need++});if(need){buDraw();return toast(t("d_bu_need",need),"er")}
  if(DOC_EXP_REQ.includes(BU.type)){let nx=0;L.forEach(r=>{r.bx=!r.exp;if(r.bx)nx++});if(nx){buDraw();return toast(t("d_bu_expneed",nx),"er")}}
- L.forEach(r=>{const u=buUnit(r.unit),kind=DB.trucks.includes(u)?"truck":"trailer";DB.docs.push({id:uid(),kind,uid:u.id,type:BU.type,exp:r.exp||"",title:"",files:[{id:r.id,name:String(r.name).slice(0,120),type:r.type,size:+r.size||0}],vis:true,notes:""})});
+ L.forEach(r=>{const u=buUnit(r.unit),kind=DB.trucks.includes(u)?"truck":"trailer";DB.docs.push({id:uid(),kind,uid:u.id,type:BU.type,exp:r.exp||"",title:"",files:[{id:r.id,name:String(r.name).slice(0,120),type:r.type,size:+r.size||0}],vis:true,notes:"",up:new Date().toISOString(),ub:meName()})});
  const n=L.length;BU=null;closeMd();refresh();toast(t("d_bu_done",n))};
 Object.assign(D,{d_bulk:["Upload many","Ko‘p fayl yuklash","Загрузить несколько"],d_bu_t:["Upload many documents","Ko‘p hujjatni birdan yuklash","Загрузка нескольких документов"],
  d_bu_s:["Each file becomes one document. The truck or trailer is read from the file name (for example “128 registration.pdf”) — check it before saving.","Har bir fayl bitta hujjat bo‘ladi. Truck yoki trailer fayl nomidan olinadi (masalan, “128 registration.pdf”) — saqlashdan oldin tekshiring.","Каждый файл — отдельный документ. Трак или прицеп берётся из имени файла (например, «128 registration.pdf») — проверьте перед сохранением."],
@@ -5257,8 +5275,8 @@ document.addEventListener("focusin",e=>{const x=e.target;if(x&&(x.tagName=="TEXT
 document.addEventListener("focusout",()=>document.body.classList.remove("kbd"));
 
 /* ===== Documents "Board": a card per unit; its documents soonest-expiry first; every missing required type is a button that opens the add form ===== */
-const dcCardsH=L=>`<div data-cog="doc">${L.map(u=>{const docs=[...u.docs].sort((a,b)=>(a.exp?dd(a.exp):1e9)-(b.exp?dd(b.exp):1e9)),miss=docReqOf(u.kind).filter(ty=>!u.docs.some(d=>d.type==ty));
- return `<div class="card cp dcc" data-co="${esc(u.co||"")}"><div class="row" style="margin-bottom:4px"><b>${ic(u.kind=="truck"?"truck":"box",15)} ${esc(u.num)}</b></div>${docs.map(d=>{const st=docSt(d);return `<div class="row dcr" data-a="openDoc" data-id="${d.id}" tabindex="0"><div class="dcn"><b>${esc(d.title||t("dt_"+d.type))}</b> ${attBadge(d)}${d.title?` <span class="mu">${t("dt_"+d.type)}</span>`:""}</div>${d.exp?tag((st=="over"?t("d_exp"):t("d_expires"))+" "+fd(d.exp),st=="over"?"var(--rd)":st=="soon"?"var(--am)":"var(--gn)"):""}</div>`}).join("")}${miss.length?`<div class="row dcm">${miss.map(ty=>`<button class="b bs dcmiss" data-a="addDocFor" data-k="${u.kind}" data-id="${u.id}" data-t="${ty}">${ic("plus",12)} ${t("d_missing_l",t("dt_"+ty))}</button>`).join("")}</div>`:""}</div>`}).join("")}</div>`;
+const dcCardsH=L=>`<div data-cog="doc">${L.map(u=>{const docs=[...u.docs].sort((a,b)=>(a.exp?dd(a.exp):1e9)-(b.exp?dd(b.exp):1e9)),miss=docReqOf(u.kind).filter(ty=>!u.docs.some(d=>d.type==ty)),ed=dcEd();
+ return `<div class="card cp dcc" data-co="${esc(u.co||"")}" data-a="docInfo" data-uk="${esc(u.kind+":"+u.id)}"><div class="row" style="margin-bottom:4px"><b>${ic(u.kind=="truck"?"truck":"box",15)} ${esc(u.num)}</b>${u.hist&&u.hist.length?`<span class="dch">${esc(t("dx_prev_n",u.hist.length))}</span>`:""}</div>${docs.map(d=>{const st=docSt(d);return `<div class="row dcr" data-a="openDoc" data-id="${d.id}" tabindex="0"><div class="dcn"><b>${esc(dxNm(d)||t("dt_"+d.type))}</b> ${attBadge(d)}${dxNm(d)?` <span class="mu">${t("dt_"+d.type)}</span>`:""}</div><div style="flex:none;text-align:right">${d.exp?tag((st=="over"?t("d_exp"):t("d_expires"))+" "+fd(d.exp),st=="over"?"var(--rd)":st=="soon"?"var(--am)":"var(--gn)"):""}${d.exp?`<div class="dcd" ${st=="ok"?"":`style="color:${dxCol(st)};font-weight:600"`}>${esc(dlTx(dd(d.exp)))}</div>`:""}</div>${ed?`<button class="bi dce" data-a="docEdit" data-id="${d.id}" title="${esc(t("edit"))}" aria-label="${esc(t("edit"))}">${ic("pen",14)}</button>`:""}</div>`}).join("")}${miss.length?`<div class="row dcm">${miss.map(ty=>`<button class="b bs dcmiss" data-a="addDocFor" data-k="${u.kind}" data-id="${u.id}" data-t="${ty}">${ic("plus",12)} ${t("d_missing_l",t("dt_"+ty))}</button>`).join("")}</div>`:""}</div>`}).join("")}</div>`;
 
 /* ===== Invoices on a phone: one card per invoice (the whole card opens the details; send and edit stay at hand) ===== */
 const ivCard=x=>{const ps=invParts(x),both=ps.filter(p=>p.a).length==2;
@@ -5730,7 +5748,7 @@ function csvRows(x){const R=[];let r=[],c="",q=false;x=String(x||"");for(let i=0
 function pdfOf(fn,title){const old=download;let got=null;download=(n,x)=>{got=[n,x]};try{fn()}finally{download=old}
  if(!got)return;const R=csvRows(got[1]);if(R.length<2)return toast(t("pdf_empty"),"er");
  exportPdf(String(got[0]).replace(/\.csv$/,""),title,R[0],R.slice(1),"TOPGFLEET · "+new Date().toLocaleString()+" · "+(R.length-1)+" "+t("t_total"))}
-A.tlPdf=()=>pdfOf(A.tlCsv,t("trailers"));A.drPdf=()=>pdfOf(A.drCsv,t("drivers"));A.pkPdf=()=>pdfOf(A.pkCsv,t("parking"));A.dcPdf=()=>pdfOf(A.dcCsv,t("documents"));A.alPdf=()=>pdfOf(A.alCsv,t("sv_audit"));A.ivCpmPdf=()=>pdfOf(A.ivCpmCsv,t("iv_cpm_h"));
+A.tlPdf=()=>pdfOf(A.tlCsv,t("trailers"));A.drPdf=()=>pdfOf(A.drCsv,t("drivers"));A.pkPdf=()=>pdfOf(A.pkCsv,t("parking"));A.dcPdf=()=>dcPdfAsk();A.alPdf=()=>pdfOf(A.alCsv,t("sv_audit"));A.ivCpmPdf=()=>pdfOf(A.ivCpmCsv,t("iv_cpm_h"));
 // ---- Book parking opened from "Add invoice": a way back to the invoice, with what was typed ----
 function pkBackBtn(){setTimeout(()=>{const sv=$("#dr [data-a=drSave]");if(!sv||$("#dr [data-a=pkBackInv]"))return;sv.insertAdjacentHTML("beforebegin",`<button class="b" data-a="pkBackInv">${ic("left",14)} ${t("pk_back_inv")}</button>`)},80)}
 A.pkBackInv=()=>{const g=k=>(($("#f_"+k)||{}).value||"").trim(),c={tn:g("tn"),tl:g("tl"),nco:g("nco"),amt:g("amt"),method:g("method"),who:g("who"),date:g("pdate"),drv:g("driver"),num:g("bnum"),sloc:g("loc"),pfrom:g("from"),pto:g("to")},files=parseFiles(($("#fval")||{}).value);
@@ -9439,5 +9457,274 @@ function vlDgH(I,x){if(!I||!I.sid||!I.acc||!x||x.kind=="trailer")return "";
 A.vlDgTog=()=>{const d=vlDg();d.open=!d.open;sv("tf2_dgo",d.open?"1":"0");if(d.open)vlDgLoad();if((V=="vlib"&&vlS().tab=="info")||V=="truck")page()};
 document.head.insertAdjacentHTML("beforeend",`<style id="dg1css">.vldg .dgh,.vldg .dgr{display:grid;grid-template-columns:minmax(150px,1.5fr) minmax(90px,1fr) minmax(130px,1fr);gap:2px 14px;align-items:baseline;padding:7px 0;border-top:1px solid var(--ln)}.vldg .dgh{border-top:0;padding:2px 0 6px;font-size:calc(11px*var(--fz,1));font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}.vldg .dgr{font-size:calc(13px*var(--fz,1))}.vldg .dgv{font-variant-numeric:tabular-nums}.vldg .dgu{color:var(--mu)}.vldg .dgu small{display:block;font-size:calc(11px*var(--fz,1));opacity:.85}.vldg .dgnote{margin-top:10px;font-size:calc(12.5px*var(--fz,1));color:var(--am)}.vldg .dgmiss{color:var(--mu)}.vldg .dgdet{display:block;margin-top:3px;font-family:ui-monospace,Menlo,monospace;font-size:calc(11.5px*var(--fz,1));color:var(--mu);word-break:break-word}.vldg .dgfoot{margin-top:8px;font-size:calc(11.5px*var(--fz,1))}@media(max-width:560px){.vldg .dgh{display:none}.vldg .dgr{grid-template-columns:1fr auto}.vldg .dgu{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}.vldg .dgu small{display:inline}}</style>`);
 /* <<< v6:dg1 */
+/* >>> v6:dc2 */
+/* ===== v6:dc2 — Documents: how long each kind is valid (term), "N days left", a pencil to edit, an Info panel, history that stays, a PDF with charts ===== */
+Object.assign(D,{
+dx_term_t:["How long each kind is valid (term)","Har bir hujjat qancha muddatga amal qiladi (term)","Срок действия каждого вида (term)"],
+dx_term_s:["Days, months or years. The site counts the days left from the date the document was done. Leave a kind empty if it has no fixed term.","Kun, oy yoki yil. Sayt hujjat bajarilgan sanadan boshlab qolgan kunlarni hisoblaydi. Aniq muddati bo‘lmasa bo‘sh qoldiring.","Дни, месяцы или годы. Сайт считает оставшиеся дни от даты выполнения документа. Если срока нет, оставьте пусто."],
+dx_term_n:["Number","Son","Число"],
+dx_days:["day|days","kun|kun","день|дня|дней"],
+dx_months:["month|months","oy|oy","месяц|месяца|месяцев"],
+dx_years:["year|years","yil|yil","год|года|лет"],
+dx_days_c:["Days","Kun","Дни"],
+dx_months_c:["Months","Oy","Месяцы"],
+dx_years_c:["Years","Yil","Годы"],
+dx_term_is:["Term: {0}","Muddati: {0}","Срок: {0}"],
+dx_use_term:["use {0}","{0} ni qo‘yish","поставить {0}"],
+dl_left:["{0} days left","{0} kun qoldi","Осталось {0} дней"],
+dl_today:["Expires today","Bugun tugaydi","Истекает сегодня"],
+dl_over:["Expired {0} days ago","{0} kun oldin tugagan","Просрочено {0} дней назад"],
+dx_s_ok:["Valid","Amalda","Действует"],
+dx_s_soon:["Expires soon","Tez orada tugaydi","Скоро истекает"],
+dx_s_over:["Expired","Muddati tugagan","Просрочен"],
+dx_s_miss:["Missing","Yetishmaydi","Отсутствует"],
+dx_s_noexp:["No expiry date","Muddati ko‘rsatilmagan","Без срока"],
+dx_done:["Done on","Bajarilgan sana","Дата выполнения"],
+dx_term:["Term","Muddat","Срок"],
+dx_up:["Uploaded","Yuklangan","Загружено"],
+dx_nodoc:["No document on file.","Hujjat yuklanmagan.","Документ не загружен."],
+dx_add:["Add","Qo‘shish","Добавить"],
+dx_new:["New version","Yangi versiya","Новая версия"],
+dx_new_s:["A renewal of this document","Shu hujjatni yangilash","Продление этого документа"],
+dx_new_save:["Save new version","Yangi versiyani saqlash","Сохранить новую версию"],
+dx_mode_edit:["Edit this record","Shu yozuvni tahrirlash","Править эту запись"],
+dx_mode_new:["New version","Yangi versiya","Новая версия"],
+dx_nv_hint:["The new one becomes the current document. The earlier one stays in History, with its files, until it is deleted.","Yangisi joriy hujjat bo‘ladi. Avvalgisi fayllari bilan Tarixda qoladi, o‘chirmaguningizcha.","Новый станет текущим. Прежний с файлами останется в истории, пока его не удалят."],
+dx_notreq:["not required","majburiy emas","не обязателен"],
+dx_prev:["Earlier versions","Avvalgi hujjatlar","Прежние версии"],
+dx_prev_n:["{0} earlier","{0} ta avvalgi","Ранее: {0}"],
+dx_prev_tag:["Replaced","Almashtirilgan","Заменён"],
+dx_bad_dates:["The expiry date is before the date it was done.","Tugash sanasi bajarilgan sanadan oldin.","Срок окончания раньше даты выполнения."],
+dx_nv_later:["The new version must expire on or after {0}, the date of the current one.","Yangi versiya amaldagisining ({0}) kunida yoki undan keyin tugashi kerak.","Новая версия должна истекать не раньше {0} — срока текущей."],
+dx_term_bad:["Term: a whole number, 1–3650 days, 1–120 months or 1–10 years.","Muddat: butun son, 1–3650 kun, 1–120 oy yoki 1–10 yil.","Срок: целое число, 1–3650 дней, 1–120 месяцев или 1–10 лет."],
+dx_og_req:["Required for this unit","Bu unit uchun majburiy","Обязательные для юнита"],
+dx_og_oth:["Other kinds","Boshqa turlar","Другие виды"],
+dx_info_s:["{0} · {1}","{0} · {1}","{0} · {1}"],
+dx_pdf_t:["Documents PDF","Hujjatlar PDF","PDF по документам"],
+dx_pdf_all:["All units in the list ({0})","Ro‘yxatdagi hamma unitlar ({0})","Все юниты в списке ({0})"],
+dx_pdf_one:["One unit","Bitta unit","Один юнит"],
+dx_pdf_ph:["Type the unit number","Unit raqamini yozing","Введите номер юнита"],
+dx_pdf_hist:["Include earlier versions","Avvalgi hujjatlarni ham qo‘shish","Включить прежние версии"],
+dx_pdf_go:["Create PDF","PDF yaratish","Создать PDF"],
+dx_pdf_bad:["There is no unit with that number.","Bunday raqamli unit yo‘q.","Юнита с таким номером нет."],
+dx_pdf_s:["The PDF shows the status of the documents chosen in Required documents, with charts.","PDF «Majburiy hujjatlar»da tanlangan hujjatlar holatini diagrammalar bilan ko‘rsatadi.","В PDF — статус документов, выбранных в «Обязательных документах», с диаграммами."]
+});
+document.head.insertAdjacentHTML("beforeend",`<style>
+.dcl{display:flex;align-items:center;gap:4px;flex-wrap:nowrap}
+.dce{width:26px;height:26px;min-width:26px;border-radius:7px;opacity:.6;flex:none}.dcl:hover .dce,.dce:focus-visible{opacity:1;background:var(--p2)}
+@media(hover:none){.dce{opacity:.85}}
+.dcd{font-size:calc(11.5px*var(--fz,1));margin:3px 0 0 2px;white-space:nowrap;color:var(--mu)}
+.dch{font-size:calc(11px*var(--fz,1));color:var(--mu);margin-top:2px;white-space:nowrap}
+.dcr .dcd{margin:2px 0 0;text-align:right}
+.dxc{border:1px solid var(--ln);border-radius:12px;margin:0 0 12px;overflow:hidden;background:var(--pn)}
+.dxc.foc{border-color:var(--ac);box-shadow:0 0 0 2px color-mix(in srgb,var(--ac) 25%,transparent)}
+.dxh{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--p2)}
+.dxh b{font-size:calc(14px*var(--fz,1))}.dxh .sp{flex:1}
+.dxb{padding:4px 12px 10px}
+.dxb .kvr{padding:8px 0}
+.dxa{display:flex;gap:8px;flex-wrap:wrap;padding:0 12px 12px}
+.dxbar{height:7px;border-radius:5px;background:var(--p2);position:relative;overflow:visible;margin:4px 0 2px}
+.dxbar i{display:block;height:100%;border-radius:5px}
+.dxbar u{position:absolute;top:-3px;width:2px;height:13px;background:var(--tx);border-radius:1px;text-decoration:none}
+.dxbl{display:flex;justify-content:space-between;font-size:calc(11px*var(--fz,1));color:var(--mu)}
+.dxo{margin:0 0 12px;border:1px solid var(--ln);border-radius:12px;overflow:hidden}
+.dxo>summary{cursor:pointer;padding:10px 12px;font-weight:600;background:var(--p2);list-style:none;display:flex;gap:8px;align-items:center}
+.dxo>summary::-webkit-details-marker{display:none}
+.dxo1{padding:9px 12px;border-top:1px solid var(--ln)}
+.dxo1 .row{gap:8px}
+.aibk{display:flex!important;align-items:center;gap:6px;width:fit-content;margin:0 0 12px}
+.dxt .dxn{text-align:right}
+</style>`);
+
+/* ---------- which records are current and which are history (the same rule as lib/doccur.js) ---------- */
+const DOC_RENEW=["reg","ins","ann"],DOC_TERM_DEF={ann:{n:1,u:"y"}};
+function docStamp(d){const u=d&&d.up?Date.parse(d.up):NaN;if(!isNaN(u))return u;const id=String((d&&d.id)||"");if(/^[0-9a-z]{9,14}$/.test(id)){const n=parseInt(id.slice(0,8),36);if(n>1.5778e12&&n<Date.now()+864e5)return n}return 0}
+function docBeats(a,b){const ea=String(a.exp||""),eb=String(b.exp||"");if(ea!==eb)return ea>eb;const sa=docStamp(a),sb=docStamp(b);if(sa!==sb)return sa>sb;return String(a.id||"")>String(b.id||"")}
+function docHistSet(docs){const best=new Map(),gone=new Set();for(const d of docs||[]){if(!d||!DOC_RENEW.includes(d.type))continue;const k=(d.kind||"")+"|"+(d.uid||"")+"|"+d.type,c=best.get(k);if(!c)best.set(k,d);else if(docBeats(d,c)){gone.add(c.id);best.set(k,d)}else gone.add(d.id)}return gone}
+function docCur(docs){const g=docHistSet(docs);return(docs||[]).filter(d=>d&&!g.has(d.id))}
+
+/* ---------- the term of each kind: { ann: { n: 1, u: "y" } } = one year ---------- */
+const docTermAll=()=>S.docTerm&&typeof S.docTerm=="object"&&!Array.isArray(S.docTerm)?S.docTerm:DOC_TERM_DEF;
+const docTermOf=ty=>{const x=docTermAll()[ty];return x&&x.n>=1&&["d","m","y"].includes(x.u)?x:null};
+const tuW=(k,n)=>{const f=t(k).split("|");if(S.lang=="ru"){const a=n%10,b=n%100;return b>10&&b<15?f[2]:a==1?f[0]:a>1&&a<5?f[1]:f[2]}return n==1?f[0]:(f[1]||f[0])};
+const termTx=x=>x?x.n+" "+tuW(x.u=="d"?"dx_days":x.u=="m"?"dx_months":"dx_years",x.n):"";
+function termAdd(s,x){if(!s||!x)return"";const p=String(s).split("-").map(Number),y=p[0],m=p[1],d=p[2];if(!(y&&m&&d))return"";if(x.u=="d")return addDays(s,x.n);
+ const k=y*12+(m-1)+(x.u=="y"?x.n*12:x.n),ty=Math.floor(k/12),tm=k%12,last=new Date(ty,tm+1,0).getDate();return ty+"-"+pad(tm+1)+"-"+pad(Math.min(d,last))}
+const termSub=(s,x)=>x?termAdd(s,{n:-x.n,u:x.u}):"";
+const dlTx=n=>n==null||isNaN(n)?"":n<0?t("dl_over",-n):n==0?t("dl_today"):t("dl_left",n);
+const dxDT=ms=>ms?new Date(ms).toLocaleString([],{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"}):"";
+const canDelDoc=()=>isOwnerU()||isAdm();
+const dcEd=()=>{try{return navOk0("documents")&&pageMode("documents")=="edit"}catch(e){return false}};
+KVS.push("docTerm");
+
+/* ---------- the state of one required document of a unit ---------- */
+const dxCol=st=>st=="over"?"var(--rd)":st=="soon"||st=="miss"?"var(--am)":"var(--gn)";
+const dxStT=st=>t(st=="over"?"dx_s_over":st=="soon"?"dx_s_soon":st=="miss"?"dx_s_miss":"dx_s_ok");
+function dxSlot(u,ty){const L=u.docs.filter(d=>d.type==ty);if(!L.length)return{st:"miss",d:null,n:null};
+ const rk={over:3,soon:2,ok:1};let b=null;L.forEach(d=>{const s=docSt(d);if(!b||rk[s]>rk[b.s]||(rk[s]==rk[b.s]&&(d.exp||"9")<(b.d.exp||"9")))b={s,d}});
+ return{st:b.s,d:b.d,n:b.d.exp?dd(b.d.exp):null}}
+const dxPrevN=(u,ty)=>(u.hist||[]).filter(d=>d.type==ty).length;
+// the title of a document, unless it only repeats the name of its kind (in any language)
+const dxNm=d=>{const ti=String((d&&d.title)||"").trim();if(!ti)return"";const L=(D["dt_"+d.type]||[]).map(x=>String(x).toLowerCase());return L.includes(ti.toLowerCase())?"":ti};
+
+/* ---------- the pencil, the "new version" switch and the days-left button of the form ---------- */
+A.docEdit=el=>docForm(el.dataset.id,{back:el.dataset.back||""});
+A.dfMode=el=>docForm(el.dataset.id,el.dataset.v=="new"?{nv:1,back:DR.dxBack||""}:{back:DR.dxBack||""});
+A.dfTerm=el=>{const ex=$("#f_exp");if(!ex)return;ex.dataset.skip="1";ex.dataset.man="";ex.value=el.dataset.v;ex.dispatchEvent(new Event("change",{bubbles:true}))};
+A.docNew=el=>docForm(el.dataset.id,{nv:1,back:el.dataset.back||""});
+
+/* ---------- the Info panel of one unit: every required document, its dates, its status, its files, and the history ---------- */
+function docInfoOpen(id){const d=byId(DB.docs,id);if(!d)return;const u=d.kind=="truck"?byId(DB.trucks,d.uid):byId(DB.trailers,d.uid);if(!u){docForm(id);return}docInfo(d.kind+":"+u.id,d.type,d.id)}
+A.docInfo=el=>docInfo(el.dataset.uk||"");
+const dxFiles=d=>d.files&&d.files.length?d.files.map(f=>`<div class="row" style="gap:8px;flex-wrap:nowrap;margin:3px 0"><span class="mu" style="flex:none">${ic("paperclip",13)}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</span><a class="b bs" href="/api/files/${esc(f.id)}" target="_blank" rel="noopener" style="text-decoration:none;flex:none">${t("att_open")}</a></div>`).join(""):d.file?`<span class="mu">${esc(d.file)}</span>`:"";
+const dxr=(l,v)=>`<div class="kvr"><span>${l}</span><div>${v}</div></div>`;
+// where the validity of a document runs from and to (the bar): the date it was done, or the expiry minus the term
+function dxSpan(d){if(!d.exp)return null;const tm=docTermOf(d.type),a=d.iss||(tm?termSub(d.exp,tm):"");if(!a||a>=d.exp)return null;const n0=dd(a),n1=dd(d.exp),len=n1-n0;if(!(len>0))return null;return{a,b:d.exp,pct:Math.max(0,Math.min(100,Math.round(-n0/len*100)))}}
+function dxCard(u,ty,d,ed,focus,req){req=req||[];const st=d?docSt(d):"miss",col=dxCol(st),lbl=d&&!d.exp?t("dx_s_noexp"):dxStT(st),tm=docTermOf(ty),
+ head=`<div class="dxh"><b>${esc(t("dt_"+ty))}</b>${req.includes(ty)?"":`<span class="mu" style="font-size:calc(11.5px*var(--fz,1))">(${t("dx_notreq")})</span>`}${d&&dxNm(d)?`<span class="mu" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(dxNm(d))}</span>`:""}<span class="sp"></span>${tag(lbl,d&&!d.exp?"var(--mu)":col)}</div>`;
+ if(!d)return `<div class="dxc" data-dxt="${ty}">${head}<div class="dxb"><div class="row" style="gap:10px;padding:8px 0"><span class="mu" style="flex:1">${t("dx_nodoc")}</span>${ed?`<button class="b bs bp" data-a="addDocFor" data-k="${u.kind}" data-id="${u.id}" data-t="${ty}" data-back="1">${ic("plus",13)} ${t("dx_add")}</button>`:""}</div></div></div>`;
+ const n=d.exp?dd(d.exp):null,sp=dxSpan(d),upMs=docStamp(d),up=upMs?dxDT(upMs)+(d.ub?" · "+esc(d.ub):""):d.ub?esc(d.ub):"";
+ const bar=sp?`<div class="dxbar" title="${esc(fd(sp.a)+" → "+fd(sp.b))}"><i style="width:${sp.pct}%;background:${col}"></i><u style="left:calc(${sp.pct}% - 1px)"></u></div><div class="dxbl"><span>${esc(fd(sp.a))}</span><span>${esc(fd(sp.b))}</span></div>`:"";
+ const body=(d.iss?dxr(t("dx_done"),esc(fd(d.iss))):"")
+  +dxr(t("d_expires"),d.exp?`<b>${esc(fd(d.exp))}</b> ${tag(dlTx(n),col)}${bar}`:`<span class="mu">${t("dx_s_noexp")}</span>`)
+  +(tm?dxr(t("dx_term"),esc(termTx(tm))):"")
+  +(up?dxr(t("dx_up"),up):"")
+  +(d.files&&d.files.length||d.file?dxr(t("att_t"),dxFiles(d)):"")
+  +(d.notes?dxr(t("d_notes"),`<span style="white-space:pre-wrap">${esc(d.notes)}</span>`):"");
+ const acts=ed?`<div class="dxa"><button class="b bs" data-a="docEdit" data-id="${d.id}" data-back="${u.kind}:${u.id}">${ic("pen",13)} ${t("edit")}</button>${DOC_RENEW.includes(ty)?`<button class="b bs" data-a="docNew" data-id="${d.id}" data-back="${u.kind}:${u.id}">${ic("plus",13)} ${t("dx_new")}</button>`:""}</div>`:"";
+ return `<div class="dxc ${focus?"foc":""}" data-dxt="${ty}" data-id="${d.id}">${head}<div class="dxb"><div class="kvt sm">${body}</div></div>${acts}</div>`}
+function dxOld(u,L,ed){if(!L.length)return "";
+ return `<details class="dxo"${L.length<=3?" open":""}><summary>${ic("clip",14)} ${t("dx_prev")} <span class="tg">${L.length}</span></summary>${L.map(d=>{const upMs=docStamp(d),sp=d.iss?fd(d.iss)+" → ":"";
+  return `<div class="dxo1"><div class="row" style="flex-wrap:nowrap"><div style="flex:1;min-width:0"><b>${esc(t("dt_"+d.type))}</b>${dxNm(d)?` <span class="mu">${esc(dxNm(d))}</span>`:""} ${tag(t("dx_prev_tag"),"var(--mu)")}<div class="mu" style="font-size:calc(12px*var(--fz,1));margin-top:2px">${esc(sp)}${d.exp?esc(fd(d.exp)):t("dx_s_noexp")}${upMs?" · "+t("dx_up")+" "+esc(dxDT(upMs)):""}${d.ub?" · "+esc(d.ub):""}</div></div>${ed?`<button class="bi dce" data-a="docEdit" data-id="${d.id}" data-back="${u.kind}:${u.id}" aria-label="${esc(t("edit"))}" title="${esc(t("edit"))}">${ic("pen",14)}</button>`:""}</div>${d.files&&d.files.length?`<div style="margin-top:4px">${dxFiles(d)}</div>`:""}${d.notes?`<div class="mu" style="margin-top:4px;white-space:pre-wrap;font-size:calc(12px*var(--fz,1))">${esc(d.notes)}</div>`:""}</div>`}).join("")}</details>`}
+function docInfo(uk,focus,focusId){const p=String(uk||"").split(":"),kind=p[0],id=p.slice(1).join(":"),u=kind=="truck"?byId(DB.trucks,id):kind=="trailer"?byId(DB.trailers,id):null;if(!u)return;
+ const all=DB.docs.filter(d=>d.kind==kind&&d.uid==id),hs=docHistSet(DB.docs),cur=all.filter(d=>!hs.has(d.id)),old=all.filter(d=>hs.has(d.id)).sort((a,b)=>String(b.exp||"").localeCompare(String(a.exp||""))||docStamp(b)-docStamp(a)),
+  U={kind,id,num:u.num,co:u.company||"",docs:cur,hist:old},req=docReqOf(kind),ed=dcEd(),co=compOf(u.company),
+  order=["reg","ins","ann","perm","other"].filter(ty=>req.includes(ty)||cur.some(d=>d.type==ty)),
+  cards=order.map(ty=>{const L=cur.filter(d=>d.type==ty).sort((a,b)=>String(a.exp||"9").localeCompare(String(b.exp||"9")));return L.length?L.map(d=>dxCard(U,ty,d,ed,focusId?d.id==focusId:focus==ty&&L.length==1,req)).join(""):dxCard(U,ty,null,ed,false,req)}).join("");
+ const c4={ok:0,soon:0,over:0,miss:0};req.forEach(ty=>c4[dxSlot(U,ty).st]++);
+ const sum=req.length?`<div class="row" style="gap:6px;margin:0 0 12px">${[["ok","dx_s_ok"],["soon","dx_s_soon"],["over","dx_s_over"],["miss","dx_s_miss"]].filter(([k])=>c4[k]).map(([k,l])=>tag(c4[k]+" "+t(l),dxCol(k))).join("")}</div>`:"";
+ drawer({title:`${esc(u.num)}`,sub:esc(t(kind=="truck"?"pk_truck":"pk_trailer")+(co?" · "+co.n:"")),icon:kind=="truck"?"truck":"box",
+  body:sum+(cards||`<div class="mu">${t("dx_nodoc")}</div>`)+dxOld(U,old,ed),
+  foot:`<button class="b" data-a="docPdf1" data-uk="${kind}:${id}" style="margin-right:auto">${ic("file",14)} PDF</button><button class="b bp" data-a="drClose">${t("close")}</button>`});
+ DR.cfg=null;DR.dxInfo=kind+":"+id;
+ if(focus||focusId)setTimeout(()=>{const e=$("#dr .dxc.foc");if(e&&e.scrollIntoView)e.scrollIntoView({block:"nearest"})},40)}
+
+/* ---------- the page: a row per unit, a column per kind; the date, the days left and a pencil in every cell; a click on the row opens Info ---------- */
+function dcPage(){const s=dcS(),view=s.view||ld("tf2_dcv",innerWidth<=600?"cards":"table"),vt=tabsH([["table",t("t_view_t")],["cards",t("t_view_b")]],view,"dcView"),ed=dcEd();
+ const U=unitsDocs(),n={all:U.length,exp:U.filter(u=>u.exp).length,soon:U.filter(u=>u.soon).length,miss:U.filter(u=>u.miss.length).length};
+ const L=dcFilt(U,s);
+ const cols=["reg","ins","ann","perm","other"].filter(ty=>U.some(u=>docReqOf(u.kind).includes(ty)||u.docs.some(d=>d.type==ty))||["reg","ann"].includes(ty));
+ const cell=(u,ty)=>{const D2=u.docs.filter(d=>d.type==ty),req=docReqOf(u.kind).includes(ty),pv=dxPrevN(u,ty),uk=u.kind+":"+u.id,
+   old=pv?`<div class="dch" title="${esc(t("dx_prev"))}">${esc(t("dx_prev_n",pv))}</div>`:"";
+  if(!D2.length)return `<td><div class="dcl"><button class="b bs ${req?"dcmiss":""}" data-a="docInfo" data-uk="${uk}" title="${esc(t("dx_s_miss"))}">${req?t("d_miss1"):"–"}</button>${ed?`<button class="bi dce" data-a="addDocFor" data-k="${u.kind}" data-id="${u.id}" data-t="${ty}" title="${esc(t("d_add"))}" aria-label="${esc(t("d_add"))}">${ic("plus",14)}</button>`:""}</div>${old}</td>`;
+  return `<td>${D2.map(d=>{const st=docSt(d),n0=d.exp?dd(d.exp):null,col=dxCol(st);
+   return `<div class="dcl"><button class="tg" data-a="openDoc" data-id="${d.id}" style="cursor:pointer;color:${col};border-color:currentColor" title="${esc(d.title||t("dt_"+d.type))}">${d.exp?fd(d.exp):"✓"}${(d.files||[]).length>1?" · "+d.files.length:""}</button>${ed?`<button class="bi dce" data-a="docEdit" data-id="${d.id}" title="${esc(t("edit"))}" aria-label="${esc(t("edit"))}">${ic("pen",14)}</button>`:""}</div>${d.exp?`<div class="dcd" ${st=="ok"?"":`style="color:${col};font-weight:600"`}>${esc(dlTx(n0))}</div>`:""}`}).join("")}${old}</td>`};
+ return `<div class="pg w"><div class="row" style="margin:4px 0 14px"><h1 style="margin:0;font-size:calc(20px*var(--fz,1));flex:1">${t("documents")}</h1><div class="gs" style="width:220px;display:block">${ic("srch",15)}<input data-i="dcQ" value="${esc(s.q)}" placeholder="${esc(t("d_q"))}" aria-label="${esc(t("d_q"))}"></div><select class="sel" style="width:auto;padding:8px 30px 8px 11px;font-size:calc(13px*var(--fz,1))" data-c="dcSort" aria-label="${esc(t("t_sort"))}">${[["exp",t("d_sort_exp")],["unit",t("d_sort_unit")]].map(([v,l])=>`<option value="${v}" ${(s.sort||"exp")==v?"selected":""}>${l}</option>`).join("")}</select>${canCfg()?`<button class="b" data-a="docReqEd" title="${esc(t("d_req_s"))}">${ic("cog",14)} ${t("d_req_b")}</button>`:""}<button class="b" data-a="dcCsv">${ic("dl",14)} CSV</button><button class="b" data-a="dcPdf">${ic("file",14)} PDF</button><button class="b" data-a="dcBulk">${ic("up2",14)} ${t("d_bulk")}</button><button class="b bp" data-a="addDoc">${ic("plus",14)} ${t("d_add")}</button></div>
+<div style="margin-bottom:12px" class="row">${vt}<span style="width:8px"></span>${tabsH([["all",t("d_units"),n.all],["exp",t("d_exp"),n.exp],["soon",t("d_30",warnDays()),n.soon],["miss",t("d_miss"),n.miss]],s.f,"dcTab")}</div>
+${!U.length?`<div class="card">${empty("folder",t("d_empty"))}</div>`:L.length?(view=="cards"?dcCardsH(L):`<div class="card tw"><table data-cog="dct"><tr><th>${t("d_unit")}</th>${cols.map(c=>`<th>${t("dt_"+c)}</th>`).join("")}</tr>${L.map(u=>`<tr class="rw" data-a="docInfo" data-uk="${esc(u.kind+":"+u.id)}" data-co="${esc(u.co)}" style="vertical-align:top"><td style="white-space:nowrap"><b>${ic(u.kind=="truck"?"truck":"box",14)} ${esc(u.num)}</b></td>${cols.map(c=>cell(u,c)).join("")}</tr>`).join("")}</table></div>`):`<div class="em" style="padding:40px">${t("d_nomatch")}</div>`}</div>`}
+
+/* ---------- the PDF: charts for the whole list, or the full story of one unit ---------- */
+const DXC={ok:"#22a05b",soon:"#f59e0b",over:"#e5484d",miss:"#9aa0aa"},DXT={reg:"Registration",ins:"Insurance",ann:"Annual inspection",perm:"Permit",other:"Other"};
+const dxE=s=>{if(!s)return "-";const p=String(s).split("-").map(Number);return new Date(p[0],p[1]-1,p[2]).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})};
+const dxLeftE=n=>n==null?"":n<0?"expired "+(-n)+" d ago":n==0?"expires today":n+" d left";
+const dxTermE=x=>x?x.n+" "+(x.u=="d"?"day":x.u=="m"?"month":"year")+(x.n==1?"":"s"):"";
+const dxStE=st=>st=="over"?"Expired":st=="soon"?"Expires soon":st=="miss"?"Missing":"Valid";
+const dxUpE=d=>{const m=docStamp(d);return(m?new Date(m).toLocaleString("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"}):"")+(d.ub?(m?" by ":"")+d.ub:"")};
+function dxStack(doc,x,y,w,h,c){const tot=c.ok+c.soon+c.over+c.miss;doc.rect(x,y,w,h,"#eceef3");if(!tot)return;let cx=x;["ok","soon","over","miss"].forEach(k=>{const ww=w*c[k]/tot;if(ww>0){doc.rect(cx,y,ww,h,DXC[k]);cx+=ww}})}
+function dxLegend(doc){const it=[["ok","Valid"],["soon","Expires soon (within "+warnDays()+" days)"],["over","Expired"],["miss","Missing"]];let x=doc.M;doc.need(20);it.forEach(([k,l])=>{doc.rect(x,doc.y-1,8,8,DXC[k]);doc.text(l,x+12,8,{c:"#555555"});x+=12+doc.tw(l,8)+16});doc.y-=18}
+function dxKpi(doc,items){const gap=8,kw=(doc.W-2*doc.M-gap*(items.length-1))/items.length;items.forEach(([k,v,c],i)=>{const x=doc.M+i*(kw+gap);doc.rect(x,doc.y-30,kw,44,"#f3f4f8");if(c)doc.rect(x,doc.y+11,kw,3,c);const sv=doc.y;doc.y=sv-3;doc.text(k,x+10,8,{c:"#777777"});doc.y=sv-21;doc.text(String(v),x+10,14,{b:1,c:c||"#111111"});doc.y=sv});doc.y-=52}
+function dxHead(doc,title,sub){doc.text(title,doc.M,20,{b:1});doc.y-=18;doc.text("TOPGFLEET  ·  "+sub+"Created "+new Date().toLocaleString("en-US"),doc.M,9,{c:"#777777"});doc.y-=22}
+function dxSec(doc,title,need){doc.need(need||50);doc.text(title,doc.M,11,{b:1});doc.y-=8;doc.hr();doc.y-=14}
+function dxRows(doc,title,rows){ // rows: [label, counts, note]
+ if(!rows.length)return;dxSec(doc,title,40+rows.length*10);const bx=doc.M+132,bw=170;
+ rows.forEach(([k,c,note])=>{doc.need(24);doc.text(doc.fit(k,126,9,1),doc.M,9,{b:1});dxStack(doc,bx,doc.y-3,bw,10,c);doc.text(doc.fit(note,doc.W-doc.M-(bx+bw+10),8.5),doc.W-doc.M,8.5,{right:1,c:"#555555"});doc.y-=19});doc.y-=8}
+const dxNote=c=>[c.ok?c.ok+" valid":"",c.soon?c.soon+" soon":"",c.over?c.over+" expired":"",c.miss?c.miss+" missing":""].filter(Boolean).join(" · ")||"nothing required";
+const dxSum=(c,n)=>({ok:0,soon:0,over:0,miss:0,...c,n:n||0});
+
+function docsPdfAll(L,info){info=info||{};const doc=PDFDoc().page(),W=doc.W-2*doc.M,wd=warnDays();
+ const tot={ok:0,soon:0,over:0,miss:0},byT={},byC={};
+ L.forEach(u=>docReqOf(u.kind).forEach(ty=>{const sl=dxSlot(u,ty);tot[sl.st]++;(byT[ty]=byT[ty]||dxSum())[sl.st]++;const ck=u.co||"";(byC[ck]=byC[ck]||dxSum())[sl.st]++;byC[ck].n++}));
+ const slots=tot.ok+tot.soon+tot.over+tot.miss,nT=L.filter(u=>u.kind=="truck").length,nR=L.length-nT,cos=Object.keys(byC);
+ dxHead(doc,"Documents Report",(info.co?info.co+"  ·  ":cos.length>1?"All companies  ·  ":"")+(info.filt?info.filt+"  ·  ":""));
+ dxKpi(doc,[["Units",L.length],["Valid",tot.ok,DXC.ok],["Expires soon",tot.soon,DXC.soon],["Expired",tot.over,DXC.over],["Missing",tot.miss,DXC.miss]]);
+ if(slots){const pct=Math.round((tot.ok+tot.soon)/slots*100);
+  doc.text("On file and not expired: "+pct+"% of "+slots+" required documents ("+nT+" truck"+(nT==1?"":"s")+", "+nR+" trailer"+(nR==1?"":"s")+").",doc.M,9,{c:"#333333"});doc.y-=14;
+  dxStack(doc,doc.M,doc.y-3,W,14,tot);doc.y-=24;dxLegend(doc)}
+ else{doc.text("No documents are required for these units (Required documents).",doc.M,9,{c:"#777777"});doc.y-=20}
+ dxRows(doc,"By kind of document (the ones marked Required)",["reg","ins","ann","perm"].filter(ty=>byT[ty]).map(ty=>[DXT[ty],byT[ty],dxNote(byT[ty])]));
+ if(cos.length>1){const nm=id=>(compOf(id)||{}).n||"No company";dxRows(doc,"By company",cos.map(id=>[nm(id),byC[id],dxNote(byC[id])]).sort((a,b)=>b[1].over+b[1].miss-a[1].over-a[1].miss))}
+ const nx=[];L.forEach(u=>u.docs.forEach(d=>{if(d.exp)nx.push({u,d,n:dd(d.exp)})}));nx.sort((a,b)=>a.n-b.n||natCmp(a.u.num,b.u.num));
+ if(nx.length){const top=nx.slice(0,12);dxSec(doc,"Next to expire ("+top.length+" of "+nx.length+" dated documents)",40+top.length*14);
+  top.forEach(({u,d,n})=>{doc.need(16);const st=docSt(d);doc.text(doc.fit(String(u.num),70,9,1),doc.M,9,{b:1});doc.text(doc.fit(DXT[d.type]+(dxNm(d)?" - "+dxNm(d):""),190,9),doc.M+76,9);doc.text(dxE(d.exp),doc.M+280,9,{c:"#555555"});doc.text(dxLeftE(n),doc.W-doc.M,9,{right:1,b:1,c:DXC[st]});doc.y-=14});doc.y-=8}
+ // every unit, with the status of each required document
+ const cols=["reg","ins","ann","perm"].filter(ty=>L.some(u=>docReqOf(u.kind).includes(ty)));if(!cols.length)["reg","ins","ann","perm"].forEach(ty=>{if(L.some(u=>u.docs.some(d=>d.type==ty)))cols.push(ty)});
+ const unitW=62,colW=cols.length?(W-unitW)/cols.length:W-unitW,cx=i=>doc.M+unitW+i*colW;
+ const hd=()=>{doc.rect(doc.M-4,doc.y-5,W+8,16,"#eef0f6");doc.text("Unit",doc.M,8.5,{b:1});cols.forEach((ty,i)=>doc.text(DXT[ty],cx(i),8.5,{b:1}));doc.y-=17};
+ const row=u=>{if(doc.y-26<doc.M+16){doc.page();hd()}
+  doc.text(doc.fit(String(u.num),unitW-8,9,1),doc.M,9,{b:1});
+  cols.forEach((ty,i)=>{const need=docReqOf(u.kind).includes(ty),sl=dxSlot(u,ty);
+   if(sl.st=="miss"&&!need){doc.text("-",cx(i),8.5,{c:"#bbbbbb"});return}
+   doc.text(sl.d&&!sl.d.exp?"Valid (no date)":dxStE(sl.st),cx(i),8.5,{b:1,c:DXC[sl.st]});
+   if(sl.d&&sl.d.exp){const sv=doc.y;doc.y=sv-10;doc.text(doc.fit(dxE(sl.d.exp)+" · "+(sl.n<0?"-"+(-sl.n):sl.n)+" d",colW-8,7.5),cx(i),7.5,{c:"#666666"});doc.y=sv}});
+  doc.y-=25};
+ doc.need(120);doc.text("Every unit ("+L.length+")",doc.M,11,{b:1});doc.y-=8;doc.hr();doc.y-=16;hd();
+ const co=u=>u.co||"";
+ if(cos.length>1){const ord=id=>{const i=S.comps.findIndex(c=>c.id==id);return i<0?999:i};
+  cos.slice().sort((a,b)=>ord(a)-ord(b)).forEach(id=>{const c=compOf(id),M2=L.filter(u=>co(u)==id);if(!M2.length)return;if(doc.y-60<doc.M+16){doc.page();hd()}
+   doc.y-=4;doc.rect(doc.M-4,doc.y-6,W+8,18,"#e2e5ee");doc.rect(doc.M,doc.y-1,8,8,(c&&c.c)||BARC[0]);doc.text(doc.fit((c?c.n:"No company"),300,10,1),doc.M+14,10,{b:1});doc.text(M2.length+" unit"+(M2.length==1?"":"s"),doc.W-doc.M,9.5,{right:1,b:1});doc.y-=22;M2.forEach(row)})}
+ else L.forEach(row);
+ return doc.bytes("TOPGFLEET · Documents Report")}
+
+function dxPdfCard(doc,u,ty,d,reqd){const W=doc.W-2*doc.M,st=d?docSt(d):"miss",col=DXC[st],tm=docTermOf(ty),n=d&&d.exp?dd(d.exp):null,sp=d?dxSpan(d):null,lab=reqd?"":"  (not required)";
+ const R=[];if(d){if(d.iss)R.push(["Done on",dxE(d.iss)]);R.push(["Expires",d.exp?dxE(d.exp)+(n!=null?"   ("+dxLeftE(n)+")":""):"no expiry date"]);if(tm)R.push(["Term",dxTermE(tm)]);const up=dxUpE(d);if(up)R.push(["Uploaded",up])}
+ const fl=d&&d.files&&d.files.length?d.files.map(f=>f.name):d&&d.file?[d.file]:[],nt=d&&d.notes?aiWrap(doc,d.notes,W-96,8.5,0):[];
+ const h=36+(d?R.length*13+(sp?24:0)+(fl.length?fl.length*11+3:0)+(nt.length?nt.length*11+3:0):16);
+ doc.need(h+8);const y0=doc.y,bot=y0+14-h;
+ doc.rect(doc.M,bot,W,h,"#f6f7fa");doc.rect(doc.M,bot,4,h,col);
+ doc.text(doc.fit(DXT[ty]+(d&&dxNm(d)?"  -  "+dxNm(d):"")+lab,W-130,11,1),doc.M+14,11,{b:1});
+ const bl=d&&!d.exp?"No expiry date":dxStE(st),bw=doc.tw(bl,8.5,1)+16;doc.rect(doc.M+W-bw-10,y0-3,bw,15,d&&!d.exp?"#9aa0aa":col);doc.text(bl,doc.M+W-10-bw/2,8.5,{center:1,b:1,c:"#ffffff"});
+ doc.y=y0-20;
+ if(!d){doc.text("No document on file.",doc.M+14,9,{c:"#777777"})}
+ else{R.forEach(([k,v])=>{doc.text(k+":",doc.M+14,8.5,{c:"#777777"});doc.text(doc.fit(v,W-96,8.5),doc.M+82,8.5,{b:k=="Expires",c:k=="Expires"?col:"#111111"});doc.y-=13});
+  if(sp){const bx=doc.M+82,bww=W-96,y1=doc.y+2;doc.rect(bx,y1-2,bww,6,"#dfe3ec");doc.rect(bx,y1-2,Math.max(1.5,bww*sp.pct/100),6,col);doc.rect(bx+bww*sp.pct/100-1,y1-5,2,12,"#222222");
+   doc.y-=11;doc.text(dxE(sp.a),bx,7.5,{c:"#777777"});doc.text(dxE(sp.b),bx+bww,7.5,{right:1,c:"#777777"});doc.y-=13}
+  if(fl.length){fl.forEach((f,i)=>{doc.text(i?"":"Files:",doc.M+14,8.5,{c:"#777777"});doc.text(doc.fit(f,W-96,8.5),doc.M+82,8.5);doc.y-=11});doc.y-=3}
+  if(nt.length){nt.forEach((ln,i)=>{doc.text(i?"":"Notes:",doc.M+14,8.5,{c:"#777777"});doc.text(ln,doc.M+82,8.5,{c:"#333333"});doc.y-=11})}}
+ doc.y=bot-22}
+
+function docsPdfOne(u,withHist){const doc=PDFDoc().page(),W=doc.W-2*doc.M,co=compOf(u.co),req=docReqOf(u.kind),c4={ok:0,soon:0,over:0,miss:0};req.forEach(ty=>c4[dxSlot(u,ty).st]++);
+ dxHead(doc,"Documents - "+(u.kind=="truck"?"Truck ":"Trailer ")+u.num,(co?co.n+"  ·  ":""));
+ dxKpi(doc,[["Required",req.length],["Valid",c4.ok,DXC.ok],["Expires soon",c4.soon,DXC.soon],["Expired",c4.over,DXC.over],["Missing",c4.miss,DXC.miss]]);
+ if(req.length){dxStack(doc,doc.M,doc.y-3,W,14,c4);doc.y-=24;dxLegend(doc)}
+ else{doc.text("No document kind is marked Required for this unit.",doc.M,9,{c:"#777777"});doc.y-=20}
+ dxSec(doc,"Documents (the status of each required kind, and what else is on file)",60);doc.y-=6;
+ const order=["reg","ins","ann","perm","other"].filter(ty=>req.includes(ty)||u.docs.some(d=>d.type==ty));
+ order.forEach(ty=>{const L2=u.docs.filter(d=>d.type==ty);(L2.length?L2:[null]).forEach(d=>dxPdfCard(doc,u,ty,d,req.includes(ty)))});
+ if(withHist&&u.hist.length){dxSec(doc,"Earlier versions (history) - "+u.hist.length,60);
+  const X=[0,148,232,316,452],hd=()=>{doc.rect(doc.M-4,doc.y-5,W+8,16,"#eef0f6");["Document","Done on","Expires","Uploaded","Files"].forEach((l,i)=>doc.text(l,doc.M+X[i],8.5,{b:1}));doc.y-=17};hd();
+  u.hist.forEach(d=>{if(doc.y-14<doc.M+16){doc.page();hd()}
+   doc.text(doc.fit(DXT[d.type]+(dxNm(d)?" - "+dxNm(d):""),140,8.5,1),doc.M+X[0],8.5,{b:1});doc.text(d.iss?dxE(d.iss):"-",doc.M+X[1],8.5);doc.text(d.exp?dxE(d.exp):"-",doc.M+X[2],8.5);doc.text(doc.fit(dxUpE(d)||"-",132,8.5),doc.M+X[3],8.5,{c:"#555555"});
+   doc.text(String((d.files||[]).length)+((d.files||[]).length?" - "+(d.files||[]).map(f=>f.name).join(", "):""),doc.M+X[4],8.5,{c:"#555555"});doc.y-=13})}
+ return doc.bytes("TOPGFLEET · Documents · "+u.num)}
+
+/* the PDF button: the whole list (as filtered / ticked), or one unit that is typed in */
+function dcPdfAsk(){closePops();let L=[];scoped(()=>{L=dcFilt(unitsDocs(),dcS())});const one=L.length==1?L[0]:null;
+ modal({title:t("dx_pdf_t"),icon:"file",w:440,sub:t("dx_pdf_s"),body:`<label class="ck" style="margin:2px 0 12px;color:var(--tx)"><input type="radio" name="dxs" value="all" ${one?"":"checked"}> ${t("dx_pdf_all",L.length)}</label><label class="ck" style="margin:2px 0 6px;color:var(--tx)"><input type="radio" name="dxs" value="one" ${one?"checked":""}> ${t("dx_pdf_one")}</label><input id="dx_u" list="units" placeholder="${esc(t("dx_pdf_ph"))}" value="${one?esc(one.num):""}" autocomplete="off" style="margin-bottom:12px"><label class="ck" style="color:var(--tx)"><input type="checkbox" id="dx_h" checked> ${t("dx_pdf_hist")}</label>${unitList()}`,
+  foot:`<button class="b" data-a="mdClose">${t("cancel")}</button><button class="b bp" data-a="dcPdfGo">${ic("file",14)} ${t("dx_pdf_go")}</button>`});
+ setTimeout(()=>{const i=$("#dx_u");if(i)i.addEventListener("input",()=>{const r=document.querySelector("#md input[name=dxs][value=one]");if(r)r.checked=true})},30)}
+function dxUnitPdf(uk,hist){let bytes=null,name="";{const U=unitsDocs().find(x=>x.kind+":"+x.id==uk);if(U){bytes=docsPdfOne(U,hist);name="documents-"+String(U.num).replace(/[^A-Za-z0-9_-]+/g,"_")}}
+ if(!bytes){toast(t("dx_pdf_bad"),"er");return false}saveBlob(name+"-"+fdate()+".pdf",bytes,"application/pdf");return true}
+A.dcPdfGo=()=>{const md=$("#md"),one=md&&md.querySelector("input[name=dxs][value=one]"),hist=!!(md&&md.querySelector("#dx_h")&&md.querySelector("#dx_h").checked);
+ if(one&&one.checked){let uk="";const v=String(($("#dx_u")||{}).value||"").trim().toLowerCase(),u=DB.trucks.find(x=>String(x.num).toLowerCase()==v)||DB.trailers.find(x=>String(x.num).toLowerCase()==v);if(u)uk=(DB.trucks.includes(u)?"truck":"trailer")+":"+u.id;
+  if(!uk){toast(t("dx_pdf_bad"),"er");return}if(dxUnitPdf(uk,hist))closeMd();return}
+ let L=[],bytes=null;scoped(()=>{L=dcFilt(unitsDocs(),dcS());if(L.length){const s=dcS(),c=curSel(),co=c!="all"&&c.slice(0,2)!="t:"?(compOf(c)||{}).n:"",f=[];if(s.f&&s.f!="all")f.push(t(s.f=="exp"?"d_exp":s.f=="soon"?"d_30":"d_miss",warnDays()));if(s.q)f.push("search: "+s.q);bytes=docsPdfAll(L,{co,filt:f.join(", ")})}});
+ if(!bytes){toast(t("pdf_empty"),"er");return}saveBlob("documents-"+fdate()+".pdf",bytes,"application/pdf");closeMd()};
+A.docPdf1=el=>{dxUnitPdf(el.dataset.uk,true)};
+BKX.dcPdfGo="documents";
+
+/* ---------- Settings → AI assistant: a way back to Settings ---------- */
+A.aiBack=()=>A.nav({dataset:{v:"profile"}});
+{const _s=secTabsIn;secTabsIn=function(c){const r=_s.apply(this,arguments);try{if((V=="aibot"||V=="aiexp")&&c){const p=c.querySelector(".pg");if(p&&!p.querySelector(".aibk"))p.insertAdjacentHTML("afterbegin",`<button class="b bs aibk" data-a="aiBack">${ic("left",14)} ${t("settings")}</button>`)}}catch(e){}return r}}
+/* <<< v6:dc2 */
 boot();
 </script></body></html>
