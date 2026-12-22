@@ -66,6 +66,8 @@ global.fetch = async (u, o) => {
   ok(alb && String(alb.b.chat_id) === '-100500' && alb.b.media.length === 2 && alb.b.media.map(x => x.media).join() === 'V1,V2' && /Unit 8136<\/b> · RAWDEAL LOGISTICS LLC/.test(alb.b.media[0].caption) && /Clay Jayshon/.test(alb.b.media[0].caption) && /🕑 \d{1,2}:\d\d [AP]M/.test(alb.b.media[0].caption), 'team member replies with the trigger → both videos go as ONE album to the PTI group, unit + company under it');
   ok(SENT.some(x => x.m === 'createForumTopic' && /RAWDEAL LOGISTICS/.test(x.b.name)) && alb.b.message_thread_id === 101, 'no RAWDEAL topic yet → one is made and the album goes into it');
   ok(SENT.some(x => x.m === 'sendMessage' && String(x.b.chat_id) === '-1007001' && /PTI accepted/.test(x.b.text)), 'the driver group is told the PTI is accepted');
+  { const acc1 = SENT.find(x => x.m === 'sendMessage' && String(x.b.chat_id) === '-1007001' && /PTI accepted/.test(x.b.text));
+    ok(acc1 && acc1.b.text === '✅ PTI accepted for unit <b>8136</b> (2 photos / videos). Thank you! The next PTI is due next week.' && !/this week|a week|Saturday|twice/.test(acc1.b.text), '1 PTI a week: the short text, nothing about "twice a week" (' + (acc1 && acc1.b.text) + ')'); }
   // photos count too, and only what came after the last accepted PTI is sent next time
   await msg(-1007001, 'RAWDEAL 8136 Clay Jayshon', { photo: [{ file_id: 'P1s' }, { file_id: 'P1' }] }); const p1 = lastMid; await sleep(100);
   await msg(-1007001, 'RAWDEAL 8136 Clay Jayshon', { photo: [{ file_id: 'P2' }] }); await sleep(100);
@@ -372,18 +374,29 @@ global.fetch = async (u, o) => {
   r = await call('POST', '/api/sync', { kv: { ptiCfg: { co: { c2: { per: 0 } } } } }); ok(r.s === 400, 'PTIs a week: 0 is refused for a company too');
   r = await call('POST', '/api/sync', { kv: { ptiCfg: { per: 1, co: { c2: { per: 2 } } } }, upserts: [{ c: 'trucks', id: 'tp', d: { num: '7777', company: 'c2', status: 's1' } }] }); ok(r.s === 200, 'TURAN wants 2 PTIs a week, the others 1');
   await upd({ my_chat_member: { chat: { id: -1007099, type: 'supergroup', title: 'TURAN 7777 Sam' }, new_chat_member: { status: 'member', user: { id: 7 } } } }); await sleep(250);
-  const acc = async (fid) => { await msg(-1007099, 'TURAN 7777 Sam', { video: { file_id: fid, duration: 30 } }); await sleep(120); const mid = lastMid; SENT.length = 0;
-    await msg(-1007099, 'TURAN 7777 Sam', { text: 'PTI OK', from: { id: 5555, first_name: 'Boss' }, reply_to_message: { message_id: mid, date: Math.floor(Date.now() / 1000), from: { id: 9001 }, video: { file_id: fid, duration: 30 } } }); await sleep(400);
-    return SENT.filter(x => x.m === 'sendMessage' && String(x.b.chat_id) === '-1007099').map(x => x.b.text).join(' | '); };
+  const accIn = async (chat, title, fid) => { await msg(chat, title, { video: { file_id: fid, duration: 30 } }); await sleep(120); const mid = lastMid; SENT.length = 0;
+    await msg(chat, title, { text: 'PTI OK', from: { id: 5555, first_name: 'Boss' }, reply_to_message: { message_id: mid, date: Math.floor(Date.now() / 1000), from: { id: 9001 }, video: { file_id: fid, duration: 30 } } }); await sleep(400);
+    return SENT.filter(x => x.m === 'sendMessage' && String(x.b.chat_id) === String(chat)).map(x => x.b.text).join(' | '); };
+  const acc = fid => accIn(-1007099, 'TURAN 7777 Sam', fid);
   const t1 = await acc('P1');
-  ok(/PTI accepted/.test(t1) && /1 of 2 this week/.test(t1) && /due from <b>Wednesday<\/b>/.test(t1) && !/next week/.test(t1), '1st of 2 PTIs: the driver is told 1 of 2 and when the next one is due (' + t1 + ')');
+  ok(t1 === '✅ PTI accepted for unit <b>7777</b> (1 of 2 for this week). Thank you!\n\nPlease send the second PTI when you have time, by Saturday.', '1st of 2 PTIs: thanks, then one polite line: the second one when there is time, by Saturday (' + JSON.stringify(t1) + ')');
+  ok(!/due from|next week|Sunday|We always|twice a week|more to go/.test(t1), '1st of 2: no "due from <weekday>", no "next week", no lecture about the rule');
   r = await call('GET', '/api/pti'); let wr = Object.values(r.j.weeks).map(w => w.tp).filter(Boolean).pop();
   ok(wr && !wr.done && wr.cnt === 1 && wr.need === 2, 'after the 1st PTI the week is NOT done yet (1 of 2)');
   const t2 = await acc('P2');
-  ok(/2 of 2 this week/.test(t2) && /next week/.test(t2), '2nd PTI: all done for the week (' + t2 + ')');
+  ok(t2 === '✅ PTI accepted for unit <b>7777</b> (2 of 2 for this week). Thank you!\n\nBoth PTIs are done for this week. The next PTI is due next week.' && !/when you have time/.test(t2), '2nd PTI: all done for the week (' + JSON.stringify(t2) + ')');
   r = await call('GET', '/api/pti'); wr = Object.values(r.j.weeks).map(w => w.tp).filter(Boolean).pop();
   ok(wr && wr.done && wr.cnt === 2, 'after the 2nd PTI the week is done');
-  // a company with 1 a week keeps the old wording
+  // a company that wants 3 a week gets its own wording: how many are left, by when
+  r = await call('POST', '/api/sync', { kv: { ptiCfg: { per: 1, co: { c2: { per: 3 } } } }, upserts: [{ c: 'trucks', id: 'tq', d: { num: '7778', company: 'c2', status: 's1' } }] }); ok(r.s === 200, 'TURAN now wants 3 PTIs a week');
+  await upd({ my_chat_member: { chat: { id: -1007098, type: 'supergroup', title: 'TURAN 7778 Ann' }, new_chat_member: { status: 'member', user: { id: 7 } } } }); await sleep(250);
+  const u1 = await accIn(-1007098, 'TURAN 7778 Ann', 'Q1'), u2 = await accIn(-1007098, 'TURAN 7778 Ann', 'Q2'), u3 = await accIn(-1007098, 'TURAN 7778 Ann', 'Q3');
+  ok(u1 === '✅ PTI accepted for unit <b>7778</b> (1 of 3 for this week). Thank you!\n\nPlease send 2 more PTIs when you have time, by Saturday.', '1st of 3: 2 more PTIs, when there is time, by Saturday (' + JSON.stringify(u1) + ')');
+  ok(u2 === '✅ PTI accepted for unit <b>7778</b> (2 of 3 for this week). Thank you!\n\nPlease send the last PTI when you have time, by Saturday.', '2nd of 3: the last one (' + JSON.stringify(u2) + ')');
+  ok(u3 === '✅ PTI accepted for unit <b>7778</b> (3 of 3 for this week). Thank you!\n\nAll 3 PTIs are done for this week. The next PTI is due next week.', '3rd of 3: all done for the week (' + JSON.stringify(u3) + ')');
+  ok(!/We always|times a week|more to go|due from/.test(u1 + u2 + u3), '3 a week: no lecture about the rule either');
+  r = await call('GET', '/api/pti'); { const w3 = Object.values(r.j.weeks).map(w => w.tq).filter(Boolean).pop(); ok(w3 && w3.done && w3.cnt === 3 && w3.need === 3, 'after the 3rd PTI the week is done (3 of 3)'); }
+  // a company with 1 a week keeps the short wording
   r = await call('POST', '/api/sync', { kv: { ptiCfg: { per: 1 } } }); ok(r.s === 200, 'back to 1 PTI a week for everyone');
 
   /* a reminder Telegram refuses is remembered (the report shows it); a group that moved to a new id is followed; a read-only look at a unit's group */
