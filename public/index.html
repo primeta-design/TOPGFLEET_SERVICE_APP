@@ -1170,11 +1170,11 @@ function mtReportRows(r){const[a,b]=r.per=="custom"?[r.a,r.b]:periodRange(r.per)
  DB.inv.forEach(x=>{if(x.pend||!x.truck||!inRange(x.date,a,b)||(r.truck&&r.truck!=x.truck)||r.src=="svc")return;out.push({date:x.date,truck:truckNum(x.truck),tid:x.truck,type:t("r_inv"),what:x.desc||rsN(x),vendor:x.vendor,num:x.num,cost:+x.amt||0,note:x.notes})});
  return out.filter(x=>!q||[x.what,x.vendor,x.num,x.truck,x.note].join(" ").toLowerCase().includes(q)).sort((x,y)=>y.date.localeCompare(x.date))}
 A.mtReport=()=>{const r=PG.mr={per:"month",truck:"",src:"",q:"",a:"",b:""};
- const draw=()=>{const L=mtReportRows(r),tot=L.reduce((s,x)=>s+x.cost,0),cols=[t("m_date"),t("r_truck"),t("r_svc"),t("m_vendor"),t("iv_num"),t("r_cost")],rows=L.map(x=>[x.date,x.truck,x.what,x.vendor||"",x.num||"",x.cost.toFixed(2)]);PG.mrRows={cols,rows};
+ const draw=()=>{const L=scoped(()=>mtReportRows(r)),tot=L.reduce((s,x)=>s+x.cost,0),cols=[t("m_date"),t("r_truck"),t("r_svc"),t("m_vendor"),t("iv_num"),t("r_cost")],rows=L.map(x=>[x.date,x.truck,x.what,x.vendor||"",x.num||"",x.cost.toFixed(2)]);PG.mrRows={cols,rows};
   $("#mrb").innerHTML=L.length?`<div class="mu" style="margin-bottom:8px">${t("r_recs",L.length,new Set(L.map(x=>x.tid)).size,money(tot))}</div><div class="tw"><table style="min-width:560px"><tr>${cols.map(c=>`<th>${c}</th>`).join("")}</tr>${L.map(x=>`<tr><td>${fd(x.date)}</td><td><b>${esc(x.truck)}</b></td><td>${esc(x.what)}${x.note?`<div class="mu" style="font-size:calc(11px*var(--fz,1))">${esc(x.note)}</div>`:""}</td><td>${esc(x.vendor)||"–"}</td><td>${esc(x.num)||"–"}</td><td>${money(x.cost)}</td></tr>`).join("")}<tr><td colspan="5"><b>${t("r_total")}</b></td><td><b>${money(tot)}</b></td></tr></table></div>`:`<div class="em" style="padding:30px">${t("r_none")}</div>`};
  modal({title:t("r_title"),icon:"file",w:780,body:`<div class="row" style="margin-bottom:12px"><select class="sel" id="mr_p" style="width:auto">${optH([["month",t("r_thism")],["lastm",t("r_lastm")],["90",t("r_l90")],["year",t("r_thisy")],["lasty",t("r_lasty")],["all",t("r_all")],["custom",t("r_custom")]],"month")}</select>
 <span id="mr_c" class="hide row"><input type="date" id="mr_a" style="width:150px"><span class="mu">${t("iv_to")}</span><input type="date" id="mr_b" style="width:150px"></span>
-<select class="sel" id="mr_t" style="width:auto"><option value="">${t("r_alltr")}</option>${optH(DB.trucks.map(x=>[x.id,x.num]),"")}</select><select class="sel" id="mr_s" style="width:auto">${optH([["",t("r_allsv")],["svc",t("r_svc")],["inv",t("r_inv")]],"")}</select>
+<select class="sel" id="mr_t" style="width:auto"><option value="">${t("r_alltr")}</option>${optH(scoped(()=>DB.trucks).map(x=>[x.id,x.num]),"")}</select><select class="sel" id="mr_s" style="width:auto">${optH([["",t("r_allsv")],["svc",t("r_svc")],["inv",t("r_inv")]],"")}</select>
 <input id="mr_q" placeholder="${esc(t("r_q"))}" style="flex:1;min-width:160px"></div><div id="mrb"></div>`,foot:`<button class="b" id="mx">${t("r_excel")}</button><button class="b bp" id="mp">${t("r_pdf")}</button>`});
  const sync=()=>{r.per=$("#mr_p").value;r.truck=$("#mr_t").value;r.src=$("#mr_s").value;r.q=$("#mr_q").value;r.a=$("#mr_a").value;r.b=$("#mr_b").value;$("#mr_c").classList.toggle("hide",r.per!="custom");draw()};
  ["mr_p","mr_t","mr_s","mr_a","mr_b"].forEach(i=>$("#"+i).onchange=sync);$("#mr_q").oninput=sync;draw();
@@ -1651,8 +1651,8 @@ function trReportRows(scope,sort){let L=scope=="all"?DB.trucks.slice():trucksFil
  return L.map(tr=>{const d=driverOf(tr.id),s=statOf(tr.status),c=compOf(tr.company),tl=DB.trailers.find(x=>x.truck==tr.id&&!x.archived);return[tr.num,s?s.n:"",c?c.n:"",d?drvLabel(tr.id):"",tl?tl.num:"",ymmH(tr),tr.plate||"",OWNL[tr.own]||"",tr.miles===""||tr.miles==null?"":+tr.miles,tr.cab||""].filter((_,i)=>!rpHid(i))})}
 const rpHid=i=>(i==6&&hf("tr","plate"))||(i==7&&hf("tr","own"))||(i==9&&hf("tr","cab"));
 A.trReport=()=>{const R=PG.rp=PG.rp||{scope:"board",sort:"status"},cols=[t("tl_unit"),t("tr_status"),t("tr_comp"),t("tr_driver"),t("hd_trailer"),t("tr_vehicle"),t("tr_plate"),t("rp_own"),t("tr_miles"),t("tr_cabs")].filter((_,i)=>!rpHid(i));
- const draw=()=>{const rows=trReportRows(R.scope,R.sort);
-  modal({title:t("tr_rep"),icon:"file",w:900,sub:`${rows.length} ${t("t_total")}`,body:`<div class="row" style="gap:14px;margin-bottom:10px">${sgH([["board",t("rp_board")+" · "+trucksFiltered().length],["all",t("rp_all")+" · "+DB.trucks.length]],R.scope,"trRpScope")}${sgH([["status",t("rp_sort")+": "+t("rp_st")],["unit",t("rp_sort")+": "+t("rp_un")]],R.sort,"trRpSort")}</div><div class="tw" style="max-height:calc(52vh/var(--uz,1));overflow:auto"><table style="min-width:760px"><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>`,
+ const draw=()=>{const rows=scoped(()=>trReportRows(R.scope,R.sort)),nb=scoped(()=>trucksFiltered().length),na=scoped(()=>DB.trucks.length);   /* a click sees every company: take the trucks of the one picked at the top */
+  modal({title:t("tr_rep"),icon:"file",w:900,sub:`${rows.length} ${t("t_total")}`,body:`<div class="row" style="gap:14px;margin-bottom:10px">${sgH([["board",t("rp_board")+" · "+nb],["all",t("rp_all")+" · "+na]],R.scope,"trRpScope")}${sgH([["status",t("rp_sort")+": "+t("rp_st")],["unit",t("rp_sort")+": "+t("rp_un")]],R.sort,"trRpSort")}</div><div class="tw" style="max-height:calc(52vh/var(--uz,1));overflow:auto"><table style="min-width:760px"><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>`,
   foot:`<button class="b" id="rcp">${t("rp_copy")}</button><button class="b" id="rxl">${ic("dl",14)} ${t("rp_xl")}</button><button class="b bp" id="rpd">${ic("dl",14)} ${t("rp_pdf")}</button>`});
   $("#rcp").onclick=()=>copyText([cols.join("\t")].concat(rows.map(r=>r.join("\t"))).join("\n"));
   $("#rxl").onclick=()=>exportXlsx("trucks",cols,rows,t("tr_rep"),[t("tr_miles")]);
@@ -1661,7 +1661,7 @@ A.trReport=()=>{const R=PG.rp=PG.rp||{scope:"board",sort:"status"},cols=[t("tl_u
 
 /* ===== PDF documents with charts (invoice report) ===== */
 function PDFDoc(W0,H0){const W=W0||595,H=H0||842,M=40,pages=[];let cur=null,y=0;
- const rgb=h=>{h=String(h||"#000000").replace("#","");return[0,2,4].map(i=>(parseInt(h.substr(i,2),16)/255).toFixed(3)).join(" ")};
+ const rgb=h=>{h=String(h||"#000000").replace("#","");if(h.length==3)h=h.replace(/./g,"$&$&");return[0,2,4].map(i=>((parseInt(h.substr(i,2),16)||0)/255).toFixed(3)).join(" ")};
  const tw=(s,sz,b)=>{let w=0;for(const ch of asc(s))w+=/\d/.test(ch)?.556:/[A-Z]/.test(ch)?.68:ch==" "?.278:/[ilI.,:;'|!]/.test(ch)?.26:/[mwMW]/.test(ch)?.8:.52;return w*sz*(b?1.06:1)};
  const d={W,H,M,get y(){return y},set y(v){y=v},
   page(){cur=[];pages.push(cur);y=H-M;return d},
@@ -4406,12 +4406,14 @@ A.pmEdit=el=>pmForm(el.dataset.id);
 C.pmSrc=el=>{const d=$("#pm_dash");if(d)d.classList.toggle("hide",el.value!="dash")};
 A.pmDashRe=(el,e)=>{e&&e.preventDefault&&e.preventDefault();const d=$("#pm_dre");if(d){d.classList.remove("hide");const i=d.querySelector("input");i&&i.focus()}};
 const pmAllRows=()=>DB.trucks.filter(x=>!x.archived).map(pmRow);
+/* the PM exports and the bulk window run from a click, where DB holds every company: they follow the picker at the top (one company, a team, or all) by taking their trucks inside scoped(), like the page draws */
+const pmScope=()=>{const c=curSel();return c=="all"?"":c.slice(0,2)=="t:"?(teamOf(c.slice(2))||{}).n||"":(compOf(c)||{}).n||""},pmScoped=()=>scoped(()=>pmGroups(pmAllRows()));
 A.pmCsv=()=>{const q=v=>`"${String(v==null?"":v).replace(/"/g,'""')}"`,L=[["Company","Type","Unit","Status","Brand","Year","VIN","Plate","Current mileage","Samsara mileage","Last PM mileage","PM interval","Next PM mileage","Mileage left","Last PM date","PM status","Last update","Notes"].map(q).join(",")];
- pmGroups(pmAllRows()).forEach(g=>g.rows.forEach(r=>L.push([g.n,r.auto?"Auto":"Manual",r.tr.num,(statOf(r.tr.status)||{}).n||"",r.tr.make||"",r.tr.year||"",r.tr.vin||"",r.tr.plate||"",r.cur??"",r.auto?(r.sam??""):"",r.last??"",r.int,r.next??"",r.left??"",r.date,t(PM_ST[r.st][0]),String(r.tr.miAt||"").slice(0,10),(r.p&&r.p.note)||""].map(q).join(","))));
- const b=new Blob(["﻿"+L.join("\n")],{type:"text/csv"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`PM_${ptCo()?((compOf(ptCo())||{}).n||"").replace(/\W+/g,"_"):"all"}_${today()}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
-A.pmPdf=()=>{const G=pmGroups(pmAllRows());if(!G.length)return toast(t("pm_none"),"er");saveBlob(`PM-report-${ptCo()?((compOf(ptCo())||{}).n||"company").replace(/\W+/g,"_"):"all"}-${today()}.pdf`,pmPdf(G),"application/pdf")};
+ pmScoped().forEach(g=>g.rows.forEach(r=>L.push([g.n,r.auto?"Auto":"Manual",r.tr.num,(statOf(r.tr.status)||{}).n||"",r.tr.make||"",r.tr.year||"",r.tr.vin||"",r.tr.plate||"",r.cur??"",r.auto?(r.sam??""):"",r.last??"",r.int,r.next??"",r.left??"",r.date,t(PM_ST[r.st][0]),String(r.tr.miAt||"").slice(0,10),(r.p&&r.p.note)||""].map(q).join(","))));
+ const b=new Blob(["﻿"+L.join("\n")],{type:"text/csv"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`PM_${(pmScope()||"all").replace(/\W+/g,"_")}_${today()}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+A.pmPdf=()=>{const G=pmScoped();if(!G.length)return toast(t("pm_none"),"er");saveBlob(`PM-report-${(pmScope()||"all").replace(/\W+/g,"_")}-${today()}.pdf`,pmPdf(G,pmScope()),"application/pdf")};
 // the PDF: like the PTI / invoice reports — all companies first, then each company from a new page: the trucks by mileage left (overdue first)
-function pmPdf(G){const W=612,Mg=40,R=W-Mg,doc=PDFDoc(612,792),GREY="#6b7280",INK="#14161a",GRN="#16a34a",AMB="#d97706",RED="#dc2626",SC={ok:GRN,urg:AMB,over:RED,none:"#9ca3af"},SL={ok:"GOOD",urg:"URGENT",over:"OVERDUE",none:"NO DATA"},
+function pmPdf(G,sc){const W=612,Mg=40,R=W-Mg,doc=PDFDoc(612,792),GREY="#6b7280",INK="#14161a",GRN="#16a34a",AMB="#d97706",RED="#dc2626",SC={ok:GRN,urg:AMB,over:RED,none:"#9ca3af"},SL={ok:"GOOD",urg:"URGENT",over:"OVERDUE",none:"NO DATA"},
  T=(s2,x,sz,o,yb)=>{doc.y=yb;doc.text(asc(String(s2)),x,sz,o)},n0=v=>v==null||v===""?"-":(+v).toLocaleString("en-US"),
  tz=new Date().toLocaleString("en-US",{month:"2-digit",day:"2-digit",year:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}).replace(",",""),
  cnt=(L,k)=>L.filter(r=>r.st==k).length,
@@ -4420,14 +4422,14 @@ function pmPdf(G){const W=612,Mg=40,R=W-Mg,doc=PDFDoc(612,792),GREY="#6b7280",IN
  hdr=cols=>{const top=doc.y;doc.rect(Mg,top-20,R-Mg,20,"#e6e9ef");cols.forEach(([s2,x,r])=>T(s2,x,7.5,{b:1,c:GREY,right:!!r},top-13.5));doc.y=top-20},
  band=(name,right,color,cont)=>{const top=doc.y;doc.rect(Mg,top-22,R-Mg,22,"#eef0f5");doc.rect(Mg+7,top-15,8,8,color);T(doc.fit(name+(cont?" (continued)":""),360,10.5,1),Mg+22,10.5,{b:1,c:INK},top-15.5);T(right,R-8,10,{b:1,right:1,c:INK},top-15.5);doc.y=top-22};
  const C=[["UNIT",Mg+6,0],["TYPE",118,0],["CURRENT",218,1],["LAST PM",280,1],["NEXT PM",342,1],["LEFT",400,1],["PM DATE",408,0],["STATUS",470,0],["UPDATED",R-6,1]];
- if(G.length>1){const all=G.flatMap(g=>g.rows);head("All companies",`${all.length} trucks · ${G.length} companies`);kpi(all);doc.text("PM by company",Mg,17,{b:1,c:INK});doc.y-=14;doc.text("Overdue, urgent and good trucks of each company.",Mg,9,{c:GREY});doc.y-=10;
+ if(G.length>1){const all=G.flatMap(g=>g.rows);head(sc||"All companies",`${all.length} trucks · ${G.length} companies`);kpi(all);doc.text("PM by company",Mg,17,{b:1,c:INK});doc.y-=14;doc.text("Overdue, urgent and good trucks of each company.",Mg,9,{c:GREY});doc.y-=10;
   hdr([["COMPANY",Mg+8,0],["OVERDUE",400,1],["URGENT",460,1],["GOOD",515,1],["TRUCKS",566,1]]);G.forEach(g=>{if(doc.y-24<56){doc.page();doc.y=792-40}const top=doc.y,L=g.rows,n=L.length||1;doc.rect(Mg+6,top-14,8,8,g.c||"#3b82f6");T(doc.fit(g.n,150,9.5,1),Mg+20,9.5,{b:1,c:INK},top-14);
    let x=200;[["over",RED],["urg",AMB],["ok",GRN],["none","#d1d5db"]].forEach(([k,c])=>{const w=150*cnt(L,k)/n;doc.rect(x,top-15,w,9,c);x+=w});T(String(cnt(L,"over")),400,9.5,{b:1,right:1,c:RED},top-14);T(String(cnt(L,"urg")),460,9.5,{b:1,right:1,c:AMB},top-14);T(String(cnt(L,"ok")),515,9.5,{b:1,right:1,c:GRN},top-14);T(String(L.length),566,9,{right:1,c:"#7b8190"},top-14);doc.y=top-20;doc.hr("#e4e6eb")})}
  G.forEach(g=>{head(g.n,`${g.rows.length} trucks`);kpi(g.rows);doc.text("Trucks by mileage left",Mg,17,{b:1,c:INK});doc.y-=14;doc.text("Overdue first, then urgent (3,000 mi or less), then the rest. Manual = no Samsara (mileage asked); Auto = Samsara.",Mg,9,{c:GREY});doc.y-=10;hdr(C);
   const L=g.rows.slice().sort((a,b)=>(a.left==null?1e12:a.left)-(b.left==null?1e12:b.left));let alt=0;
   L.forEach(r=>{if(doc.y-22<56){doc.page();doc.y=792-40;hdr(C)}const top=doc.y;if(alt++%2)doc.rect(Mg,top-22,R-Mg,22,"#f6f7f9");
-   T(doc.fit(r.tr.num,72,9.5,1),Mg+6,9.5,{b:1,c:INK},top-15);T(r.auto?"Auto":"Manual",118,8.5,{c:"#555"},top-15);T(n0(r.cur),218,9,{right:1,c:"#222"},top-15);T(n0(r.last),280,9,{right:1,c:"#222"},top-15);T(n0(r.next),342,9,{right:1,c:"#222"},top-15);
-   T(r.left==null?"-":(r.left<0?"-":"")+n0(Math.abs(r.left)),400,9.5,{b:1,right:1,c:r.st=="over"?RED:r.st=="urg"?AMB:INK},top-15);T(r.date?r.date.slice(5,7)+"/"+r.date.slice(8,10)+"/"+r.date.slice(0,4):"-",408,8.5,{c:"#222"},top-15);
+   T(doc.fit(r.tr.num,72,9.5,1),Mg+6,9.5,{b:1,c:INK},top-15);T(r.auto?"Auto":"Manual",118,8.5,{c:"#555555"},top-15);T(n0(r.cur),218,9,{right:1,c:"#222222"},top-15);T(n0(r.last),280,9,{right:1,c:"#222222"},top-15);T(n0(r.next),342,9,{right:1,c:"#222222"},top-15);
+   T(r.left==null?"-":(r.left<0?"-":"")+n0(Math.abs(r.left)),400,9.5,{b:1,right:1,c:r.st=="over"?RED:r.st=="urg"?AMB:INK},top-15);T(r.date?r.date.slice(5,7)+"/"+r.date.slice(8,10)+"/"+r.date.slice(0,4):"-",408,8.5,{c:"#222222"},top-15);
    const sw=doc.tw(SL[r.st],7.5,1)+12;doc.rect(470,top-17,sw,12,SC[r.st]);T(SL[r.st],476,7.5,{b:1,c:"#ffffff"},top-14.5);T(r.tr.miAt?String(r.tr.miAt).slice(5,7)+"/"+String(r.tr.miAt).slice(8,10):"-",R-6,8.5,{right:1,c:"#7b8190"},top-15);doc.y=top-22});
   {doc.need(40);const top=doc.y;doc.rect(Mg,top-22,R-Mg,22,"#e6e9ef");T("Total",Mg+8,10.5,{b:1,c:INK},top-15.5);T(`${g.rows.length} trucks · ${cnt(g.rows,"over")} overdue · ${cnt(g.rows,"urg")} urgent · ${cnt(g.rows,"ok")} good`,R-8,10,{b:1,right:1,c:INK},top-15.5);doc.y=top-22}});
  return doc.bytes(`TOPGFLEET · PM service report · ${tz}`)}
@@ -4704,7 +4706,7 @@ function pfTabs(){const c=$("#c");if(!c||!(V=="profile"||V=="companies"))return;
  const nav=$("#pfn");if(nav&&!nav.dataset.grp){nav.dataset.grp=1;const all={};nav.querySelectorAll("[id^=pn_]").forEach(x=>all[x.id.slice(3)]=x);nav.innerHTML="";[["pf_g_me",PF_ME],["pf_g_co",PF_CO]].forEach(([g,ids])=>{const B=ids.filter(id=>L.includes(id)).map(id=>all[id]).filter(Boolean);if(!B.length)return;nav.insertAdjacentHTML("beforeend",`<div class="pfg">${t(g)}</div>`);B.forEach(x=>nav.appendChild(x))})}
  c.querySelectorAll("#pfn [id^=pn_]").forEach(x=>{const on=x.id=="pn_"+cur;x.classList.toggle("on",on);x.style.display=L.includes(x.id.slice(3))?"":"none"});
  if(cur=="log")auditDraw();if(cur=="data")dataDraw();if(cur=="ai")setTimeout(()=>{go(menuTarget("ai")||"aibot")},0)}
-A.pfGo=el=>{PG.pft=el.dataset.v;page();const c=$("#c");if(c)c.scrollTop=0};
+A.pfGo=el=>{if(el.dataset.v=="ai"&&PG.pft&&PG.pft!="ai")PG.pfp=PG.pft;PG.pft=el.dataset.v;page();const c=$("#c");if(c)c.scrollTop=0};
 {const _pp2=PAGES.profile;PAGES.profile=()=>{PG.after=pfTabs;let h=_pp2();PG.after=pfTabs;const i=h.lastIndexOf("</div></div></div>");if(i>0)h=h.slice(0,i)+secH("mods","pf_mods",modsBody())+(USER&&USER.owner?secH("log","pf_log",`<div id="pflog"><div class="mu">${t("loading")}</div></div>`):"")+(USER&&USER.owner?secH("data","pf_data",dataBody()):"")+secH("ai","tb_ai","")+h.slice(i);return h}}
 PAGES.companies=()=>{PG.pft="comp";return PAGES.profile()};
 // modules
@@ -4826,7 +4828,7 @@ A.drMerge=el=>{const d=byId(DB.drivers,el.dataset.id);if(!d)return;const O=DB.dr
  $("#drm_go").onclick=()=>{const to=byId(DB.drivers,($("#drm_to")||{}).value);if(!to)return;const fix=v=>String(v||"").split(/\s*\/\s*/).map(x=>x.trim().toLowerCase()==String(d.name).trim().toLowerCase()?to.name:x).join(" / ");
   (DB.park||[]).forEach(p=>{if(p.driver)p.driver=fix(p.driver)});DB.inv.forEach(x=>{if(x.drv)x.drv=fix(x.drv)});if(!to.truck&&d.truck)to.truck=d.truck;if(!to.phone&&d.phone)to.phone=d.phone;DB.drivers=DB.drivers.filter(x=>x.id!=d.id);closeMd();closeDr();refresh();toast(t("drm_done",to.name))}};
 /* PM: enter the last PM of many trucks in one table (trucks with no PM data first) */
-A.pmBulk=()=>{if(typeof pageMode=="function"&&pageMode("pm")!="edit")return;const R=DB.trucks.filter(x=>!x.archived).map(pmRow).sort((a,b)=>(a.st=="none"?0:1)-(b.st=="none"?0:1)||natCmp(a.tr.num,b.tr.num));
+A.pmBulk=()=>{if(typeof pageMode=="function"&&pageMode("pm")!="edit")return;const R=scoped(()=>DB.trucks.filter(x=>!x.archived).map(pmRow)).sort((a,b)=>(a.st=="none"?0:1)-(b.st=="none"?0:1)||natCmp(a.tr.num,b.tr.num));
  modal({title:t("pmb_t"),icon:"wrench",w:820,body:`<p class="mu" style="margin-top:0">${t("pmb_s")}</p><div class="tw" style="max-height:min(60vh,520px);overflow:auto"><table class="pmbt"><tr><th>${t("pm_unit")}</th><th>${t("pm_cur")}</th><th>${t("pm_f_last")}</th><th>${t("pm_f_date")}</th><th>${t("pm_f_int")}</th></tr>${R.map(r=>`<tr data-id="${r.tr.id}"><td><b>${esc(r.tr.num)}</b> <span class="mu">${esc((compOf(r.tr.company)||{}).n||"")}</span></td><td class="pmn">${nfm(r.cur)}</td><td><input type="number" min="0" class="pb_l" value="${r.last??""}" placeholder="–" style="width:120px"></td><td><input type="date" class="pb_d" value="${esc(r.date||"")}" max="${today()}" style="width:150px"></td><td><input type="number" min="1000" step="1000" class="pb_i" value="${r.int}" style="width:110px"></td></tr>`).join("")}</table></div>`,
  foot:`<button class="b" data-a="mdClose">${t("cancel")}</button><button class="b bp" id="pmb_go">${t("pm_save")}</button>`});
  $("#pmb_go").onclick=()=>{let n=0;document.querySelectorAll(".pmbt tr[data-id]").forEach(tr0=>{const tr=byId(DB.trucks,tr0.dataset.id),l=tr0.querySelector(".pb_l").value.trim(),d=tr0.querySelector(".pb_d").value,iv=+tr0.querySelector(".pb_i").value||25000;if(!tr)return;
@@ -7541,7 +7543,7 @@ function memCapture(v){
 }
 function memPack(){
   const m={t:Date.now()};let n=0;
-  MEM_KEYS.forEach(k=>{const x=PG[k];if(x!==undefined&&x!==null&&x!==""){m[k]=x;n++}});
+  MEM_KEYS.forEach(k=>{const x=k=="pft"&&PG[k]=="ai"?PG.pfp:PG[k];if(x!==undefined&&x!==null&&x!==""){m[k]=x;n++}});   /* Settings → "AI assistant" opens the AI page: what is kept for Settings is the section that was open before it */
   if(m.vr&&m.vr.busy){delete m.vr;delete m.vrKey}   // that answer can not arrive for this page any more
   return n?m:null
 }
@@ -7564,6 +7566,7 @@ function memRestore(v,m){
   const fresh=Date.now()-m.t<MEM_TTL;
   Object.keys(m).forEach(k=>{
     if(k=="t"||k=="lite"||k=="sc")return;
+    if(k=="pft"&&m[k]=="ai")return;   /* an old memory: coming back to Settings must not bounce to the AI page */
     if((k=="vr"||k=="vrKey"||k=="vrCo")&&!fresh)return;   // a report fetched long ago is fetched again
     const x=m[k];
     if(!m.lite){o[k]=x;return}

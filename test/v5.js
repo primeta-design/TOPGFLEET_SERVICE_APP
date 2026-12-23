@@ -291,6 +291,38 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
   A.ev('(()=>{const o={src:"dash",dash:"",last:"960000",date:"2026-12-01",int:"25000",note:""};ok=!DR.cfg.check(o);if(ok)DR.cfg.onSave(o)})()'); await sleep(80); ok(A.ev('pmPlan(byId(DB.trucks,"pmC")).off') === 850000, 'saved again without the dash mileage: the difference stays');
   A.ev('pmPlan(byId(DB.trucks,"pmC")).src="samsara"'); A.ev('pmForm("pmC")'); await sleep(120); ok(!A.d.querySelector('#f_cur') && /Samsara/.test(A.d.querySelector('#dr').textContent), 'PM form (auto): no current mileage field (it comes from Samsara)'); A.ev('closeDr()');
   A.ev('window.__sb=saveBlob;saveBlob=(n,b)=>{window.__pm={n,head:String.fromCharCode(...b.slice(0,8)),len:b.length}};A.pmPdf();saveBlob=window.__sb'); ok(A.ev('window.__pm.head') === '%PDF-1.4' && A.ev('window.__pm.len') > 1500, 'PM report PDF');
+  // the PM exports run from a click, where DB holds every company: they must follow the company picked at the top, like the page does
+  { A.ev('(()=>{S.comps.push({id:"cQ",n:"Quick Haul LLC",c:"#14b8a6"});const st=DB.trucks[0].status;for(let i=0;i<3;i++){DB.trucks.push({id:"pq"+i,num:"Q-"+(i+1),company:"cQ",status:st,miles:String(300000+i*1000),tsid:"q"+i,miAt:"2026-12-22"});DB.plans.push({id:"plpq"+i,truck:"pq"+i,name:"PM service",pm:1,everyMi:25000,lastMi:String(300000+i*1000-24000),lastDate:"2026-11-01"})}})()');
+    const other = A.ev('byId(DB.trucks,"pmA").num'), has = (t, num) => new RegExp('\\(' + String(num).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\) Tj').test(t);
+    const grab = () => { A.ev('window.__pms=[];window.__sb=saveBlob;saveBlob=(n,b)=>{window.__pms.push({n,t:Array.from(b).map(c=>String.fromCharCode(c)).join("")})};A.pmPdf();saveBlob=window.__sb'); return A.ev('window.__pms[0]'); };
+    const csv = () => { A.ev('window.__csv="";window.__dl="";window.__RB=Blob;window.Blob=function(p,o){window.__csv=p.join("");return new window.__RB(p,o)};URL.createObjectURL=()=>"blob:x";URL.revokeObjectURL=()=>{};window.__clk=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){window.__dl=this.download};A.pmCsv();HTMLAnchorElement.prototype.click=window.__clk;window.Blob=window.__RB'); return { name: A.ev('window.__dl'), rows: A.ev('window.__csv').replace(/^\ufeff/, '').split('\n').slice(1).filter(Boolean) }; };
+    const bulk = () => { A.ev('A.pmBulk()'); const n = A.d.querySelectorAll('#md .pmbt tr[data-id]').length; A.ev('closeMd()'); return n; };
+    A.ev('localStorage.setItem("tf_cur","all")'); const pAll = grab(), cAll = csv(), bAll = bulk();
+    ok(/All companies/.test(pAll.t) && /^PM-report-all-/.test(pAll.n) && has(pAll.t, 'Q-1') && has(pAll.t, other), 'all companies picked: the PM report has them all (overview first)');
+    ok(cAll.rows.length > 3 && cAll.rows.some(r => r.startsWith('"Quick Haul LLC"')) && cAll.rows.some(r => !r.startsWith('"Quick Haul LLC"')) && /^PM_all_/.test(cAll.name) && bAll > 3, 'all companies picked: the PM CSV and the bulk window list every truck');
+    A.ev('localStorage.setItem("tf_cur","cQ")'); const pOne = grab(), cOne = csv(), bOne = bulk();
+    ok(!/All companies/.test(pOne.t) && /Quick Haul LLC/.test(pOne.t) && has(pOne.t, 'Q-1') && has(pOne.t, 'Q-3') && !has(pOne.t, other) && /^PM-report-Quick_Haul_LLC-/.test(pOne.n), 'one company picked at the top: the PM report is only that company (no overview page, the name says which)');
+    ok(has(pOne.t, '300,000') && !/NaN/.test(pOne.t) && /GOOD|URGENT|OVERDUE/.test(pOne.t), 'the table rows are drawn after the first cell (the mileage is in the PDF, no NaN colours)');
+    ok(cOne.rows.length === 3 && cOne.rows.every(r => r.startsWith('"Quick Haul LLC"')) && /^PM_Quick_Haul_LLC_/.test(cOne.name), 'one company picked: the PM CSV has only its 3 trucks');
+    ok(bOne === 3, 'one company picked: "Enter last PM for many trucks" lists only its 3 trucks (' + bOne + ')');
+    // the PDF writer takes the short colour form too (a "#555" used to become NaN and the viewer dropped the rest of the page)
+    const pdfx = A.ev('(()=>{const d=PDFDoc(612,792);d.page();d.y=700;d.text("x",50,9,{c:"#555"});d.rect(10,10,5,5,"#abc");d.text("y",50,9,{c:"nonsense"});return Array.from(d.bytes("f")).map(c=>String.fromCharCode(c)).join("")})()');
+    ok(/0\.333 0\.333 0\.333 rg/.test(pdfx) && /0\.667 0\.733 0\.800 rg/.test(pdfx) && !/NaN/.test(pdfx), 'PDF colours: "#555" and "#abc" are read, and a bad colour never writes NaN');
+    // a team (several companies) picked at the top: the report is those companies, named after the team
+    A.ev('window.__tm=S.teams;S.comps.push({id:"cZ",n:"Zed Haul",c:"#ef4444"});DB.trucks.push({id:"pz0",num:"Z-1",company:"cZ",status:DB.trucks[0].status,miles:"1000",tsid:"z0"});S.teams=[{id:"tmQ",n:"Team Q",cos:["cQ",byId(DB.trucks,"pmA").company]}]');
+    A.ev('localStorage.setItem("tf_cur","t:tmQ")'); const pTeam = grab();
+    ok(A.ev('curSel()') === 't:tmQ' && /^PM-report-Team_Q-/.test(pTeam.n) && /\(Team Q\) Tj/.test(pTeam.t) && has(pTeam.t, 'Q-1') && has(pTeam.t, other) && !has(pTeam.t, 'Z-1'), 'a team picked at the top: the PM report is the team’s companies, named after the team (' + pTeam.n + ')');
+    A.ev('localStorage.setItem("tf_cur","cQ")');
+    // the Trucks report and the Maintenance report are opened by a click too: same rule
+    A.ev('DB.svc.push({id:"svq",truck:"pq0",date:today(),plan:"oil change",vendor:"Qv",cost:"10"},{id:"svo",truck:"pmA",date:today(),plan:"belt swap",vendor:"Ov",cost:"20"})');
+    const trRows = () => { A.ev('A.trReport()'); const n = A.d.querySelectorAll('#md table tr').length - 1, seg = Array.from(A.d.querySelectorAll('#md [data-a=trRpScope]')).map(e => e.textContent.trim()).join('|'); A.ev('closeMd()'); return { n, seg }; };
+    const mtRows = () => { A.ev('A.mtReport()'); const tx = A.d.querySelector('#mrb').textContent, opts = A.d.querySelectorAll('#mr_t option').length; A.ev('closeMd()'); return { tx, opts }; };
+    A.ev('localStorage.setItem("tf_cur","all")'); const tAll = trRows(), mAll = mtRows();
+    A.ev('localStorage.setItem("tf_cur","cQ")'); const tOne = trRows(), mOne = mtRows();
+    ok(tAll.n > 3 && /oil change/.test(mAll.tx) && /belt swap/.test(mAll.tx) && mAll.opts > 4, 'all companies picked: the Trucks report and the Maintenance report show every company');
+    ok(tOne.n === 3 && tOne.seg === 'On the board · 3|All trucks · 3', 'one company picked: the Trucks report lists only its trucks and counts only them (' + tOne.n + ' ' + tOne.seg + ')');
+    ok(/oil change/.test(mOne.tx) && !/belt swap/.test(mOne.tx) && mOne.opts === 4, 'one company picked: the Maintenance report has only its records and its trucks in the list (' + mOne.opts + ' options)');
+    A.ev('localStorage.setItem("tf_cur","all");S.teams=window.__tm;DB.svc=DB.svc.filter(x=>x.id!="svq"&&x.id!="svo");DB.trucks=DB.trucks.filter(x=>!/^p[qz]/.test(x.id)||x.id=="pmA"||x.id=="pmB"||x.id=="pmC");DB.plans=DB.plans.filter(x=>!/^plpq/.test(x.id));S.comps=S.comps.filter(c=>c.id!="cQ"&&c.id!="cZ")'); }
   A.ev('go("pmres");page()'); await sleep(150); ok(!A.d.querySelector('#c input[data-c=pmTrig]') && !!A.d.querySelector('#c [data-a=tgWords]') && !!A.d.querySelector('[data-a=stkAdd]') && !!A.d.querySelector('[data-a=pmNow]'), 'PM Resources: stickers, the mileage keyword (changed in the words window), Send now');
   A.click('[data-a=pmNow]'); await sleep(80); ok(!!A.d.querySelector('#md input[name=sn_aud][value=manual]') && !!A.d.querySelector('#md input[name=sn_aud][value=due]'), 'Send now (PM): to the manual trucks / PM due / all'); A.ev('closeMd()');
   A.ev('go("pti");page()'); await sleep(100); A.click('[data-a=ptNow]'); await sleep(80);

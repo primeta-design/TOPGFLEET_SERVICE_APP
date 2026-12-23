@@ -261,6 +261,31 @@ let H;
   A.ev('go("aiexp")'); await sleepN(400); ok(!!q('#c .aibk') && A.ev('(()=>{document.querySelector("#c .aibk").click();return V})()') === 'profile', 'the AI costs page has it too');
   A.ev('go("documents")'); await sleepN(200); ok(!q('#c .aibk'), 'and no other page has it');
 
+  // the way a person really comes in: Settings → "AI assistant" (Settings remembers the section that was open, and it used to remember "AI assistant" too, which sent Settings straight back to the AI page)
+  A.ev('go("profile")'); await sleepN(300);
+  A.click('[data-a=pfGo][data-v=int]'); await sleepN(150);
+  ok(!!q('#c [data-a=pfGo][data-v=ai]'), 'Settings lists "AI assistant"');
+  A.click('#c [data-a=pfGo][data-v=ai]'); await sleepN(500);
+  ok(A.ev('V') === 'aibot' && !!q('#c .aibk'), 'Settings → "AI assistant" opens the AI page');
+  A.click('#c .aibk'); await sleepN(600);
+  ok(A.ev('V') === 'profile' && A.ev('PG.pft') === 'int', '"← Settings" stays on Settings, on the section that was open before (Integrations)');
+  A.click('#c [data-a=pfGo][data-v=ai]'); await sleepN(500); A.click('#c .sectabs [data-v=aiexp]'); await sleepN(500);
+  ok(A.ev('V') === 'aiexp', 'AI costs is a tab of the AI page');
+  A.click('#c .aibk'); await sleepN(600);
+  ok(A.ev('V') === 'profile' && A.ev('PG.pft') === 'int', 'the same "← Settings" from the AI costs tab');
+  A.ev('go("aibot")'); await sleepN(500); A.click('#sd [data-a=nav][data-v=profile]'); await sleepN(600);
+  ok(A.ev('V') === 'profile' && A.ev('PG.pft') !== 'ai', 'the Settings item of the side menu leaves the AI page too');
+  A.ev('go("aibot")'); await sleepN(500); A.click('#userp [data-a=nav][data-v=profile]'); await sleepN(600);
+  ok(A.ev('V') === 'profile' && A.ev('PG.pft') !== 'ai', 'and so does Profile in the user menu');
+  // a memory made by the earlier version of the site (the browser tab keeps it for hours) must not bounce Settings back either
+  for (const m of ['{t:Date.now(),pft:"ai"}', '{t:Date.now(),lite:1,pft:"ai"}']) {
+    A.ev('go("aibot")'); await sleepN(400); A.ev('MEM.profile=' + m); A.click('#c .aibk'); await sleepN(600);
+    ok(A.ev('V') === 'profile' && A.ev('PG.pft') !== 'ai', 'an old memory that says "Settings was on AI assistant" does not send Settings back to the AI page' + (m.includes('lite') ? ' (from the tab storage)' : ''));
+  }
+  A.ev('go("aibot")'); await sleepN(400); A.ev('go("trucks")'); await sleepN(300);
+  ok(A.ev('(MEM.profile||{}).pft') !== 'ai', 'the memory of Settings never keeps "AI assistant" as the open section');
+  A.ev('go("documents")'); await sleepN(200);
+
   /* ---- a member: can use everything except Delete ---- */
   const M = await openPage('mb1@example.com', 'Purple-Anchor-42');
   ok(M.ev('S.in') === true, 'the member is signed in');
