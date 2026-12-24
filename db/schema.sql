@@ -268,3 +268,20 @@ BEGIN
     ALTER TABLE invites ADD CONSTRAINT invites_role_v2 CHECK (role IN ('admin','member','viewer'));
   END IF;
 END $$;
+
+-- What the bot reads in the Telegram groups it is in (text and captions only), kept for 90 days so the AI assistant's "unit check" can search it.
+-- Saved only while the owner has it switched on (Settings -> AI assistant); switching it off deletes what was saved.
+CREATE TABLE IF NOT EXISTS tg_msgs (
+  ws          TEXT NOT NULL DEFAULT 'main',
+  chat_id     TEXT NOT NULL,
+  msg_id      BIGINT NOT NULL,
+  thread      TEXT,
+  chat_title  TEXT,
+  from_id     TEXT,
+  from_name   TEXT,
+  at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  kind        TEXT NOT NULL DEFAULT 'text',   -- text | photo | video | document | voice
+  text        TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (ws, chat_id, msg_id)
+);
+CREATE INDEX IF NOT EXISTS tg_msgs_at ON tg_msgs(ws, at DESC);

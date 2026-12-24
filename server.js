@@ -511,7 +511,7 @@ app.get('/api/state', auth(), staff, wrap(async (req, res) => {
   const tm = (await q("SELECT id,name,username,email,role,is_owner,color,companies,is_test,avatar,tg_user FROM users WHERE ws=$1 AND role<>'driver' AND NOT disabled ORDER BY created_at", [req.ws])).rows;
   const team = tm.map(u => ({ id: u.id, n: u.name, u: u.username, m: (req.u.is_owner || (req.u.role === 'admin' && (u.role === 'member' || u.id === req.u.id)) || u.id === req.u.id) ? u.email : '', r: u.role, owner: u.is_owner, c: u.color, av: avUrl(u), tg: u.tg_user || '', co: u.role === 'admin' ? null : (u.companies || null), test: u.is_test }));
   const telemV = await kvGet(req.ws, 'telem'); const samsara = Array.isArray(telemV) ? telemV.length : 0;
-  res.json({ DB, S, team, ws: await wsContext(req), brand: await wsBrand(req), samsara, staging: TG.STAGING || undefined, user: { ...publicUser(req.u), ai: await TG.ai().info(req.u), deny, ro: await roOf(req.u), mainWs: req.ws === 'main' } });
+  res.json({ DB, S, team, ws: await wsContext(req), brand: await wsBrand(req), samsara, staging: TG.STAGING || undefined, user: { ...publicUser(req.u), ai: req.ws === 'main' ? await TG.ai().info(req.u) : { ...(await (await TG.aiFor(req.ws)).info(req.u)), scan: false }, deny, ro: await roOf(req.u), mainWs: req.ws === 'main' } });   // another workspace has its own AI settings; "Fill from picture" is served for the main workspace only (its route is mainOnly), so no button there
 }));
 // white-label: the owner (or the super-owner inside a workspace) sets the name and logo shown in the top-left
 app.post('/api/brand', limit('brand', 30, 10 * 60e3), auth(), ownerOnly, wrap(async (req, res) => {
@@ -566,7 +566,7 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
       if (clash.length) return res.status(409).json({ error: 'conflict', items: clash });
     }
   }
-  if (!req.u.is_owner && deletes.some(x => x.c === 'park')) { const pe = await kvGet(req.ws, 'pkDel'); if (!(Array.isArray(pe) && pe.includes(req.u.id))) return res.status(403).json({ error: 'owner' }); }   // closed parking records: only the owner, or people the owner approved, may delete
+  if (!req.u.is_owner && deletes.some(x => x.c === 'park')) { const pe = await kvGet(req.ws, 'pkDel'); if (!(Array.isArray(pe) && pe.includes(req.u.id))) return res.status(403).json({ error: 'owner' }); }   // parking records (open or closed): only the owner, or people the owner approved, may delete
   if (!req.u.is_owner && deletes.some(x => x.c === 'vend')) return res.status(403).json({ error: 'owner' });   // only the owner may delete a vendor
   if (!req.u.is_owner && req.u.role !== 'admin' && deletes.some(x => x.c === 'docs')) {   // a document is deleted by the owner or an admin, not by a member (its unit going away takes its documents with it)
     const ids = deletes.filter(x => x.c === 'docs').map(x => x.id), gone = new Set(deletes.filter(x => x.c === 'trucks' || x.c === 'trailers').map(x => x.id));
@@ -742,7 +742,7 @@ app.delete('/api/ws/:id', limit('wsdel', 10, 3600e3), auth(), superOnly, wrap(as
   const files = (await q('SELECT id FROM files WHERE ws=$1', [w.id])).rows;
   const cl = await pool.connect();
   try { await cl.query('BEGIN');
-    for (const t of ['records', 'kv', 'files', 'invites', 'audit', 'pending_settings']) await cl.query(`DELETE FROM ${t} WHERE ws=$1`, [w.id]);
+    for (const t of ['records', 'kv', 'files', 'invites', 'audit', 'pending_settings', 'tg_msgs']) await cl.query(`DELETE FROM ${t} WHERE ws=$1`, [w.id]);
     await cl.query('DELETE FROM users WHERE ws=$1', [w.id]);   // sessions cascade
     await cl.query('DELETE FROM workspaces WHERE id=$1', [w.id]);
     await cl.query('COMMIT');
@@ -1328,8 +1328,8 @@ app.post('/api/ai/config', limit('aicfg', 60, 60e3), auth(), ownerOnly, wrap(asy
 app.post('/api/ai/scan', limit('aiscan', 60, 60e3), auth(), staff, mainOnly, wrap(async (req, res) => {
   const id = String((req.body || {}).id || ''); if (!okId(id)) return res.status(400).json({ error: 'bad' });
   if ((await roOf(req.u)).includes('invoices') || (await denyOf(req.u)).includes('invoices')) return res.status(403).json({ error: 'section' });
-  const r = await TG.ai().scanInvoice(req.u, id);
-  if (r.error) return res.status(r.status || 400).json({ error: r.error });
+  const r = await TG.ai().scanInvoice(req.u, id, { site: true });
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, ...(r.code !== undefined ? { code: r.code } : {}), ...(r.lim ? { lim: r.lim } : {}), ...(req.u.is_owner && r.why ? { why: r.why } : {}) });   // only the owner is told what the AI provider answered
   res.json(r);
 }));
 app.get('/api/ai/costs', auth(), staff, mainOnly, wrap(async (req, res) => { const ai = TG.ai(); if (!(await ai.costOk(req.u))) return res.status(403).json({ error: 'role' }); res.json(await ai.costData(!!req.u.is_owner)); }));
