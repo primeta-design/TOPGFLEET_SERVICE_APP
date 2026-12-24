@@ -1,13 +1,19 @@
 'use strict';
-// The weekly PTI report for all companies: its PDF, the Telegram message (with a topic id), the on/off switch, the Sunday schedule. Fake Telegram API (no network).
-const SENT = []; const realFetch = global.fetch;
+// The weekly PTI report: its PDF, the Telegram message (with a topic id), the on/off switch, the Sunday schedule, and the list of reports (all companies together, or one company on its own, each to its own group). Fake Telegram API (no network).
+const { JSDOM, VirtualConsole } = require('jsdom');
+process.env.PTI_REP_GAP_MS = '0';   // no pause between two reports to one group here (a test sets it where it checks the pause)
+const SENT = [], FAIL = new Set(), FAILDOC = new Set(), RATE = new Map(); const realFetch = global.fetch;   // FAIL: chats for which the fake Telegram answers with an error; FAILDOC: chats where only the PDF is refused; RATE: chat -> how many times it says "too many requests"
 global.fetch = async (u, o) => {
   const url = String(u);
   if (url.startsWith('https://api.telegram.org/bot')) {
     const m = url.split('/').pop(); let b = {};
     if (o && typeof o.body === 'string') b = JSON.parse(o.body); else if (o && o.body && typeof o.body.entries === 'function') { for (const [k, v] of o.body.entries()) b[k] = typeof v === 'string' ? v : { name: v.name, size: v.size }; }
-    SENT.push({ m, b });
-    const res = m === 'getMe' ? { ok: true, result: { username: 'testbot', id: 7 } } : m === 'sendMessage' ? { ok: true, result: { message_id: 900 + SENT.length, chat: { id: b.chat_id } } } : { ok: true, result: true };
+    SENT.push({ m, b, at: Date.now() });
+    let res = m === 'getMe' ? { ok: true, result: { username: 'testbot', id: 7 } } : m === 'sendMessage' ? { ok: true, result: { message_id: 900 + SENT.length, chat: { id: b.chat_id } } } : { ok: true, result: true };
+    if (m === 'sendMessage' || m === 'sendDocument') { const c = String(b.chat_id);
+      if (FAIL.has(c)) res = { ok: false, error_code: 400, description: 'Bad Request: chat not found' };
+      else if ((RATE.get(c) || 0) > 0) { RATE.set(c, RATE.get(c) - 1); res = { ok: false, error_code: 429, description: 'Too Many Requests: retry after 1', parameters: { retry_after: 1 } }; }
+      else if (m === 'sendDocument' && FAILDOC.has(c)) res = { ok: false, error_code: 400, description: 'Bad Request: file upload failed' }; }
     return { json: async () => res };
   }
   return realFetch(u, o);
@@ -112,5 +118,210 @@ global.fetch = async (u, o) => {
   ok(await TG.tickPtiRep(X, DB, S, { date: SUN, hm: '09:00' }, st) && SENT.some(x => x.m === 'sendDocument') && st.ptiRep === SUN, 'Sunday at the set time: sent and remembered');
   SENT.length = 0; ok(!(await TG.tickPtiRep(X, DB, S, { date: SUN, hm: '09:05' }, st)) && !SENT.length, 'only once that day');
   S.tg.ptiRepOn = false; ok(!(await TG.tickPtiRep(X, DB, S, { date: '2026-12-27', hm: '10:00' }, {})) && !SENT.length, 'switched off: nothing is sent');
+
+  /* ================= "Weekly PTI report": every row is one report - all companies together, or one company on its own ================= */
+  const escH = s => String(s).replace(/&/g, '&amp;');
+  { const T = PR.targets;
+    ok(JSON.stringify(T({})) === '[]' && JSON.stringify(T(undefined)) === '[]', 'no setting: no report goes anywhere');
+    ok(JSON.stringify(T({ ptiRepGrp: '-100555555', ptiRepTopic: '77' })) === JSON.stringify([{ id: 'all', co: 'all', grp: '-100555555', topic: '77', on: true }]), 'the old setting (one group, all companies) counts as one report: All companies');
+    ok(JSON.stringify(T({ ptiRepGrp: '-100555555', ptiRepTo: [] })) === '[]', 'a list of reports, even an empty one, replaces the old setting');
+    const L = T({ ptiRepTo: [{ id: 'a', co: 'c1', grp: '-1001', topic: '5', on: false }, { id: 'b', co: 'c2', grp: '' }, { id: 'c', grp: '-1002' }, null, { id: 'd', co: 'all', grp: '-1003', on: true }] });
+    ok(L.length === 3 && L[0].on === false && L[0].topic === '5' && L[1].id === 'c' && L[1].co === 'all' && L[1].on === true && L[1].topic === '' && !L.some(x => x.id === 'b'), 'rows without a group are left out; a row without a company means all; a row is on unless it says off'); }
+  ok(PR.fileName({ wk: '2026-12-06', only: '', cos: [] }) === 'PTI-report-all-2026-12-06.pdf' && PR.fileName({ wk: '2026-12-06', only: 'c1', coName: 'Alpha Freight', cos: [] }) === 'PTI-report-Alpha-Freight-2026-12-06.pdf' && PR.fileName({ wk: '2026-12-06', only: 'c2', coName: 'Beta Haul & Sons / "B1"', cos: [] }) === 'PTI-report-Beta-Haul-Sons-B1-2026-12-06.pdf' && PR.fileName({ wk: '2026-12-06', only: 'c9', coName: '', cos: [] }) === 'PTI-report-company-2026-12-06.pdf', 'file names: all / the company, only letters and digits');
+  const rep1 = { ...rep, only: 'c1', coName: 'Alpha Freight', cos: [rep.cos[0]] }, tx1 = PR.text(rep1, escH);
+  ok(/PTI weekly report: Alpha Freight<\/b>/.test(tx1) && /<b>30 \/ 40<\/b> PTIs sent \(75%\) · 10 missing/.test(tx1) && /❌ 4030, 4031/.test(tx1) && !/All companies/.test(tx1) && !/Beta Haul/.test(tx1) && /The full report is attached as a PDF/.test(tx1), 'the message of one company: its name in the title, its own numbers and its missing units, no other company: ' + JSON.stringify(tx1));
+  ok(/PTI weekly report<\/b>/.test(PR.text(rep, escH)) && !/PTI weekly report: /.test(PR.text(rep, escH)), 'the message of all companies keeps its title');
+  { const raw1c = PR.build(rep1).toString('latin1'); ok(Buffer.from(raw1c, 'latin1').slice(0, 5).toString() === '%PDF-' && /\(Alpha Freight\) Tj/.test(raw1c) && !/\(All companies\) Tj/.test(raw1c) && !/Beta Haul/.test(raw1c), 'the PDF of one company: its name on top, no other company'); }
+
+  /* settings: the list of reports */
+  { const bad = async (m, rows) => { const x = await save({ work: '-1001001', ptiRepOn: true, ptiRepTo: rows }); ok(x.s === 400 && x.j && x.j.key === 'tg', m); };
+    await bad('reports must be a list', 'x');
+    await bad('a report needs a valid group id', [{ id: 'a', co: 'all', grp: 'abc' }]);
+    await bad('... and an id of letters and digits', [{ id: 'a b', co: 'all', grp: '-100555555' }]);
+    await bad('... and a company of letters and digits', [{ id: 'a', co: 'x y!', grp: '-100555555' }]);
+    await bad('... given as text', [{ id: 'a', co: 5, grp: '-100555555' }]);
+    await bad('a topic is digits only', [{ id: 'a', co: 'all', grp: '-100555555', topic: 'x' }]);
+    await bad('the switch of a report is on or off', [{ id: 'a', co: 'all', grp: '-100555555', on: 'yes' }]);
+    await bad('two reports can not have the same id', [{ id: 'a', co: 'c1', grp: '-100555555' }, { id: 'a', co: 'c2', grp: '-100555555' }]);
+    await bad('at most 40 reports', Array.from({ length: 41 }, (_, i) => ({ id: 'r' + i, co: 'all', grp: '-100555555' })));
+    await bad('a report is an object', [null]);
+    let x = await save({ work: '-1001001', ptiRepOn: true, ptiRepTo: Array.from({ length: 40 }, (_, i) => ({ id: 'r' + i, co: 'all', grp: '-100555555' })) }); ok(x.s === 200, '40 reports are fine');
+    x = await save({ work: '-1001001', ptiRepOn: true, ptiRepTo: [{ id: 'new1', co: 'c1', grp: '' }, { id: 'new2', co: 'all', grp: '-100555555', topic: '', on: false }] }); ok(x.s === 200, 'a line that was just added (no group yet) is saved'); }
+
+  /* data: a third company that has no unit in PTI */
+  r = await boss.call('POST', '/api/sync', { kv: { comps: [{ id: 'c1', n: 'Alpha Freight', c: '#3b82f6' }, { id: 'c2', n: 'Beta Haul', c: '#16a34a' }, { id: 'c3', n: 'Gamma Lines', c: '#f59e0b' }] } }); ok(r.s === 200, 'a third company, without any unit');
+  { const kv = w => w.map(x => x.join(':')).sort().join('|');
+    const ra = await X0.pti.weekReport(wkR), rall = await X0.pti.weekReport(wkR, 'all'), rno = await X0.pti.weekReport(wkR, ''), w1 = await X0.pti.weekReport(wkR, 'c1'), w2 = await X0.pti.weekReport(wkR, 'c2'), w3 = await X0.pti.weekReport(wkR, 'c3'), w9 = await X0.pti.weekReport(wkR, 'zzz');
+    ok(ra.only === '' && rall.only === '' && rno.only === '' && rall.cos.length === 2 && JSON.stringify(rall.cos) === JSON.stringify(ra.cos) && JSON.stringify(rno.why) === JSON.stringify(ra.why), 'week report: no company, "" or "all" = every company together (as before)');
+    ok(w1.only === 'c1' && w1.coName === 'Alpha Freight' && w1.cos.length === 1 && w1.cos[0].id === 'c1' && w1.cos[0].rows.map(x => x.num).sort().join() === '4381,4383,4385,4387', 'week report of one company: only its units: ' + JSON.stringify(w1.cos.map(c => c.rows.map(x => x.num))));
+    ok(w2.only === 'c2' && w2.coName === 'Beta Haul' && w2.cos.length === 1 && w2.cos[0].rows.map(x => x.num).sort().join() === '4382,4384,4386', 'the other company: its units');
+    ok(kv(w1.why) === '2 reminders:1|Not reminded - In Shop:2|Reminder not delivered:1' && kv(w2.why) === '2 reminders:1|No reminder yet:2', 'the chart of a company counts only its own units: ' + kv(w1.why) + ' / ' + kv(w2.why));
+    ok(JSON.stringify(w1.nis.map(o => [o.num, o.company])) === JSON.stringify([['4383', 'Alpha Freight']]) && JSON.stringify(w2.nis.map(o => [o.num, o.company])) === JSON.stringify([['4384', 'Beta Haul']]), 'the units not in service: each company has only its own');
+    ok(JSON.stringify(w1.byDay.map((v, i) => v + w2.byDay[i])) === JSON.stringify(ra.byDay) && JSON.stringify(w1.ran) === JSON.stringify(ra.ran), 'the days of the two companies add up to all; the days the bot ran are the same for everyone');
+    ok(w3.cos.length === 0 && w3.coName === 'Gamma Lines' && w9.cos.length === 0 && w9.coName === '', 'a company without a unit in PTI, or one that does not exist: nothing in its report'); }
+
+  /* send now: each row to its own group and topic */
+  const sentTo = (m, chat) => SENT.filter(x => x.m === m && String(x.b.chat_id) === chat);
+  const TO = [{ id: 'all', co: 'all', grp: '-100555555', topic: '77', on: true }, { id: 'a1', co: 'c1', grp: '-100777001', topic: '', on: true }, { id: 'b1', co: 'c2', grp: '-100777002', topic: '12', on: false }, { id: 'g3', co: 'c3', grp: '-100777003', on: true }];
+  r = await save({ work: '-1001001', ptiRepOn: true, ptiRepTime: '09:00', ptiRepTo: TO }); ok(r.s === 200, 'four reports are saved: all companies, Alpha on its own, Beta (switched off), a company without units');
+  SENT.length = 0; r = await boss.call('POST', '/api/tg/pti-report-now', {}); await sleep(300);
+  ok(r.s === 200 && r.j.ok && r.j.sent === 2, 'send-now without an id: every report that is on (two are sent: all companies, Alpha; the company without units has nothing; Beta is off): ' + JSON.stringify(r.j));
+  { const m1 = sentTo('sendMessage', '-100555555')[0], d1 = sentTo('sendDocument', '-100555555')[0], m2 = sentTo('sendMessage', '-100777001')[0], d2 = sentTo('sendDocument', '-100777001')[0];
+    ok(m1 && +m1.b.message_thread_id === 77 && /Alpha Freight/.test(m1.b.text) && /Beta Haul/.test(m1.b.text) && !/PTI weekly report: /.test(m1.b.text) && d1 && String(d1.b.message_thread_id) === '77' && d1.b.document.name === `PTI-report-all-${wkR}.pdf`, 'all companies: both in one message, into its topic, the PDF is named "all"');
+    ok(m2 && !m2.b.message_thread_id && /PTI weekly report: Alpha Freight/.test(m2.b.text) && !/Beta Haul/.test(m2.b.text) && !/4382|4384|4386/.test(m2.b.text) && d2 && !d2.b.message_thread_id && d2.b.document.name === `PTI-report-Alpha-Freight-${wkR}.pdf` && d2.b.document.size > 2000, 'Alpha on its own: its own group (no topic), only its units, its own PDF');
+    ok(!SENT.some(x => ['-100777002', '-100777003'].includes(String(x.b.chat_id))), 'a report that is switched off, and a company without a unit in PTI: nothing is posted'); }
+  SENT.length = 0; r = await boss.call('POST', '/api/tg/pti-report-now', { id: 'b1' }); await sleep(300);
+  { const m = sentTo('sendMessage', '-100777002')[0], d = sentTo('sendDocument', '-100777002')[0];
+    ok(r.s === 200 && r.j.ok && r.j.sent === 1 && m && +m.b.message_thread_id === 12 && /PTI weekly report: Beta Haul/.test(m.b.text) && !/Alpha Freight/.test(m.b.text) && d && String(d.b.message_thread_id) === '12' && d.b.document.name === `PTI-report-Beta-Haul-${wkR}.pdf` && SENT.filter(x => x.m === 'sendMessage').length === 1, '"Send now" on one report sends only that one, even if it is switched off: Beta, its group, its topic'); }
+  SENT.length = 0; r = await boss.call('POST', '/api/tg/pti-report-now', { id: 'g3' }); await sleep(200);
+  ok(r.s === 400 && r.j.error === 'no_units' && !SENT.some(x => x.m === 'sendMessage' || x.m === 'sendDocument'), 'a company with no unit in PTI: "nothing to send", and nothing is posted');
+  r = await boss.call('POST', '/api/tg/pti-report-now', { id: 'nope' }); ok(r.s === 400 && r.j.error === 'no_group', 'a report that is not in the list: no group');
+  r = await boss.call('POST', '/api/tg/pti-report-now', { id: 'bad id!' }); ok(r.s === 400 && r.j.error === 'bad', 'a bad id is refused');
+  r = await boss.call('POST', '/api/tg/pti-report-now', { id: 5 }); ok(r.s === 400, 'an id is text');
+  r = await save({ work: '-1001001', ptiRepOn: true, ptiRepTo: [{ id: 'a1', co: 'c1', grp: '-100777001' }, { id: 'a2', co: 'c1', grp: '-100777001' }, { id: 'a3', co: 'c1', grp: '-100777001', topic: '9' }] }); ok(r.s === 200, 'three reports, two of them the same');
+  SENT.length = 0; r = await boss.call('POST', '/api/tg/pti-report-now', {}); await sleep(300);
+  ok(r.j.sent === 2 && sentTo('sendMessage', '-100777001').length === 2 && sentTo('sendMessage', '-100777001').filter(x => +x.b.message_thread_id === 9).length === 1 && sentTo('sendDocument', '-100777001').length === 2, 'the same report to the same place is posted once (two lines the same: once; the other topic: its own)');
+  r = await save({ work: '-1001001', ptiRepOn: true, ptiRepGrp: '-100555555', ptiRepTopic: '77', ptiRepTime: '09:00' });
+  SENT.length = 0; r = await boss.call('POST', '/api/tg/pti-report-now', {}); await sleep(300);
+  ok(r.s === 200 && r.j.sent === 1 && sentTo('sendMessage', '-100555555').length === 1 && /Beta Haul/.test(sentTo('sendMessage', '-100555555')[0].b.text), 'the old setting (one group, all companies) still sends');
+  SENT.length = 0; r = await boss.call('POST', '/api/tg/pti-report-now', { id: 'all' }); await sleep(300); ok(r.s === 200 && r.j.sent === 1, '... and it is the report "all"');
+  r = await save({ work: '-1001001', ptiRepOn: true, ptiRepGrp: '-100555555', ptiRepTo: [], ptiRepTime: '09:00' });
+  r = await boss.call('POST', '/api/tg/pti-report-now', {}); ok(r.s === 400 && r.j.error === 'no_group', 'an empty list of reports wins over the old group: nothing to send');
+
+  /* the Sunday schedule, report by report */
+  { const S2 = { tg: { ptiRepOn: true, ptiRepTime: '09:00', ptiRepTo: [{ id: 'all', co: 'all', grp: '-100555555', topic: '77', on: true }, { id: 'a1', co: 'c1', grp: '-100777001', on: true }, { id: 'b1', co: 'c2', grp: '-100777002', on: false }, { id: 'g3', co: 'c3', grp: '-100777003', on: true }] } }, st2 = {};
+    SENT.length = 0;
+    ok(!(await TG.tickPtiRep(X, DB, S2, { date: MON, hm: '10:00' }, st2)) && !SENT.length, 'reports: not on Monday');
+    ok(!(await TG.tickPtiRep(X, DB, S2, { date: SUN, hm: '08:59' }, st2)) && !SENT.length, 'reports: not before the set time');
+    ok(await TG.tickPtiRep(X, DB, S2, { date: SUN, hm: '09:00' }, st2), 'reports: Sunday at the set time');
+    const docs = SENT.filter(x => x.m === 'sendDocument').map(x => String(x.b.chat_id)).sort();
+    ok(JSON.stringify(docs) === JSON.stringify(['-100555555', '-100777001']), 'every report that is on goes to its own group (Beta is off; the company without units has nothing to send): ' + JSON.stringify(docs));
+    ok(st2.ptiRepT.all.d === SUN && st2.ptiRepT.a1.d === SUN && st2.ptiRepT.g3.d === SUN && !st2.ptiRepT.b1 && st2.ptiRep === SUN, 'each report is remembered as done that Sunday (all companies also where the old setting kept it)');
+    SENT.length = 0; ok(!(await TG.tickPtiRep(X, DB, S2, { date: SUN, hm: '09:05' }, st2)) && !SENT.length, 'reports: once that day');
+    S2.tg.ptiRepTo[2].on = true; SENT.length = 0;
+    ok(await TG.tickPtiRep(X, DB, S2, { date: SUN, hm: '09:30' }, st2) && SENT.filter(x => x.m === 'sendDocument').length === 1 && String(SENT.find(x => x.m === 'sendDocument').b.chat_id) === '-100777002', 'a report switched on later that day goes out then, and only that one');
+    SENT.length = 0; ok(await TG.tickPtiRep(X, DB, S2, { date: '2026-12-27', hm: '09:00' }, st2) && sentTo('sendDocument', '-100555555').length === 1 && sentTo('sendDocument', '-100777001').length === 1 && sentTo('sendDocument', '-100777002').length === 1, 'the next Sunday every report goes out again');
+    S2.tg.ptiRepOn = false; SENT.length = 0; ok(!(await TG.tickPtiRep(X, DB, S2, { date: '2027-01-03', hm: '10:00' }, {})) && !SENT.length, 'the main switch off: no report at all');
+    S2.tg.ptiRepOn = true; S2.tg.ptiRepTo.forEach(x => { x.on = false; }); ok(!(await TG.tickPtiRep(X, DB, S2, { date: '2027-01-03', hm: '10:00' }, {})) && !SENT.length, 'every report switched off: nothing is sent');
+    const S5 = { tg: { ptiRepOn: true, ptiRepTime: '09:00', ptiRepTo: [{ id: 'all', co: 'all', grp: '-100555555', on: true }, { id: 'a1', co: 'c1', grp: '-100777001', on: true }] } };
+    SENT.length = 0; ok(await TG.tickPtiRep(X, DB, S5, { date: SUN, hm: '09:00' }, { ptiRep: SUN }) && !sentTo('sendDocument', '-100555555').length && sentTo('sendDocument', '-100777001').length === 1, 'after an update on that Sunday: the report all companies already sent is not sent twice, the new one is'); }
+  { const S3 = { tg: { ptiRepOn: true, ptiRepTime: '09:00', ptiRepTo: [{ id: 'all', co: 'all', grp: '-100555555', on: true }, { id: 'a1', co: 'c1', grp: '-100777001', on: true }] } }, st3 = {};
+    FAIL.add('-100777001'); SENT.length = 0;
+    ok(await TG.tickPtiRep(X, DB, S3, { date: SUN, hm: '09:00' }, st3), 'one group refuses the message');
+    ok(st3.ptiRepT.all.d === SUN && !st3.ptiRepT.a1.d && st3.ptiRepT.a1.n === 1 && st3.ptiRepT.a1.dd === SUN, 'the report that went out is done; the refused one is not, one try is counted: ' + JSON.stringify(st3.ptiRepT));
+    SENT.length = 0; ok(!(await TG.tickPtiRep(X, DB, S3, { date: SUN, hm: '09:05' }, st3)) && !SENT.length, 'a refused report waits 10 minutes before the next try');
+    st3.ptiRepT.a1.at -= 11 * 60e3; SENT.length = 0; ok(await TG.tickPtiRep(X, DB, S3, { date: SUN, hm: '09:11' }, st3) && SENT.every(x => String(x.b.chat_id) === '-100777001') && st3.ptiRepT.a1.n === 2 && !st3.ptiRepT.a1.d, 'then only that report is tried again');
+    FAIL.clear(); st3.ptiRepT.a1.at -= 11 * 60e3; SENT.length = 0; ok(await TG.tickPtiRep(X, DB, S3, { date: SUN, hm: '09:22' }, st3) && st3.ptiRepT.a1.d === SUN && sentTo('sendDocument', '-100777001').length === 1, 'when the group works again the report goes out and is done');
+    const st4 = {}; FAIL.add('-100777001'); await TG.tickPtiRep(X, DB, S3, { date: SUN, hm: '09:00' }, st4); st4.ptiRepT.a1.at -= 11 * 60e3; await TG.tickPtiRep(X, DB, S3, { date: SUN, hm: '09:11' }, st4); st4.ptiRepT.a1.at -= 11 * 60e3; await TG.tickPtiRep(X, DB, S3, { date: SUN, hm: '09:22' }, st4);
+    ok(st4.ptiRepT.a1.n === 3 && st4.ptiRepT.a1.d === SUN, 'three refusals: the bot gives up for that Sunday'); SENT.length = 0; st4.ptiRepT.a1.at -= 11 * 60e3; ok(!(await TG.tickPtiRep(X, DB, S3, { date: SUN, hm: '09:33' }, st4)) && !SENT.length, '... and does not try again'); FAIL.clear(); }
+
+  /* patience: a pause between two reports to the same group, a wait when Telegram says "too many requests", a text that went out is not posted twice, one run at a time */
+  { const wait = async (f, ms = 15000) => { const t = Date.now(); while (!f() && Date.now() - t < ms) await sleep(100); return f(); };
+    process.env.PTI_REP_GAP_MS = '800'; SENT.length = 0; const t0 = Date.now();
+    const rr = await TG.ptiRepPost(X, { tg: { ptiRepTo: [{ id: 'p1', co: 'c1', grp: '-100777101', on: true }, { id: 'p2', co: 'c2', grp: '-100777101', on: true }, { id: 'p3', co: 'c1', grp: '-100777102', on: true }] } }, wkR);
+    { const a = SENT.filter(x => String(x.b.chat_id) === '-100777101'); const firstEnd = a.find(x => x.m === 'sendDocument').at, secondStart = a.filter(x => x.m === 'sendMessage')[1].at;
+      ok(rr.ok && rr.sent === 3 && a.length === 4 && secondStart - firstEnd >= 700, 'two reports to the same group are paused (0.8 s here; 4 s in real life): ' + (secondStart - firstEnd) + ' ms; the text and the PDF of one report are not'); }
+    process.env.PTI_REP_GAP_MS = '0'; RATE.set('-100777103', 1); SENT.length = 0; const t1 = Date.now();
+    const r429 = await TG.ptiRepPost(X, { tg: { ptiRepTo: [{ id: 'q1', co: 'c1', grp: '-100777103', on: true }] } }, wkR);
+    ok(r429.ok && sentTo('sendMessage', '-100777103').length === 2 && sentTo('sendDocument', '-100777103').length === 1 && Date.now() - t1 >= 900, 'Telegram says "too many requests, wait 1 s": the bot waits, sends again, and it works: ' + (Date.now() - t1) + ' ms');
+    RATE.set('-100777103', 5); SENT.length = 0; { const x = await TG.ptiRepPost(X, { tg: { ptiRepTo: [{ id: 'q1', co: 'c1', grp: '-100777103', on: true }] } }, wkR); ok(!x.ok && /Too Many/.test(x.error) && sentTo('sendMessage', '-100777103').length === 2 && !sentTo('sendDocument', '-100777103').length, 'it waits once, not for ever: then the error is reported'); } RATE.clear();
+    /* the text went out, the PDF was refused: the next try sends the PDF only */
+    FAILDOC.add('-100777104'); const S7 = { tg: { ptiRepOn: true, ptiRepTime: '09:00', ptiRepTo: [{ id: 'd1', co: 'c1', grp: '-100777104', on: true }] } }, st7 = {}; SENT.length = 0;
+    ok(await TG.tickPtiRep(X, DB, S7, { date: SUN, hm: '09:00' }, st7) && st7.ptiRepT.d1.tx === SUN && !st7.ptiRepT.d1.d && sentTo('sendMessage', '-100777104').length === 1, 'the text went out but Telegram refused the PDF: not done, and the text is remembered');
+    st7.ptiRepT.d1.at -= 11 * 60e3; FAILDOC.clear(); SENT.length = 0;
+    ok(await TG.tickPtiRep(X, DB, S7, { date: SUN, hm: '09:11' }, st7) && !sentTo('sendMessage', '-100777104').length && sentTo('sendDocument', '-100777104').length === 1 && st7.ptiRepT.d1.d === SUN, 'the next try sends only the PDF; the text is not posted twice');
+    { const v = (await H.q("SELECT value FROM kv WHERE ws='main' AND key='tg_state'")).rows[0].value; ok(v.ptiRepT && v.ptiRepT.d1 && v.ptiRepT.d1.d === SUN, 'each report is written down on the server as soon as it is done'); }
+    /* one run at a time */
+    process.env.PTI_REP_GAP_MS = '700'; SENT.length = 0;
+    const long = TG.ptiRepPost(X, { tg: { ptiRepTo: [{ id: 'b1', co: 'c1', grp: '-100777105', on: true }, { id: 'b2', co: 'c2', grp: '-100777105', on: true }] } }, wkR); await sleep(100);
+    const again = await TG.ptiRepPost(X, { tg: { ptiRepTo: [{ id: 'b1', co: 'c1', grp: '-100777105', on: true }] } }, wkR);
+    ok(again.ok === false && again.error === 'busy', 'a second run while one is going: busy');
+    ok(!(await TG.tickPtiRep(X, DB, { tg: { ptiRepOn: true, ptiRepTime: '09:00', ptiRepTo: [{ id: 'x1', co: 'all', grp: '-100777106', on: true }] } }, { date: SUN, hm: '09:00' }, {})) && !sentTo('sendMessage', '-100777106').length, 'the Sunday run does not start while one is going');
+    ok((await long).ok && sentTo('sendMessage', '-100777105').length === 2, 'the first run finishes');
+    process.env.PTI_REP_GAP_MS = '0';
+    /* from the site: a long batch is "on its way" (the page is not kept waiting), a second click meanwhile is refused */
+    r = await save({ work: '-1001001', ptiRepOn: true, ptiRepTo: [{ id: 'n1', co: 'c1', grp: '-100777110', on: true }, { id: 'n2', co: 'c2', grp: '-100777110', on: true }, { id: 'n3', co: 'all', grp: '-100777110', on: true }] }); ok(r.s === 200, 'three reports to one group are saved');
+    process.env.PTI_REP_GAP_MS = '700'; process.env.PTI_REP_WAIT_MS = '300'; SENT.length = 0;
+    r = await boss.call('POST', '/api/tg/pti-report-now', {}); ok(r.s === 200 && r.j.ok && r.j.queued === true && r.j.sent === 0, 'three reports to one group take a while: the page is told they are on their way: ' + JSON.stringify(r.j));
+    r = await boss.call('POST', '/api/tg/pti-report-now', {}); ok(r.s === 409 && r.j.error === 'busy', 'a second click meanwhile is refused');
+    ok(await wait(() => sentTo('sendDocument', '-100777110').length === 3), 'the reports all go out in the background: ' + sentTo('sendDocument', '-100777110').length + ' of 3');
+    await sleep(600); process.env.PTI_REP_GAP_MS = '0'; process.env.PTI_REP_WAIT_MS = '25000'; }
+
+  /* ---- the card on the page "PTI stickers & schedule" ---- */
+  const base = 'http://localhost:' + H.port, jerrs = [], sleepN = ms => new Promise(z => setTimeout(z, ms));
+  const openPage = async (email, pw) => {
+    const jar = {}; const vc = new VirtualConsole(); vc.on('jsdomError', e => jerrs.push('JSDOM ' + e.message.slice(0, 200)));
+    const html = await (await fetch(base + '/')).text();
+    const wf = async (u, o = {}) => { const { signal, ...rest } = o; const h = { ...(rest.headers || {}) }; if (jar.v) h.Cookie = jar.v;
+      const rr = await fetch(new URL(u, base), { ...rest, headers: h, redirect: 'manual' }); const sc = rr.headers.get('set-cookie'); if (sc) { const m = /(tf_sid=[^;]*)/.exec(sc); jar.v = m && m[1].endsWith('=') ? '' : m && m[1]; } return rr; };
+    const dom = new JSDOM(html, { runScripts: 'dangerously', url: base + '/', pretendToBeVisual: true, virtualConsole: vc, beforeParse(win) { win.fetch = wf; } });
+    const w = dom.window; w.print = () => {}; w.scrollTo = () => {}; await sleepN(700);
+    const P = { w, d: w.document, ev: c => w.eval(c), click: s => { const e = typeof s === 'string' ? w.document.querySelector(s) : s; if (!e) throw new Error('no el ' + s); e.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); } };
+    P.set = (sel, v) => { const e = w.document.querySelector(sel); if (!e) throw new Error('no el ' + sel); e.value = v; e.dispatchEvent(new w.Event('input', { bubbles: true })); e.dispatchEvent(new w.Event('change', { bubbles: true })); };
+    P.set('#lem', email); P.set('#lpw', pw); P.click('[data-a=login]'); await sleepN(1300);
+    P.ev('window.pullRemote=async()=>{}'); return P;
+  };
+  const tgDb = async () => (await H.q("SELECT value FROM kv WHERE ws='main' AND key='tg'")).rows[0].value;
+  r = await save({ work: '-1001001', ptiRepOn: true, ptiRepTime: '09:00', ptiRepTo: [...TO.map(x => ({ ...x })), { id: 'z1', co: 'gone', grp: '-100777009', on: true }] }); ok(r.s === 200, 'five reports are saved for the page (the last one is for a company that no longer exists)');
+  const U = await openPage('boss@example.com', 'Correct-Horse-9!'); ok(U.ev('S.in') === true, 'the owner is signed in');
+  U.ev('go("pti")'); await sleepN(700);
+  const uq = s => U.d.querySelector(s), uqa = s => [...U.d.querySelectorAll(s)], utx = el => (el ? el.textContent : '').replace(/\s+/g, ' ').trim(), rowsUI = () => uqa('#prl .prr'), tgNow = () => JSON.parse(U.ev('JSON.stringify(S.tg)'));
+  ok(rowsUI().length === 5, 'the card lists the five reports: ' + rowsUI().length);
+  { const R = rowsUI(), sels = R.map(e => e.querySelector('select')), val = (e, c) => e.querySelector(`[data-c=${c}]`).value;
+    const nco = U.ev('S.comps.length'); ok(JSON.stringify([...sels[0].options].slice(0, 4).map(o => o.textContent)) === JSON.stringify(['All companies', 'Alpha Freight', 'Beta Haul', 'Gamma Lines']) && sels[0].options.length === 1 + nco && JSON.stringify(sels.slice(0, 4).map(s => s.value)) === JSON.stringify(['all', 'c1', 'c2', 'c3']), 'each line has a list of companies (All companies first), the right one chosen: ' + JSON.stringify([[...sels[0].options].map(o => o.textContent), sels.map(s => s.value)]));
+    ok(sels[4].value === 'gone' && /company removed/.test(utx(sels[4].options[sels[4].options.length - 1])) && sels[4].options.length === 2 + nco, 'a company that was removed still shows as its own choice, so the line is not changed by looking at it: ' + JSON.stringify([sels[4].value, [...sels[4].options].map(o => o.textContent + '=' + o.value)]));
+    ok(JSON.stringify(R.map(e => val(e, 'prGrp'))) === JSON.stringify(['-100555555', '-100777001', '-100777002', '-100777003', '-100777009']) && JSON.stringify(R.map(e => val(e, 'prTop'))) === JSON.stringify(['77', '', '12', '', '']), 'each line has its own group and topic');
+    ok(JSON.stringify(R.map(e => e.querySelector('[data-a=prRowOn]').classList.contains('on'))) === JSON.stringify([true, true, false, true, true]), 'each line has its own switch (Beta is off)');
+    ok(uq('[data-a=prOn]').classList.contains('on') && uq('[data-c=prTime]').value === '09:00' && uqa('[data-a=prNow]').length === 6 && !uqa('[data-a=prNow]').some(b => b.disabled) && !!uq('[data-a=prwAdd]') && /Weekly PTI report/.test(utx(uq('#prl').parentNode)), 'the main switch and the time are shared; every line has "Send now", and there is one for all the lines'); }
+  /* edits */
+  U.click('[data-a=prRowOn][data-id=b1]'); await sleepN(200); ok(tgNow().ptiRepTo.find(x => x.id === 'b1').on === true && uq('[data-a=prRowOn][data-id=b1]').classList.contains('on'), 'a line is switched on');
+  U.set('select[data-c=prCo][data-id=b1]', 'c3'); await sleepN(200); ok(tgNow().ptiRepTo.find(x => x.id === 'b1').co === 'c3' && uq('select[data-c=prCo][data-id=b1]').value === 'c3', 'the company of a line is changed');
+  U.set('input[data-c=prGrp][data-id=a1]', 'abc'); await sleepN(150); ok(uq('#ts').className === 'er' && tgNow().ptiRepTo.find(x => x.id === 'a1').grp === '-100777001' && uq('input[data-c=prGrp][data-id=a1]').value === '-100777001', 'a group id that is not a number is refused and the old one is kept');
+  U.set('input[data-c=prGrp][data-id=a1]', '-100888000'); await sleepN(200); ok(tgNow().ptiRepTo.find(x => x.id === 'a1').grp === '-100888000', 'a good group id is kept');
+  U.set('input[data-c=prTop][data-id=a1]', 'x'); await sleepN(150); ok(uq('#ts').className === 'er' && tgNow().ptiRepTo.find(x => x.id === 'a1').topic === '' && uq('input[data-c=prTop][data-id=a1]').value === '', 'a topic that is not a number is refused');
+  U.set('input[data-c=prTop][data-id=a1]', '5'); await sleepN(200); ok(tgNow().ptiRepTo.find(x => x.id === 'a1').topic === '5', 'a good topic is kept');
+  U.set('input[data-c=prTop][data-id=a1]', ''); await sleepN(200); ok(tgNow().ptiRepTo.find(x => x.id === 'a1').topic === '', 'an empty topic is a normal group');
+  U.set('input[data-c=prGrp][data-id=b1]', '-100777003'); U.set('input[data-c=prTop][data-id=b1]', ''); await sleepN(250);
+  ok(uq('#prdup').style.display === '' && /sent once/.test(utx(uq('#prdup'))), 'two lines that send the same report to the same place: the page says it goes out once');
+  U.set('input[data-c=prGrp][data-id=b1]', '-100777002'); await sleepN(250); ok(uq('#prdup').style.display === 'none', '... and the note goes away');
+  U.set('input[data-c=prGrp][data-id=b1]', ''); await sleepN(250); ok(uq('[data-a=prNow][data-id=b1]').disabled === true && !uq('[data-a=prNow][data-id=a1]').disabled, 'a line without a group can not be sent');
+  U.set('input[data-c=prGrp][data-id=b1]', '-100777002'); await sleepN(250); ok(uq('[data-a=prNow][data-id=b1]').disabled === false, '... and can again');
+  U.set('[data-c=prTime]', '10:30'); await sleepN(150); ok(tgNow().ptiRepTime === '10:30', 'the time is shared by all');
+  U.click('[data-a=prwAdd]'); await sleepN(200);
+  { const L = tgNow().ptiRepTo, n = L[L.length - 1]; ok(L.length === 6 && rowsUI().length === 6 && n.co === 'c2' && n.grp === '-100777009' && n.on === true && /^r[a-z0-9]+$/.test(n.id), 'a new line: the first company that has no line yet (Beta), the group of the line above, on'); U.NEW = n.id; }
+  U.click(`[data-a=prwDel][data-id=${U.NEW}]`); await sleepN(150); ok(!!uq('#askY'), 'removing a line asks first'); U.click('#askY'); await sleepN(200);
+  ok(tgNow().ptiRepTo.length === 5 && rowsUI().length === 5 && !tgNow().ptiRepTo.some(x => x.id === U.NEW), 'and it is removed');
+  await sleepN(1500); { const v = await tgDb(); ok(Array.isArray(v.ptiRepTo) && v.ptiRepTo.length === 5 && v.ptiRepTo.find(x => x.id === 'a1').grp === '-100888000' && v.ptiRepTo.find(x => x.id === 'b1').co === 'c3' && v.ptiRepTime === '10:30', 'the server has what the page shows'); }
+  /* send now from the page */
+  SENT.length = 0; U.click('[data-a=prNow][data-id=a1]'); await sleepN(1500);
+  ok(sentTo('sendMessage', '-100888000').length === 1 && /PTI weekly report: Alpha Freight/.test(sentTo('sendMessage', '-100888000')[0].b.text) && sentTo('sendDocument', '-100888000').length === 1 && SENT.filter(x => x.m === 'sendMessage').length === 1 && /Report sent/.test(utx(uq('#ts'))), '"Send now" on a line posts that report to that group, and says so');
+  SENT.length = 0; U.click('[data-a=prNow]:not([data-id])'); await sleepN(1800);
+  ok(sentTo('sendMessage', '-100555555').length === 1 && sentTo('sendMessage', '-100888000').length === 1 && SENT.filter(x => x.m === 'sendDocument').length === 2, 'the button for all lines posts every line that is on (the two that have units)');
+  process.env.PTI_REP_WAIT_MS = '1'; SENT.length = 0; U.click('[data-a=prNow]:not([data-id])'); await sleepN(700);
+  ok(/Sending/.test(utx(uq('#ts'))) && uq('#ts').className !== 'er', 'a long batch: the page says the reports are on their way'); await sleepN(2500); process.env.PTI_REP_WAIT_MS = '25000';
+  ok(sentTo('sendMessage', '-100555555').length === 1 && sentTo('sendMessage', '-100888000').length === 1, '... and they do go out');
+  SENT.length = 0; U.click('[data-a=prNow][data-id=g3]'); await sleepN(1200); ok(!SENT.some(x => x.m === 'sendMessage') && uq('#ts').className === 'er' && /no unit/.test(utx(uq('#ts'))), 'a company without a unit in PTI: the page says there is nothing to send');
+  /* one line for every company that has none yet */
+  U.set('input[data-c=prTop][data-id=z1]', '31'); await sleepN(200);
+  { const before = tgNow().ptiRepTo.length, comps = JSON.parse(U.ev('JSON.stringify(S.comps.map(c => c.id))')), missing = comps.filter(c => !tgNow().ptiRepTo.some(x => x.co === c));
+    ok(!uq('[data-a=prwAll]').disabled && missing.length >= 2, 'the button "Add every company" is on while some company has no line (' + missing.length + ' have none)');
+    U.click('[data-a=prwAll]'); await sleepN(300);
+    const L = tgNow().ptiRepTo, added = L.slice(before);
+    ok(added.length === missing.length && JSON.stringify(added.map(x => x.co)) === JSON.stringify(missing) && added.every(x => x.grp === '-100777009' && x.topic === '31' && x.on === true) && new Set(L.map(x => x.id)).size === L.length && L.length <= 40 && rowsUI().length === L.length, 'one line for each company that had none: its group and topic are those of the last line, switched on, each with its own id');
+    ok(uq('[data-a=prwAll]').disabled === true, '... and the button is off when every company has a line');
+    await sleepN(1500); const v = await tgDb(); ok(v.ptiRepTo.length === L.length, 'the server has them all');
+    r = await boss.call('POST', '/api/tg/pti-report-now', { id: added[added.length - 1].id }); ok(r.s === 400 && r.j.error === 'no_units', 'a line made this way for a company without a unit in PTI says "nothing to send"'); }
+  /* the old single group turns into the first line */
+  r = await save({ work: '-1001001', ptiRepOn: true, ptiRepGrp: '-100555555', ptiRepTopic: '77', ptiRepTime: '09:00' }); ok(r.s === 200, 'the old setting is saved');
+  const V = await openPage('boss@example.com', 'Correct-Horse-9!'); V.ev('go("pti")'); await sleepN(700);
+  const vq = s => V.d.querySelector(s), vqa = s => [...V.d.querySelectorAll(s)], vNow = () => JSON.parse(V.ev('JSON.stringify(S.tg)'));
+  ok(vqa('#prl .prr').length === 1 && vq('#prl .prr select').value === 'all' && vq('#prl .prr [data-c=prGrp]').value === '-100555555' && vq('#prl .prr [data-c=prTop]').value === '77' && vq('#prl .prr [data-a=prRowOn]').classList.contains('on') && vNow().ptiRepTo === undefined, 'the old group shows as one line, All companies, and nothing is changed by looking');
+  V.click('#prl [data-a=prRowOn]'); await sleepN(1600);
+  { const v = await tgDb(); ok(vNow().ptiRepTo.length === 1 && vNow().ptiRepTo[0].on === false && vNow().ptiRepGrp === '-100555555' && Array.isArray(v.ptiRepTo) && v.ptiRepTo[0].id === 'all' && v.ptiRepTo[0].co === 'all' && v.ptiRepTo[0].grp === '-100555555' && v.ptiRepTo[0].topic === '77' && v.ptiRepTo[0].on === false, 'the first change turns it into a list of one line (saved on the server), the old fields stay'); }
+  ok(!(await TG.tickPtiRep(X, DB, { tg: await tgDb() }, { date: SUN, hm: '09:00' }, {})), 'that line is off: nothing goes out on Sunday');
+  V.click('#prl [data-a=prwDel]'); await sleepN(150); V.click('#askY'); await sleepN(1600);
+  ok(vqa('#prl .prr').length === 0 && /No report is set up/.test(utx(vq('#prl'))) && vq('.card [data-a=prNow]:not([data-id])').disabled, 'removing the last line: "no report", and the button for all is off');
+  r = await boss.call('POST', '/api/tg/pti-report-now', {}); ok(r.s === 400 && r.j.error === 'no_group', 'with no line there is nothing to send, the old group does not come back');
+  ok(!jerrs.length, 'the page had no script errors: ' + jerrs.join(' | '));
   await H.finish();
 })().catch(e => { console.error(e); process.exit(1); });

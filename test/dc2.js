@@ -128,8 +128,8 @@ let H;
   ok(c101[1].querySelectorAll('.tg').length === 1 && txt(c101[1].querySelector('.tg')).includes(A.ev('fd(byId(DB.docs,"a2").exp)')), 'only the current registration is in the table, with its date (the old one is history)');
   ok(/Expired 3 days ago/.test(txt(cells(r202)[1])), 'an expired one says how long ago');
   ok(!/days left/.test(txt(c101[2])) && !!c101[2].querySelector('[data-a=addDocFor][data-t=ins]'), 'a missing document has a plus button');
-  ok(c101[1].querySelectorAll('[data-a=docEdit]').length === 1 && c101[3].querySelectorAll('[data-a=docEdit]').length === 1 && c101[1].querySelector('.tg').dataset.a === 'openDoc' && r101.dataset.a === 'docInfo', 'a pencil beside each date; the date opens Info; the row opens Info');
-  ok(c101[1].querySelector('[data-a=docEdit]').dataset.id === 'a2', 'the pencil edits the current document');
+  ok(c101[1].querySelectorAll('[data-a=docPen]').length === 1 && c101[3].querySelectorAll('[data-a=docPen]').length === 1 && c101[1].querySelectorAll('[data-a=docEdit]').length === 0 && c101[1].querySelector('.tg').dataset.a === 'openDoc' && r101.dataset.a === 'docInfo', 'a pencil beside each date; the date opens Info; the row opens Info');
+  ok(c101[1].querySelector('[data-a=docPen]').dataset.id === 'a2', 'the pencil belongs to the current document');
   const cL = cells(rL1); ok(/80|400 days left/.test(txt(cL[1])) && !/Missing/.test(txt(cL[3] || '')), 'a trailer does not need an annual inspection');
 
   // ---- the date opens the Info panel, never the form ----
@@ -146,7 +146,11 @@ let H;
     ok(card('Registration').querySelectorAll('a[href^="/api/files/"]').length === 2, 'each file opens'); }
   ok(/1 year/.test(txt(card('Annual inspection'))) && !/Term/i.test(txt(card('Registration'))), 'Annual inspection shows its term (1 year); a kind with no term shows none');
   ok(!!card('Insurance').querySelector('[data-a=addDocFor][data-t=ins]') && !!card('Registration').querySelector('[data-a=docEdit]') && !!card('Registration').querySelector('[data-a=docNew]'), 'a missing kind has Add; a present one has Edit and New version');
-  { const old = q('#dr details.dxo'); ok(!!old && old.open && qa('#dr .dxo1').length === 1 && /2025 registration/.test(txt(old)) && /reg-2025\.pdf/.test(txt(old)) && txt(old).includes(A.ev('fd(byId(DB.docs,"a1").exp)')) && !!old.querySelector('[data-a=docEdit][data-id=a1]'), 'Earlier versions: the replaced registration, its dates and its file, with a pencil'); }
+  { const box = q('#dr .dxp'), main = q('#dr .dxs'), rows = qa('#dr .dxo1');
+    ok(!!box && !!main && q('#dr .db').classList.contains('dxsp') && main.nextElementSibling === box && !box.contains(main) && !main.contains(box) && !main.querySelector('.dxo1') && qa('#dr .dxs .dxc').length === 4, 'Info: the cards scroll in one area, and under them sits a separate, smaller box (not inside the cards)');
+    ok(rows.length === 1 && box.contains(rows[0]) && /Previous \(history\)/.test(txt(q('#dr .dxph'))) && txt(q('#dr .dxph .tg')) === '1' && !!box.querySelector('.dxpl') && /2025 registration/.test(txt(box)) && /reg-2025\.pdf/.test(txt(box)) && txt(box).includes(A.ev('fd(byId(DB.docs,"a1").exp)')), 'Previous (history): the replaced registration, its dates and its file, listed in the box with its own list');
+    ok(!!rows[0].querySelector('[data-a=docEdit][data-id=a1][data-back="truck:t1"]') && /Uploaded/.test(txt(rows[0])) && /Ann/.test(txt(rows[0])) && !/Edited/.test(txt(rows[0])), 'every previous version has its own pencil, and says who uploaded it and when; nobody has edited it yet, so no "Edited" line');
+    ok(!!q('#dr .dxc.foc [data-a=sfHist][data-c=docs]') && !!rows[0].querySelector('[data-a=sfHist][data-c=docs][data-id=a1]'), 'the owner has the Changes button on the card and on the previous version (who changed what, when)'); }
   ok(!!q('#dr [data-a=docPdf1]'), 'Info has a PDF button');
   A.ev('closeDr()');
   // the row, outside the date, opens Info too
@@ -155,8 +159,11 @@ let H;
   A.ev('closeDr()');
 
   // ---- the pencil: the form, with the files ----
-  A.click(cells(rowOf('101'))[3].querySelector('[data-a=docEdit]')); await sleepN(350);
-  ok(!!q('#dr [data-a=drSave]') && q('#f_type').value === 'ann' && q('#f_unit').value === '101' && !!q('#dr [data-a=attPick], #dr .att, #dr [data-i=attFile], #dr input[type=file]'), 'the pencil opens the form of that document, with the file upload');
+  A.click(cells(rowOf('101'))[3].querySelector('[data-a=docPen]')); await sleepN(350);
+  ok(!q('#dr [data-a=drSave]') && qa('#dr .dxc').length === 4 && q('#dr .dxc.foc').dataset.id === 'a3' && q('#dr .dxc.foc').dataset.dxt === 'ann' && !!q('#dr .dxp'), 'the pencil opens Info on that document (the Annual inspection is marked), with Previous under it; no form yet');
+  await sleepN(80); ok(A.d.activeElement && A.d.activeElement.dataset.a === 'docEdit' && A.d.activeElement.dataset.id === 'a3', 'and its Edit button is the one in focus');
+  A.click('#dr .dxc.foc [data-a=docEdit]'); await sleepN(350);
+  ok(!!q('#dr [data-a=drSave]') && q('#f_type').value === 'ann' && q('#f_unit').value === '101' && !!q('#dr [data-a=attPick], #dr .att, #dr [data-i=attFile], #dr input[type=file]'), 'Edit opens the form of that document, with the file upload');
   ok(!!q('#dr [data-a=drDel]'), 'the owner sees Delete');
   ok(qa('#f_type optgroup').length === 2 && qa('#f_type optgroup')[0].label === 'Required for this unit' && qa('#f_type optgroup')[0].querySelectorAll('option').length === 3 && [...qa('#f_type optgroup')[0].querySelectorAll('option')].map(o => o.value).join() === 'reg,ins,ann', 'the kinds chosen in Required documents come first: ' + qa('#f_type optgroup').map(g => g.label + ':' + [...g.querySelectorAll('option')].map(o => o.value)).join(' | '));
   A.ev('closeDr()');
@@ -191,7 +198,7 @@ let H;
   ok(!!q('#dr [data-a=drSave]') && A.ev('DB.docs.filter(d=>d.uid=="t1"&&d.type=="ann").length') === 1, 'a new version that expires before the current one is refused');
   A.set('#f_exp', A.ev('termAdd(today(),{n:1,u:"y"})')); A.click('#dr [data-a=drSave]'); await sleepN(500);
   ok(A.ev('DB.docs.filter(d=>d.uid=="t1"&&d.type=="ann").length') === 2 && A.ev('!!byId(DB.docs,"a3")') && A.ev('byId(DB.docs,"a3").exp') === day(10), 'saved as a second record: the old one is untouched');
-  ok(qa('#dr .dxc').length === 4 && !q('#dr [data-a=drSave]') && qa('#dr .dxo1').length === 2 && /Annual inspection/.test(txt(q('#dr details.dxo'))), 'Info comes back with the earlier versions (now 2)');
+  ok(qa('#dr .dxc').length === 4 && !q('#dr [data-a=drSave]') && qa('#dr .dxo1').length === 2 && /Annual inspection/.test(txt(q('#dr .dxp'))), 'Info comes back with the earlier versions (now 2)');
   ok(alertsFor('101', 'a.title.indexOf("Annual")>=0') === 0, 'the old annual inspection no longer alerts: it was replaced');
   ok(A.ev('(()=>{const u=unitsDocs().find(x=>x.num=="101");return u.docs.filter(d=>d.type=="ann").length==1&&u.docs.find(d=>d.type=="ann").id!="a3"&&u.hist.some(d=>d.id=="a3")&&u.miss.join()=="ins"})()'), 'the unit lists one annual inspection (the new one); the old one is in its history');
   const nid = A.ev('unitsDocs().find(x=>x.num=="101").docs.find(d=>d.type=="ann").id');
@@ -206,6 +213,42 @@ let H;
     ok(!!q('#dr [data-a=dfMode][data-v=edit]') && q('#dr [data-a=dfMode][data-v=edit]').classList.contains('on'), 'a renewable document opens with "Edit this record | New version"');
     A.set('textarea[name=notes]', 'Paid at the DMV, receipt attached'); A.click('#dr [data-a=drSave]'); await sleepN(300);
     ok(A.ev('byId(DB.docs,"a2").notes') === 'Paid at the DMV, receipt attached' && A.ev('byId(DB.docs,"a2").up') === up0 && A.ev('DB.docs.length') === n0, 'edited in place: the notes change, the upload time stays (' + up0 + ')'); }
+
+  // ---- who changed it, and when ----
+  { const o = JSON.parse(A.ev('JSON.stringify(byId(DB.docs,"a2"))'));
+    ok(/^\d{4}-\d\d-\d\dT/.test(o.ea) && o.eb === 'Owner' && Math.abs(Date.now() - Date.parse(o.ea)) < 60000, 'a change is stamped with the time and the name of whoever saved it (' + o.ea + ' · ' + o.eb + ')');
+    A.ev('docInfo("truck:t1","reg","a2")'); await sleepN(150);
+    const c = txt(card('Registration')), ed1 = A.ev('dxDT(Date.parse(byId(DB.docs,"a2").ea))');
+    ok(/Edited/.test(c) && c.includes(ed1) && /Owner/.test(c) && /Uploaded/.test(c) && /Ann/.test(c), 'Info says who edited it and when ("' + ed1 + '"), next to who uploaded it');
+    A.ev('closeDr()');
+    // saving without a change leaves no stamp
+    A.ev('docForm("b2",{})'); await sleepN(250);
+    ok(!q('#dr .dxmeta') || !/Edited/.test(txt(q('#dr .dxmeta'))), 'a document nobody has edited shows no "Edited" line in its form');
+    A.click('#dr [data-a=drSave]'); await sleepN(250);
+    ok(!q('#dr [data-a=drSave]') && A.ev('byId(DB.docs,"b2").ea') === undefined && A.ev('byId(DB.docs,"b2").eb') === undefined, 'saving without changing anything does not count as an edit');
+    // the form says who and when
+    A.ev('docForm("a2",{})'); await sleepN(250);
+    { const m = txt(q('#dr .dxmeta')); ok(/Uploaded/.test(m) && /Ann/.test(m) && /Edited/.test(m) && /Owner/.test(m), 'the edit form shows who uploaded the document and who edited it last, with the times (' + m + ')'); }
+    A.ev('closeDr()');
+    // a previous version can be edited, too, from the Previous box, and says who did it
+    A.ev('docInfo("truck:t1","reg","a2")'); await sleepN(150);
+    A.click('#dr .dxo1 [data-a=docEdit][data-id=a1]'); await sleepN(300);
+    ok(q('#f_unit').value === '101' && !q('#dr [data-a=dfMode]') && /earlier version/.test(txt(q('#dr .note'))) && /Ann/.test(txt(q('#dr .dxmeta'))), 'the pencil of a previous version opens its form (no New version switch), with a note that it is an earlier version');
+    A.set('textarea[name=notes]', 'Plate renewed late'); A.click('#dr [data-a=drSave]'); await sleepN(350);
+    { const a1 = JSON.parse(A.ev('JSON.stringify(byId(DB.docs,"a1"))'));
+      ok(a1.notes === 'Plate renewed late' && a1.eb === 'Owner' && /^\d{4}-\d\d-\d\dT/.test(a1.ea) && a1.ub === 'Ann', 'a previous version is changed in place and stamped; the uploader stays (' + a1.eb + ')');
+      ok(!!q('#dr .dxp') && !q('#dr [data-a=drSave]') && /Edited/.test(txt(q('#dr .dxo1'))) && /Owner/.test(txt(q('#dr .dxo1'))) && /Plate renewed late/.test(txt(q('#dr .dxo1'))), 'back in Info the box shows the new note and "Edited … Owner"'); }
+    ok(A.ev('docCur(DB.docs).some(d=>d.id=="a1")') === false, 'and it is still a previous version, not the current one');
+    // the box folds away and stays folded
+    A.click('#dr .dxph'); await sleepN(60);
+    ok(q('#dr .dxp').classList.contains('shut') && q('#dr .dxph').getAttribute('aria-expanded') === 'false' && A.ev('ld("tf2_dxp","")') === '1', 'the Previous box can be folded away (and stays so)');
+    A.ev('closeDr()'); A.ev('docInfo("truck:t1","reg","a2")'); await sleepN(120);
+    ok(q('#dr .dxp').classList.contains('shut'), 'the next Info opens it folded');
+    A.click('#dr .dxph'); await sleepN(60); ok(!q('#dr .dxp').classList.contains('shut') && A.ev('ld("tf2_dxp","")') === '', 'and one click opens it again');
+    A.ev('closeDr()'); }
+  await sleepN(1600);
+  { const h = await owner.call('GET', '/api/history?c=docs&id=a2'), f = (h.j.items || []).find(x => x.act === 'edit' && x.f.some(y => y[0] === 'notes'));
+    ok(h.s === 200 && !!f && f.by === 'Owner' && !f.f.some(y => y[0] === 'ea' || y[0] === 'eb'), 'the server history also names who and when, and does not list the edit stamps as a change (' + (f ? JSON.stringify(f.f.map(y => y[0])) : 'none') + ')'); }
 
   // ---- Required documents: the terms ----
   A.ev('go("documents")'); await sleepN(250); A.click('[data-a=docReqEd]'); await sleepN(300);
@@ -225,7 +268,7 @@ let H;
 
   // ---- the board on a phone ----
   A.ev('localStorage.removeItem("tf2_dcv");dcS().view="cards";page()'); await sleepN(250);
-  { const k = qa('#c .dcc').find(c => /101/.test(txt(c.querySelector('b')))); ok(!!k && k.dataset.a === 'docInfo' && /days left/.test(txt(k)) && !!k.querySelector('.dcr [data-a=docEdit]') && !!k.querySelector('.dcr[data-a=openDoc]'), 'Board: the card opens Info, a row opens its document, with days left and a pencil');
+  { const k = qa('#c .dcc').find(c => /101/.test(txt(c.querySelector('b')))); ok(!!k && k.dataset.a === 'docInfo' && /days left/.test(txt(k)) && !!k.querySelector('.dcr [data-a=docPen]') && !k.querySelector('[data-a=docEdit]') && !!k.querySelector('.dcr[data-a=openDoc]'), 'Board: the card opens Info, a row opens its document, with days left and a pencil');
     A.click(k); await sleepN(250); ok(qa('#dr .dxc').length === 4, 'Board: tapping the card opens Info'); A.ev('closeDr()'); }
   A.ev('dcS().view="table";page()'); await sleepN(150);
 
@@ -290,7 +333,7 @@ let H;
   const M = await openPage('mb1@example.com', 'Purple-Anchor-42');
   ok(M.ev('S.in') === true, 'the member is signed in');
   M.ev('go("documents")'); await sleepN(500);
-  ok(M.ev('canDelDoc()') === false && M.d.querySelectorAll('#c tr.rw').length >= 3 && M.d.querySelectorAll('#c [data-a=docEdit]').length >= 1, 'a member sees the documents and the pencil');
+  ok(M.ev('canDelDoc()') === false && M.d.querySelectorAll('#c tr.rw').length >= 3 && M.d.querySelectorAll('#c [data-a=docPen]').length >= 1, 'a member sees the documents and the pencil');
   M.ev('docForm("a2",{})'); await sleepN(300);
   ok(!!M.d.querySelector('#dr [data-a=drSave]') && !M.d.querySelector('#dr [data-a=drDel]'), 'a member edits a document but has no Delete button');
   M.ev('closeDr()'); M.ev('docInfo("truck:t1")'); await sleepN(250);
@@ -302,9 +345,9 @@ let H;
   /* ---- a Management person (read only): Info and PDF, nothing else ---- */
   const V = await openPage('vw1@example.com', 'Purple-Anchor-42');
   V.ev('go("documents")'); await sleepN(500);
-  ok(V.d.querySelectorAll('#c tr.rw').length >= 3 && V.d.querySelectorAll('#c [data-a=docEdit]').length === 0 && V.d.querySelectorAll('#c [data-a=addDocFor]').length === 0 && !V.d.querySelector('#c [data-a=docReqEd]'), 'a Management person sees the table without pencils or plus buttons');
+  ok(V.d.querySelectorAll('#c tr.rw').length >= 3 && V.d.querySelectorAll('#c [data-a=docPen]').length === 0 && V.d.querySelectorAll('#c [data-a=docEdit]').length === 0 && V.d.querySelectorAll('#c [data-a=addDocFor]').length === 0 && !V.d.querySelector('#c [data-a=docReqEd]'), 'a Management person sees the table without pencils or plus buttons');
   V.click(V.d.querySelector('#c tr.rw td b')); await sleepN(300);
-  ok(V.d.querySelectorAll('#dr .dxc').length >= 2 && !V.d.querySelector('#dr [data-a=docEdit]') && !V.d.querySelector('#dr [data-a=docNew]') && !V.d.querySelector('#dr [data-a=addDocFor]') && !!V.d.querySelector('#dr [data-a=docPdf1]'), 'a Management person can open Info and make the PDF, but not edit');
+  ok(V.d.querySelectorAll('#dr .dxc').length >= 2 && !V.d.querySelector('#dr [data-a=docEdit]') && !V.d.querySelector('#dr [data-a=sfHist]') && !V.d.querySelector('#dr [data-a=docNew]') && !V.d.querySelector('#dr [data-a=addDocFor]') && !!V.d.querySelector('#dr [data-a=docPdf1]'), 'a Management person can open Info and make the PDF, but not edit');
   V.ev('closeDr()');
 
   ok(errs.length === 0, 'no script errors in any page' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
