@@ -1,5 +1,5 @@
 'use strict';
-// Phase B (Telegram): buttons under issue messages, language and quiet hours, 24-hour reminders, document reminders (30 / 14 / 7 days),
+// Phase B (Telegram): buttons under issue messages, language (there are no quiet hours any more), 24-hour reminders, document reminders (30 / 14 / 7 days),
 // the driver's "ISSUE …" message, and the system health check. Uses a fake Telegram API (no network).
 const FLOW = require('../lib/tgflow'), HEALTH = require('../lib/health');
 const SENT = []; const realFetch = global.fetch; let GETHOOK = { url: 'https://example.test/tg/hook', pending_update_count: 0 };
@@ -33,7 +33,7 @@ const plain = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<')
     ok(!FLOW.applyAction(r.rec, 'done', { id: 'u2', name: 'Bob' }, t0, '10:00').changed, 'done twice changes nothing');
     ok(FLOW.applyAction(r.rec, 'prog', { id: 'u2', name: 'Bob' }, t0, '10:00').rec.status === 'open', 'in progress on a closed issue opens it again');
     let L = {}; for (let i = 0; i < 40; i++) L = FLOW.applyAction(L, 'take', { id: 'u', name: 'x' }, t0 + i, '10:00').rec; ok(L.log.length === 30, 'the log is kept to 30 lines'); }
-  ok(FLOW.inQuiet({ on: true, from: '22:00', to: '06:00' }, '23:15') && FLOW.inQuiet({ on: true, from: '22:00', to: '06:00' }, '05:59') && !FLOW.inQuiet({ on: true, from: '22:00', to: '06:00' }, '06:00') && !FLOW.inQuiet({ on: true, from: '22:00', to: '06:00' }, '12:00') && FLOW.inQuiet({ from: '13:00', to: '14:00' }, '13:30') && !FLOW.inQuiet({ on: false, from: '00:00', to: '23:59' }, '12:00') && !FLOW.inQuiet(null, '12:00') && !FLOW.inQuiet({ on: true, from: '25:00', to: '06:00' }, '12:00'), 'quiet hours (overnight, off, bad values)');
+  ok(FLOW.inQuiet === undefined && typeof FLOW.hmOk === 'function', 'quiet hours are gone from the Telegram flow');
   ok([40, 31].every(n => FLOW.docStep(n) === null || n <= 30) && FLOW.docStep(31) === null && FLOW.docStep(30) === 30 && FLOW.docStep(20) === 30 && FLOW.docStep(14) === 14 && FLOW.docStep(8) === 14 && FLOW.docStep(7) === 7 && FLOW.docStep(0) === 7 && FLOW.docStep(-1) === null && FLOW.stepsDone(14).join() === '30,14', 'document steps 30 / 14 / 7');
   { const P = FLOW.parseDriverIssue; ok(P('ISSUE left mirror broken').rest === 'left mirror broken' && P('#issue: AC dead').rest === 'AC dead' && P('Problem - reefer alarm').rest === 'reefer alarm' && P('Muammo: shina yorilgan').rest === 'shina yorilgan' && P('Проблема с тормозами').rest === 'с тормозами' && P('issue').rest === '' && P('Issues\nlight out').rest === 'light out', 'driver trigger words (English, Uzbek, Russian)');
     ok(!P('no issues today') && !P('I have an issue') && !P('issued a ticket') && !P('DVIR ok') && !P('') && !P(null) && !P('проблемный груз'), 'a normal sentence is not an issue');
@@ -134,15 +134,13 @@ const plain = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<')
   SENT.length = 0; await press('i:take:nope', 5001, msg1); await sleep(300); ok(out('answerCallbackQuery')[0] && /not on the site/.test(out('answerCallbackQuery')[0].b.text), 'an issue that is gone: told so');
   SENT.length = 0; await press('i:take:../etc', 5001, msg1); await press('rm -rf', 5001, msg1); await sleep(300); ok(out('answerCallbackQuery').length === 2 && out('answerCallbackQuery').every(x => !x.b.text) && out('editMessageText').length === 0, 'strange button data is answered quietly and ignored');
 
-  /* ---------------- quiet hours: sound off, reminders wait ---------------- */
+  /* ---------------- no quiet hours: an old setting is thrown away, the message has sound and the reminder does not wait ---------------- */
   const hmNow = TG.nowIn(TZ).hm, QUIET = { on: true, from: hmShift(hmNow, -30), to: hmShift(hmNow, 30) };
-  r = await setKv({ tg: { tz: TZ, quiet: QUIET } }); ok(r.s === 200, 'quiet hours saved for the whole bot');
+  r = await setKv({ tg: { tz: TZ, quiet: QUIET } }); ok(r.s === 200, 'an old page may still send quiet hours: they are accepted');
+  { const st = await boss.call('GET', '/api/state'); ok(st.s === 200 && st.j.S && st.j.S.tg && st.j.S.tg.tz === TZ && !('quiet' in st.j.S.tg), 'but they are not stored'); }
   SENT.length = 0; await boss.call('POST', '/api/sync', { upserts: [{ c: 'issues', id: 'i5', d: { id: 'i5', title: '4381', desc: 'Night problem', pr: 'p1', status: 'open', created: Date.now() - 25 * 3600e3 } }] }); await sleep(700);
-  { const g = out('sendMessage', '-1001001'); ok(g.length === 1 && g[0].b.disable_notification === true && out('sendMessage', '5001').every(x => x.b.disable_notification === true), 'in quiet hours the message is sent without sound'); }
-  await putTgState({}); SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(300);
-  ok(out('sendMessage').filter(x => /Still open/.test(x.b.text)).length === 0, 'in quiet hours a reminder waits');
-  r = await setKv({ tg: { tz: TZ, quiet: { ...QUIET, on: false } } }); ok(r.s === 200, 'quiet hours off');
-  SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(600);
+  { const g = out('sendMessage', '-1001001'); ok(g.length === 1 && !g[0].b.disable_notification && out('sendMessage', '5001').every(x => !x.b.disable_notification), 'the message is sent with sound: there are no quiet hours'); }
+  await putTgState({}); SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(600);
   { const g = out('sendMessage', '-1001001').filter(x => /Still open/.test(x.b.text)), p = out('sendMessage', '5001').filter(x => /Still open/.test(x.b.text));
     ok(g.length === 1 && /1 day/.test(g[0].b.text) && /Night problem/.test(g[0].b.text) && g[0].b.reply_markup.inline_keyboard.length === 2, 'a High issue open for more than a day: a reminder with buttons in Alpha’s group (' + g.length + ')');
     ok(p.length >= 1 && !p.some(x => /Air leak|Flat tire/.test(x.b.text)), 'the owner gets it too; closed, taken-and-snoozed or new issues are not repeated');
@@ -189,9 +187,9 @@ const plain = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<')
   r = await setKv({ tg: { tz: TZ, quiet: { on: true, from: hmShift(hmNow, -30), to: hmShift(hmNow, 30) } } });
   await boss.call('POST', '/api/sync', { upserts: [{ c: 'docs', id: 'dc1', d: { id: 'dc1', kind: 'truck', uid: 't1', type: 'ins', exp: day(3) } }] });
   { const st = await tgState(); delete st.docDay; await putTgState(st); }
-  SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(400); ok(!out('sendMessage').some(x => /Documents expiring soon/.test(x.b.text)) && !(await tgState()).docDay, 'quiet hours hold the document reminder back (and try again later)');
-  r = await setKv({ tg: { tz: TZ, quiet: { on: false } } }); SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(500);
-  ok(out('sendMessage', '-1001001').some(x => /Documents expiring soon/.test(x.b.text)) && !!(await tgState()).docDay, 'after the quiet hours it is sent');
+  SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(500);
+  ok(out('sendMessage', '-1001001').some(x => /Documents expiring soon/.test(x.b.text)) && !!(await tgState()).docDay, 'a document reminder is sent at once: an old quiet-hours setting holds nothing back');
+  r = await setKv({ tg: { tz: TZ } });
 
   /* ---------------- a driver writes ISSUE in the truck's group ---------------- */
   const GRP = -1007001; let mid = 100;
@@ -219,10 +217,11 @@ const plain = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<')
 
   /* ---------------- settings are checked ---------------- */
   r = await setKv({ tg: { tz: TZ, lang: 'xx' } }); ok(r.s === 400, 'an unknown language is refused');
-  r = await setKv({ tg: { tz: TZ, quiet: { on: true, from: '25:00', to: '06:00' } } }); ok(r.s === 400, 'bad quiet hours are refused');
-  r = await setKv({ tg: { tz: TZ, lang: 'uz', quiet: { on: true, from: '22:00', to: '06:30' } } }); ok(r.s === 200, 'good language and quiet hours are accepted');
+  r = await setKv({ tg: { tz: TZ, quiet: { on: true, from: '25:00', to: '06:00' } } }); ok(r.s === 400, 'a nonsense quiet-hours object is still refused');
+  r = await setKv({ tg: { tz: TZ, lang: 'uz', quiet: { on: true, from: '22:00', to: '06:30' } } }); ok(r.s === 200, 'a good language is accepted (an old quiet-hours object is thrown away)');
   r = await setKv({ comps: [{ id: 'c1', n: 'Alpha Freight', mgr: '-1001001', lang: 'de' }] }); ok(r.s === 400, 'a company language must be en / ru / uz');
-  r = await setKv({ comps: [{ id: 'c1', n: 'Alpha Freight', mgr: '-1001001', lang: 'ru', quiet: { on: false, from: '21:00', to: '07:00' } }, { id: 'c2', n: 'Beta Haul', mgr: '-1002002', lang: 'ru' }] }); ok(r.s === 200, 'a company can have its own language and quiet hours');
+  r = await setKv({ comps: [{ id: 'c1', n: 'Alpha Freight', mgr: '-1001001', lang: 'ru', quiet: { on: false, from: '21:00', to: '07:00' } }, { id: 'c2', n: 'Beta Haul', mgr: '-1002002', lang: 'ru' }] }); ok(r.s === 200, 'a company can have its own language');
+  { const st = await boss.call('GET', '/api/state'); const c1 = (st.j.S.comps || []).find(c => c.id === 'c1'); ok(c1 && c1.lang === 'ru' && !('quiet' in c1), 'its language is kept, its old quiet hours are not'); }
   await setKv({ tg: { tz: TZ } });
 
   /* ---------------- system health ---------------- */

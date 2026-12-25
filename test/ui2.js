@@ -201,12 +201,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   Ip.ev('closeMd();go("profile")'); await sleep(1000);
   const T = Ip.d.querySelector('#pf_team'); ok(!!T, 'admin sees Team');
   ok(!!T && !T.querySelector('[data-a=tmRole]') && !T.querySelector('[data-a=phLock]') && !T.querySelector('[data-a=usrReset]') && !T.querySelector('[data-a=usrEdit]'), 'admin has none of the owner controls and cannot edit members yet');
-  ok(!!T && /Mia Member/.test(T.textContent) && !/Boss|boss@example/.test(T.textContent), 'admin sees members, not the owner');
+  ok(!!T && /Mia Member/.test(T.textContent) && /Owner/.test(T.textContent) && !/boss@example/.test(T.textContent), 'admin sees the whole team, the owner too, with no e-mail address');
   ok(!Ip.d.querySelector('[data-a=auditOpen]') && !!Ip.d.querySelector('[data-a=tmInvite]'), 'admin: no Activity log, can invite');
   Ip.click('[data-a=tmInvite]'); await sleep(200); ok(!Ip.d.querySelector('#iv_r'), 'admin invites members only (no role picker)'); Ip.ev('closeMd()');
   const Mp = await openPage(); setv(Mp, '#lem', 'mia@example.com'); setv(Mp, '#lpw', 'Silver-Pencil-3380'); Mp.click('[data-a=login]'); await sleep(1100);
   Mp.ev('closeMd();go("profile")'); await sleep(900);
-  const MT = Mp.d.querySelector('#pf_team'); ok(!!MT && /Mia Member/.test(MT.textContent) && /Ivy Admin/.test(MT.textContent) && !/Owner/.test(MT.textContent) && !/@example\.com/.test(MT.textContent) && !MT.querySelector('button') && !Mp.d.querySelector('[data-a=tmInvite]') && !Mp.d.querySelector('[data-a=auditOpen]'), 'member sees members and admins but never the owner, names only, no controls, no Invite, no Activity log');
+  const MT = Mp.d.querySelector('#pf_team'); ok(!!MT && /Mia Member/.test(MT.textContent) && /Ivy Admin/.test(MT.textContent) && /Owner/.test(MT.textContent) && !/@example\.com/.test(MT.textContent) && !MT.querySelector('button') && !Mp.d.querySelector('[data-a=tmInvite]') && !Mp.d.querySelector('[data-a=auditOpen]'), 'member sees the whole team, the owner too: names only, no controls, no Invite, no Activity log');
   // owner grants the right -> admin gets the edit button on members
   A.ev('go("profile")'); await sleep(900);
   const pb = A.d.querySelector('[data-a=tmPerm]'); ok(!!pb, 'owner sees "Can edit members" on admin rows'); A.click(pb); await sleep(700);

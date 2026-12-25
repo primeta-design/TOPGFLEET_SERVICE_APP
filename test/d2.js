@@ -205,8 +205,7 @@ global.fetch = async (u, o = {}) => {
     const DB2 = { ...DBm, inv: [...DBm.inv, { id: 'z5', date: '2026-12-10', amt: 400, truck: 't3', reason: 'parts' }] };
     SENT.length = 0; X.budAt = 0; await TG.tickBudget(X, DB2, SB, N, st); await sleep(50); ok(to('5001').length === 1 && /Over budget/.test(to('5001')[0].b.text) && to('-1001001').length === 0, 'budget alert: from “80%” to “over” is told once more');
     const q1 = { ...SB, comps: SB.comps.map(c => c.id === 'c1' ? { ...c, quiet: { on: true, from: '08:00', to: '10:00' } } : c) }, st2 = {};
-    SENT.length = 0; X.budAt = 0; await TG.tickBudget(X, DBm, q1, N, st2); await sleep(30); ok(to('-1001001').length === 0 && !st2.bud['2026-12|c1'], 'budget alert: quiet hours wait (nothing is marked as told)');
-    SENT.length = 0; X.budAt = 0; await TG.tickBudget(X, DBm, q1, { ...N, h: 11, hm: '11:00' }, st2); await sleep(30); ok(to('-1001001').length === 1, 'budget alert: after the quiet hours it is told');
+    SENT.length = 0; X.budAt = 0; await TG.tickBudget(X, DBm, q1, N, st2); await sleep(30); ok(to('-1001001').length === 1 && !!st2.bud['2026-12|c1'], 'budget alert: a quiet-hours setting is ignored, the alert goes at once');
     const st3 = { bud: { '2026-11|all': 'over', '2026-12|all': 'warn' } }; X.budAt = 0; await TG.tickBudget(X, DBm, { ...SB, budget: {} }, N, st3); ok(st3.bud['2026-11|all'] === 'over', 'budget alert: no budgets, nothing to do');
     X.budAt = 0; const d3 = await TG.tickBudget(X, DBm, SB, { date: '2027-01-05', h: 9, hm: '09:00' }, st3); ok(d3 === true && !st3.bud['2026-11|all'] && !st3.bud['2026-12|all'], 'budget alert: last month’s marks are cleared in the new month'); }
 

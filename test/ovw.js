@@ -125,7 +125,7 @@ let H;
   ok(ev('(()=>{const x=Object.assign({},' + tk('612') + ',{seenAt:new Date().toISOString()});return pmOldTr(x)})()') === false, 'no gateway but heard from today: active');
   ev('LIVE.by.t613={id:"t613",lat:41,lng:-88,at:new Date().toISOString()}'); ok(olds() === '612', 'no gateway, but the live map has it moving now: active (then only 612 is left)'); ev('delete LIVE.by.t613');
   ev('SAMN=0'); ok(olds() === '', 'no Samsara account in the workspace: nobody is inactive'); ev('SAMN=2');
-  ev('S.mods=Object.assign({},S.mods,{sam:false})'); ok(olds() === '', 'Samsara module off: nobody is inactive'); ev('S.mods=Object.assign({},S.mods,{sam:true})');
+  ev('window.__m0=S.mods;S.mods=Object.assign({},S.mods,{sam:false})'); ok(olds() === '', 'Samsara module off: nobody is inactive'); ev('if(window.__m0===undefined)delete S.mods;else S.mods=window.__m0');   // put it back as it was: the page saves what differs, and a made-up value would be refused
 
   // "Sync now" says what it found in the Overview
   await redraw('A.syncM()', 1500);

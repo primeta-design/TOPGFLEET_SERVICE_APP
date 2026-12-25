@@ -107,14 +107,11 @@ global.fetch = async (u, o) => {
   { ok(msgs('-1002002').some(x => /Код неисправности — грузовик 4382/.test(x.b.text)), 'Beta Haul’s managers get it in Russian');
     ok(msgs('-1007002').some(x => /Мало топлива — грузовик 4382.*8%/.test(x.b.text)) && msgs('-1007002').some(x => /Мало DEF/.test(x.b.text)) && !msgs('-1007002').some(x => /Код неисправности/.test(x.b.text)), 'the truck’s own group gets the fuel and DEF messages (not the fault)');
     ok((await issues()).find(x => x.tid === 't2').pr === 'p1', 'a red lamp → High priority'); }
-  // 7) quiet hours: held back, told when they end
+  // 7) there are no quiet hours: an old setting from an old page is thrown away and everything is told at once
   { const n = TG.nowIn(TZ).hm; await setKv({ tg: { tz: TZ, faultLvl: 'warn', lowPct: 15, quiet: { on: true, from: hmShift(n, -30), to: hmShift(n, 30) } } });
     await putSt({}); await H.q("DELETE FROM records WHERE ws='main' AND coll='issues'");
     await live({ t1: { f: FC(['warning'], [C1]), fuel: { v: 9, at: hrs(5) } } }, new Date(Date.now() + 9000).toISOString()); await tick();
-    ok(SENT.filter(x => x.m === 'sendMessage').length === 0 && (await issues()).length === 0, 'quiet hours: no message and no issue yet');
-    await tick(); ok(SENT.filter(x => x.m === 'sendMessage').length === 0, 'still quiet a minute later');
-    await setKv({ tg: { tz: TZ, faultLvl: 'warn', lowPct: 15, quiet: { on: false, from: hmShift(n, -30), to: hmShift(n, 30) } } }); await tick();
-    ok(msgs('-1001001').some(x => /Fault code — truck 4381/.test(x.b.text)) && msgs('-1001001').some(x => /Low fuel/.test(x.b.text)) && (await issues()).length === 1, 'when the quiet hours end, everything that waited is sent once'); }
+    ok(msgs('-1001001').some(x => /Fault code — truck 4381/.test(x.b.text)) && msgs('-1001001').some(x => /Low fuel/.test(x.b.text)) && (await issues()).length === 1, 'a quiet-hours setting does not hold anything back: the fault and the low fuel are told at once'); }
   // 8) levels and the low mark from Settings
   await setKv({ tg: { tz: TZ, faultLvl: 'stop', lowPct: 0 } }); await putSt({}); await H.q("DELETE FROM records WHERE ws='main' AND coll='issues'");
   await live({ t1: { f: FC(['warning'], [C1]), fuel: { v: 3, at: hrs(5) } } }, new Date(Date.now() + 10000).toISOString()); await tick();

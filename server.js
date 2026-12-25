@@ -24,7 +24,7 @@ const KV_FLEET = new Set(['pti', 'ck', 'ph']);          // fleet-wide documents 
 const SETTING_KEYS = ['hideF', 'prio', 'prioEd', 'compEd', 'teams', 'comps', 'stat', 'tg', 'tpl', 'ptiOff', 'tmAcc', 'seed14', 'myMap', 'vnLay', 'intEd', 'tstat', 'stEd', 'pkDel', 'pkSend', 'pinMove', 'ptiTrig', 'ptiTrigEd', 'ptiCfg', 'pmTrig', 'dvirTrig', 'pmCfg', 'pmWarn', 'mods', 'apprv', 'docReq', 'docTerm', 'budget', 'fuel', 'cfgEd'];   // admin-only
 // company-wide rules every person works under (modules on/off, required documents, the PM "due soon" limit, budgets, fuel rules): the owner, or people the owner put on the list `cfgEd`
 const CFG_KEYS = new Set(['mods', 'docReq', 'docTerm', 'pmWarn', 'budget', 'fuel']);
-// Telegram language and quiet hours (for the whole bot, and per company): 'en' | 'ru' | 'uz'; { on, from: 'HH:MM', to: 'HH:MM' }
+// Telegram language (for the whole bot = the owner's language, and per company): 'en' | 'ru' | 'uz'. Quiet hours no longer exist: an old open page may still send the object, it is accepted and thrown away.
 const langOk = v => v === undefined || v === '' || ['en', 'ru', 'uz'].includes(v);
 const quietOk = q => q === undefined || (q && typeof q === 'object' && !Array.isArray(q) && (q.on === undefined || typeof q.on === 'boolean') && ['from', 'to'].every(f => q[f] === undefined || q[f] === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(q[f])));
 // 'viewer' = "Management": sees the sections the owner allows, changes nothing (auth() refuses every write but the person's own account and video requests); only the owner adds it
@@ -510,7 +510,8 @@ app.get('/api/state', auth(), staff, wrap(async (req, res) => {
   const deny = await denyOf(req.u); if (deny.includes('invoices')) DB.inv = []; if (deny.includes('vendors')) DB.vend = []; if (deny.includes('parking')) DB.park = [];
   if (req.u.role === 'viewer') DB.issues = (DB.issues || []).map(i => { if (!i || i.cmt === undefined) return i; const { cmt, ...r } = i; return r; });   // Management never reads the notes written on issues
   const tm = (await q("SELECT id,name,username,email,role,is_owner,color,companies,is_test,avatar,tg_user FROM users WHERE ws=$1 AND role<>'driver' AND NOT disabled ORDER BY created_at", [req.ws])).rows;
-  const team = tm.map(u => ({ id: u.id, n: u.name, u: u.username, m: (req.u.is_owner || (req.u.role === 'admin' && (u.role === 'member' || u.id === req.u.id)) || u.id === req.u.id) ? u.email : '', r: u.role, owner: u.is_owner, c: u.color, av: avUrl(u), tg: u.tg_user || '', co: u.role === 'admin' ? null : (u.companies || null), test: u.is_test }));
+  // the whole team is shown to everybody (the owner too); Management ('viewer') people do not see each other
+  const team = tm.filter(u => req.u.role !== 'viewer' || u.role !== 'viewer' || u.id === req.u.id).map(u => ({ id: u.id, n: u.name, u: u.username, m: (req.u.is_owner || (req.u.role === 'admin' && (u.role === 'member' || u.id === req.u.id)) || u.id === req.u.id) ? u.email : '', r: u.role, owner: u.is_owner, c: u.color, av: avUrl(u), tg: u.tg_user || '', co: u.role === 'admin' ? null : (u.companies || null), test: u.is_test }));
   const telemV = await kvGet(req.ws, 'telem'); const samsara = Array.isArray(telemV) ? telemV.length : 0;
   res.json({ DB, S, team, ws: await wsContext(req), brand: await wsBrand(req), samsara, staging: TG.STAGING || undefined, user: { ...publicUser(req.u), ai: req.ws === 'main' ? await TG.ai().info(req.u) : { ...(await (await TG.aiFor(req.ws)).info(req.u)), scan: false }, deny, ro: await roOf(req.u), mainWs: req.ws === 'main' } });   // another workspace has its own AI settings; "Fill from picture" is served for the main workspace only (its route is mainOnly), so no button there
 }));
@@ -611,6 +612,7 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
       if (k === 'myMap') { okk = !!req.u.is_owner; if (!(kv[k] === '' || (typeof kv[k] === 'string' && /^[A-Za-z0-9_-]{10,80}$/.test(kv[k])))) return res.status(400).json({ error: 'bad', key: k }); }
       if (k === 'vnLay') { okk = !!req.u.is_owner; const L = kv[k], num = v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 5000; if (!(L && typeof L === 'object' && !Array.isArray(L) && Object.keys(L).every(w => ['list', 'bar', 'exit', 'back'].includes(w) && L[w] && typeof L[w] === 'object' && Object.values(L[w]).every(num)))) return res.status(400).json({ error: 'bad', key: k }); }
       if (k === 'teams' && !(Array.isArray(kv[k]) && kv[k].length <= 100 && kv[k].every(x => x && okId(x.id) && typeof x.n === 'string' && x.n.length <= 80 && (!x.resp || okId(x.resp)) && (x.resps === undefined || (Array.isArray(x.resps) && x.resps.length <= 20 && x.resps.every(okId))) && Array.isArray(x.cos) && x.cos.every(okId)))) return res.status(400).json({ error: 'bad', key: k });
+      if (k === 'tg' && kv.tg && typeof kv.tg === 'object') delete kv.tg.quiet; if (k === 'comps' && Array.isArray(kv.comps)) kv.comps.forEach(c => { delete c.quiet; });   // quiet hours were removed: never stored
       if (!okk) return res.status(403).json({ error: 'role', key: k }); if (JSON.stringify(kv[k]).length > 100000) return res.status(400).json({ error: 'bad', key: k }); }
     else return res.status(400).json({ error: 'bad', key: k });
   }

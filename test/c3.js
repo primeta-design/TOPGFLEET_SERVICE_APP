@@ -128,8 +128,8 @@ global.fetch = async (u, o) => {
     SENT.length = 0; await TG.tickWeekly(X, DB, S, { date: '2026-12-14', h: 21, hm: '21:00' }, {}); ok(SENT.length === 0, 'Monday evening: too late, nothing');
     SENT.length = 0; await TG.tickWeekly(X, DB, { ...S, tg: { ...S.tg, wkRep: false } }, MON, {}); ok(SENT.length === 0, 'switch off: nothing');
     SENT.length = 0; const st2 = {}; await TG.tickWeekly(X, DB, { ...S, comps: S.comps.map(c => c.id === 'c1' ? { ...c, quiet: { on: true, from: '07:00', to: '09:00' } } : c) }, MON, st2); await sleep(30);
-    ok(to('-1001001').length === 0 && to('-1002002').length === 1 && !st2.wk.c1 && st2.wk.c2 === '2026-12-14', 'quiet hours of one company: its report waits (not stamped), the other is not held back');
-    SENT.length = 0; await TG.tickWeekly(X, DB, S, { ...MON, hm: '09:01', h: 9 }, st2); await sleep(30); ok(to('-1001001').length === 1 && to('-1002002').length === 0, 'after the quiet hours Alpha’s report goes, Beta’s is not repeated'); }
+    ok(to('-1001001').length === 1 && to('-1002002').length === 1 && st2.wk.c1 === '2026-12-14' && st2.wk.c2 === '2026-12-14', 'a quiet-hours setting of a company is ignored: both reports go at once');
+    SENT.length = 0; await TG.tickWeekly(X, DB, S, { ...MON, hm: '09:01', h: 9 }, st2); await sleep(30); ok(SENT.length === 0, 'and neither is sent twice'); }
 
   // 2) the whole tick, with the clock at Monday morning
   { const RealDate = Date; const at = Date.parse('2026-12-14T14:10:00Z');   // 08:10 in Chicago
