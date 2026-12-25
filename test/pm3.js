@@ -1,16 +1,17 @@
 'use strict';
-// PM service, "With Samsara" tab: the trucks Samsara still hears from (a signal within 7 days — the rule Video Library uses) are the work list, the table and the tiles;
-// the ones it has not heard from for a week are folded under them as "Trucks that aren't active" (one click opens it, a search opens it, the choice is remembered).
+// PM service, "With Samsara" tab: the trucks that are in the Samsara Overview (a gateway paired) or that Samsara still hears from (a signal within 7 days) are the work list, the table and the tiles;
+// the ones that are not in the Overview and have not been heard from for a week are folded under them as "Trucks that aren't active" (one click opens it, a search opens it, the choice is remembered).
 const { JSDOM, VirtualConsole } = require('jsdom');
 const realFetch = global.fetch, HR = 36e5, DAY = 864e5;
-// A Samsara account with no vehicles in it: the workspace "has Samsara" (the page learns it from /api/state), nothing else changes. No network.
-const KEY = 'samsara_api_PMTHREEPMTHREE1234567890abcd';
+// A Samsara account whose vehicles are listed below (a gateway paired = it is in the Overview), with no statistics: the workspace "has Samsara" and says which trucks are in the Overview. No network.
+const KEY = 'samsara_api_PMTHREEPMTHREE1234567890abcd', VEH = [];
 global.fetch = async (u, o = {}) => {
   const url = String(u);
   if (url.startsWith('https://api.samsara.com/')) {
     const tok = String((o.headers || {}).Authorization || '').replace(/^Bearer /, ''), J = (st, body) => ({ ok: st < 400, status: st, json: async () => body }), p = new URL(url);
     if (tok !== KEY) return J(401, { message: 'Unauthorized' });
-    if (p.pathname === '/fleet/vehicles' || p.pathname === '/fleet/vehicles/stats') return J(200, { data: [], pagination: { endCursor: '', hasNextPage: false } });
+    if (p.pathname === '/fleet/vehicles') return J(200, { data: VEH, pagination: { endCursor: '', hasNextPage: false } });
+    if (p.pathname === '/fleet/vehicles/stats') return J(200, { data: [], pagination: { endCursor: '', hasNextPage: false } });
     return J(404, {});
   }
   return realFetch(u, o);
@@ -33,6 +34,12 @@ let H;
     { c: 'trucks', id: 't309', d: D(309, { miles: '77000', miAt: ago(40 * DAY) }) },                                                         // no Samsara at all
     P(301, 300000), P(302, 396000), P(303, 450000), P(304, 200000), P(306, 150000), P(309, 60000)] });
   ok(r.s === 200, 'trucks and plans saved');
+  // Samsara's Overview: the four trucks that still report have a gateway paired; the four quiet ones have lost it (the gateway was taken off). 309 is not linked to Samsara at all.
+  [301, 302, 305, 307].forEach(n => VEH.push({ id: 'A' + n, name: String(n), gateway: { serial: 'G-' + n, model: 'VG54NA' } })); [303, 304, 306, 308].forEach(n => VEH.push({ id: 'A' + n, name: String(n) }));
+  r = await boss.call('POST', '/api/telem', { p: 'samsara', n: 'Org One', key: KEY }); ok(r.s === 200, 'the workspace has a Samsara account');
+  r = await boss.call('POST', '/api/telem/sync-miles', {}); ok(r.s === 200 && r.j.paired === 4 && r.j.unpaired === 4, 'the sync checks the Overview: 4 trucks with a gateway, 4 without (' + JSON.stringify(r.j) + ')');
+  { const flags = Object.fromEntries((await H.q("SELECT id, data->>'sgw' AS g FROM records WHERE coll='trucks'")).rows.map(x => [x.id, x.g]));
+    ok(['t301', 't302', 't305', 't307'].every(id => flags[id] === '1') && ['t303', 't304', 't306', 't308'].every(id => flags[id] === '0') && flags.t309 == null, 'and keeps it on each truck: 1 / 0, nothing on the manual truck (' + JSON.stringify(flags) + ')'); }
 
   const base = 'http://localhost:' + H.port, jar = {};
   const vc = new VirtualConsole(); const jerrs = []; vc.on('jsdomError', e => jerrs.push(e.message.slice(0, 200)));
@@ -43,8 +50,7 @@ let H;
   const setv = (sel, v) => { const e = d.querySelector(sel); e.value = v; e.dispatchEvent(new w.Event('input', { bubbles: true })); };
   setv('#lem', 'boss@example.com'); setv('#lpw', 'Correct-Horse-9!'); d.querySelector('[data-a=login]').dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await sleep(1500);
   ok(ev('S.in') === true, 'the page is signed in');
-  r = await boss.call('POST', '/api/telem', { p: 'samsara', n: 'Org One', key: KEY }); ok(r.s === 200, 'the workspace has a Samsara account (the quiet-truck fold is part of the Samsara work list)');
-  ev('loadRemote()'); await sleep(900); ok(ev('SAMN') === 1, 'and the page knows it (' + ev('SAMN') + ')');
+  ok(ev('SAMN') === 1, 'the page knows the workspace has Samsara (' + ev('SAMN') + ')');
   const norm = e => e.textContent.replace(/\s+/g, ' ').trim();
   const redraw = async (js, ms = 300) => { ev(js); await sleep(ms); };
   const main = () => [...d.querySelectorAll('#c .pg > .pmtw tr.rw:not(.pmrold) .pmu')].map(x => x.textContent.trim());
@@ -105,6 +111,15 @@ let H;
   ok(/· 3(?!\d)/.test(norm(hd())) && /With Samsara 5$/.test(badge(1)), 'the fold is down to 3 and the tab says 5 (' + norm(hd()).slice(0, 40) + ' | ' + badge(1) + ')');
   ev('delete LIVE.by["t306"]'); await redraw('page()');
   ok(main().join(',') === '301,302,305,307', 'without it, 306 is quiet again');
+
+  /* ---------------- the Samsara Overview moves a truck over too ---------------- */
+  await redraw('LIVE.pair={t303:1}; page()', 500);
+  ok(main().join(',') === '301,302,303,305,307' && /· 3(?!\d)/.test(norm(hd())) && /With Samsara 5$/.test(badge(1)), 'a gateway is paired on 303 (Samsara lists it in the Overview): it comes out of the fold although it has been quiet for 20 days (' + main() + ' | ' + norm(hd()).slice(0, 40) + ' | ' + badge(1) + ')');
+  ok(tiles() === '5/1/1/1/2', 'and it counts in the tiles (' + tiles() + ')');
+  await redraw('LIVE.pair={t301:0,t302:0,t305:0,t307:0}; page()', 500);
+  ok(main().join(',') === '301,302,305,307' && /· 4(?!\d)/.test(norm(hd())), 'no gateway on trucks heard from within the week (301, 302, 305, 307): they stay in the list — the week is the time to move a gateway (' + main() + ')');
+  ev('LIVE.pair={}'); await redraw('page()');
+  ok(main().join(',') === '301,302,305,307' && /· 4(?!\d)/.test(norm(hd())), 'without a live answer the flags kept by the last sync speak again: the same list');
 
   /* ---------------- no Samsara account, or the module off: nothing is "not active" ---------------- */
   ev('SAMN=0'); await redraw('page()');

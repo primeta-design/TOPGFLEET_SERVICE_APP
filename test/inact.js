@@ -1,17 +1,19 @@
 'use strict';
 // "Inactive": a truck Samsara has not heard from for a week (the rule of the PM list) says so wherever its number is shown —
 // the Trucks board, table and map list, the truck page and window, Today, Issues, Documents, Invoices, Parking, Drivers, Trailers, Inspections, Hook / drop, the bell.
+// "Inactive" = Samsara has no gateway paired for the truck (it is not in the Samsara Overview) and has not heard from it for a week. A truck that is in the Overview is active, however quiet.
 // It is only a mark: no status, count or filter changes. Samsara's live answer takes it off by itself; no Samsara account (or the module off) means no marks.
 const { JSDOM, VirtualConsole } = require('jsdom');
 const realFetch = global.fetch, HR = 36e5, DAY = 864e5;
 // A Samsara account with no vehicles in it: the workspace "has Samsara" (the page learns it from /api/state), nothing else changes. No network.
-const KEY = 'samsara_api_INACTINACTINACT1234567890abcd';
+const KEY = 'samsara_api_INACTINACTINACT1234567890abcd', VEH = [];
 global.fetch = async (u, o = {}) => {
   const url = String(u);
   if (url.startsWith('https://api.samsara.com/')) {
     const tok = String((o.headers || {}).Authorization || '').replace(/^Bearer /, ''), J = (st, body) => ({ ok: st < 400, status: st, json: async () => body }), p = new URL(url);
     if (tok !== KEY) return J(401, { message: 'Unauthorized' });
-    if (p.pathname === '/fleet/vehicles' || p.pathname === '/fleet/vehicles/stats') return J(200, { data: [], pagination: { endCursor: '', hasNextPage: false } });
+    if (p.pathname === '/fleet/vehicles') return J(200, { data: VEH, pagination: { endCursor: '', hasNextPage: false } });
+    if (p.pathname === '/fleet/vehicles/stats') return J(200, { data: [], pagination: { endCursor: '', hasNextPage: false } });
     return J(404, {});
   }
   return realFetch(u, o);
@@ -29,6 +31,7 @@ let H;
     { c: 'trucks', id: 't405', d: D(405, { tsid: 'A405', seenAt: ago(30 * DAY), archived: true }) },                              // archived: never marked
     { c: 'trucks', id: 't406', d: D(406, { tsid: 'A406', miles: '200000' }) },                                                    // nothing known about when: never marked
     { c: 'trucks', id: 't407', d: D(407, { tsid: 'A407', miles: '300000', seenAt: ago(8 * DAY) }) },                              // quiet in the data; Samsara's live answer has it (set below)
+    { c: 'trucks', id: 't408', d: D(408, { tsid: 'A408', miles: '150000', seenAt: ago(25 * DAY) }) },                              // quiet for 25 days, but Samsara has its gateway: in the Overview, so active
     { c: 'trucks', id: 't500', d: D(500, { tsid: 'A500', miles: '100000', seenAt: ago(30 * DAY) }) },                             // two trucks with the number 500: this one is quiet ...
     { c: 'trucks', id: 't501', d: D(500, { id: 't501', company: 'c2', miles: '90000' }) },                                        // ... this one is not
     { c: 'drivers', id: 'd401', d: { id: 'd401', name: 'Active Andy', truck: 't401', duty: 'on' } },
@@ -70,20 +73,23 @@ let H;
   ok(ev('SAMN') === 0, 'no Samsara account in this workspace yet (SAMN = 0)');
   await redraw('try{sv("tf2_trv","board")}catch(e){};PG.tr=null;go("trucks")', 700);
   ok(marks() === 0 && ev('DB.trucks.some(pmOldTr)') === false, 'without a Samsara account nobody is marked, however old the data is');
+  // what Samsara lists: the gateway is paired on 401, 406 and 408; it was taken off 402, 403, 407 and 500 (the vehicle records stay, "no gateway")
+  [401, 406, 408].forEach(n => VEH.push({ id: 'A' + n, name: String(n), gateway: { serial: 'G-' + n, model: 'VG54NA' } })); [402, 403, 407, 500].forEach(n => VEH.push({ id: 'A' + n, name: String(n) }));
   r = await boss.call('POST', '/api/telem', { p: 'samsara', n: 'Org One', key: KEY }); ok(r.s === 200, 'a Samsara account is added to the workspace');
+  r = await boss.call('POST', '/api/telem/sync-miles', {}); ok(r.s === 200 && r.j.paired === 3 && r.j.unpaired === 4, 'the sync checks the Overview: 3 trucks with a gateway, 4 without (' + JSON.stringify(r.j) + ')');
   await redraw('loadRemote().then(()=>page())', 900); ok(ev('SAMN') === 1, 'the page learns it from the server (SAMN = 1)');
-  ok(ev('DB.trucks.filter(pmOldTr).map(x=>x.num+(x.archived?"a":"")).sort().join()') === '402,403,405a,407,500', 'inactive = linked to Samsara and nothing heard for 7+ days: 402, 403, 407, 500 (and the archived 405) — not 401 (1 h), 404 (no Samsara), 406 (nothing known) (' + ev('DB.trucks.filter(pmOldTr).map(x=>x.num).sort().join()') + ')');
+  ok(ev('DB.trucks.filter(pmOldTr).map(x=>x.num).sort().join()') === '402,403,407,500', 'inactive = Samsara has no gateway for it and nothing was heard for 7+ days: 402, 403, 407, 500 — not 401 (1 h), 404 (no Samsara), 406 (nothing known), 408 (quiet 25 days, but its gateway is paired: it is in the Overview), 405 (archived) (' + ev('DB.trucks.filter(pmOldTr).map(x=>x.num).sort().join()') + ')');
 
   /* ---------------- Trucks: board, table, map list, truck page, truck window ---------------- */
   const card = id => '.card.tc[data-id="' + id + '"]', row = id => 'tr.rw[data-id="' + id + '"]';
   ok(['t402', 't403', 't407', 't500'].every(id => mark('#c', card(id))), 'Trucks board: the cards of 402, 403, 407 and 500 carry the mark');
-  ok(['t401', 't404', 't406', 't501'].every(id => !mark('#c', card(id))), 'and the cards of 401, 404, 406 and the other truck numbered 500 do not (the mark follows the truck, not the number)');
-  ok(/20 days/.test(tip('#c', card('t402'))) && /9 days/.test(tip('#c', card('t403'))), 'hover says how long: "No signal from Samsara for 20 days" (' + tip('#c', card('t402')) + ')');
+  ok(['t401', 't404', 't406', 't408', 't501'].every(id => !mark('#c', card(id))), 'and the cards of 401, 404, 406, 408 (in the Overview, though quiet) and the other truck numbered 500 do not (the mark follows the truck, not the number)');
+  ok(/20 days/.test(tip('#c', card('t402'))) && /9 days/.test(tip('#c', card('t403'))), 'hover says why and how long: "Not in the Samsara Overview (no gateway) · no signal for 20 days" (' + tip('#c', card('t402')) + ')');
   ok(!!d.querySelector(card('t402') + ' .h .sp ~ .inact'), 'it sits at the right end of the top line of the card, after the spacer');
   ok(!!d.querySelector(card('t405')) && !mark('#c', card('t405')), 'an archived truck (still listed on the board) is not marked: it is out of service on purpose');
-  ok(d.querySelectorAll('#c .card.tc').length === 9, 'nothing else changed: all 9 trucks are still listed');
+  ok(d.querySelectorAll('#c .card.tc').length === 10, 'nothing else changed: all 10 trucks are still listed');
   await redraw('PG.tr=null;sv("tf2_trv","table");go("trucks")', 700);
-  ok(['t402', 't403', 't407', 't500'].every(id => mark('#c', row(id))) && ['t401', 't404', 't406', 't501'].every(id => !mark('#c', row(id))), 'Trucks table: the same trucks, beside the unit number');
+  ok(['t402', 't403', 't407', 't500'].every(id => mark('#c', row(id))) && ['t401', 't404', 't406', 't408', 't501'].every(id => !mark('#c', row(id))), 'Trucks table: the same trucks, beside the unit number');
   ok(!!d.querySelector(row('t402') + ' b ~ .inact'), 'right after the number');
   await redraw('PG.tr=null;sv("tf2_trv","board");TRK="t402";go("truck")', 700);
   ok(!!d.querySelector('#c .tph .inact') && /402/.test(d.querySelector('#c .tph h1').textContent), 'truck page of 402: the mark in the title line');
@@ -130,9 +136,27 @@ let H;
 
   /* ---------------- it is only a mark ---------------- */
   await redraw('PG.tr=null;sv("tf2_trv","board");go("trucks")', 700);
-  ok(d.querySelectorAll('#c .card.tc').length === 9, 'the number of trucks on the board is the same with the marks');
-  const txt = ev('trucksFiltered().length'); ok(txt === 9, 'filters and counts are not touched (' + txt + ')');
+  ok(d.querySelectorAll('#c .card.tc').length === 10, 'the number of trucks on the board is the same with the marks');
+  const txt = ev('trucksFiltered().length'); ok(txt === 10, 'filters and counts are not touched (' + txt + ')');
   ok(ev('S.stat.map(x=>x.n).join()') === 'Active' && ev('DB.trucks.every(x=>x.status==="s1")'), 'the statuses of the trucks are not touched');
+
+  /* ---------------- the Samsara Overview: a paired gateway keeps a truck active, whatever the last signal ---------------- */
+  { const flags = Object.fromEntries((await H.q("SELECT id, data->>'sgw' AS g FROM records WHERE coll='trucks'")).rows.map(x => [x.id, x.g]));
+    ok(['t401', 't406', 't408'].every(id => flags[id] === '1') && ['t402', 't403', 't407', 't500'].every(id => flags[id] === '0') && flags.t404 == null && flags.t405 == null && flags.t501 == null, 'the sync keeps it on each truck: 1 with a gateway, 0 without; nothing on trucks that are not linked or are archived (' + JSON.stringify(flags) + ')'); }
+  ok(ev('LIVE.ok') === true && ev('JSON.stringify(LIVE.pair)') === JSON.stringify({ t401: 1, t402: 0, t403: 0, t406: 1, t407: 0, t408: 1, t500: 0 }), 'Samsara\'s live answer says the same, fresh every time the page asks (' + ev('JSON.stringify(LIVE.pair)') + ')');
+  ok(ev('DB.trucks.every(x=>!x.tsid||pmPair(x)!==-1||x.archived)'), 'so the page always knows for a linked truck');
+  ok(/Samsara Overview/.test(tip('#c', card('t402'))) && /20 days/.test(tip('#c', card('t402'))), 'the hover says why: "Not in the Samsara Overview (no gateway) · no signal for 20 days" (' + tip('#c', card('t402')) + ')');
+  await redraw('LIVE.pair=Object.assign({},LIVE.pair,{t408:0}); page()', 400);
+  ok(mark('#c', card('t408')), 'the gateway is taken off 408 (Samsara says so): it is marked');
+  await redraw('LIVE.pair=Object.assign({},LIVE.pair,{t408:1}); page()', 400);
+  ok(!mark('#c', card('t408')), 'a gateway is paired again: the mark is gone');
+  await redraw('LIVE.pair=Object.assign({},LIVE.pair,{t402:1}); page()', 400);
+  ok(!mark('#c', card('t402')) && mark('#c', card('t403')) && ev('DB.trucks.filter(x=>!x.archived&&pmOldTr(x)).map(x=>x.num).sort().join()') === '403,407,500', 'a gateway is paired on 402 (a new truck, or an inactive one that is active again): it is active at once, the rest stay (' + ev('DB.trucks.filter(x=>!x.archived&&pmOldTr(x)).map(x=>x.num).sort().join()') + ')');
+  await redraw('LIVE.pair=Object.assign({},LIVE.pair,{t402:0}); page()', 400);
+  ev('(()=>{const x=DB.trucks.find(y=>y.id==="t403");x.sgw=undefined;delete LIVE.pair.t403})()'); await redraw('page()', 400);
+  ok(!mark('#c', card('t403')), 'when nobody has said (no stored answer, none live) a truck counts as active: it is never marked without proof');
+  ev('DB.trucks.find(y=>y.id==="t403").sgw=0'); await redraw('LIVE.pair=Object.assign({},LIVE.pair,{t403:0}); page()', 400);
+  ok(mark('#c', card('t403')), 'and marked again once it is said');
 
   /* ---------------- Samsara's live answer ---------------- */
   await redraw('LIVE.by["t407"]={id:"t407",lat:41,lng:-88,at:"' + ago(5 * 60e3) + '",mi:300000,miAt:"' + ago(5 * 60e3) + '",miSrc:"obd"}; liveTags()', 500);

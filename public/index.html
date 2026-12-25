@@ -3754,7 +3754,7 @@ sv_title:["Vehicles in Samsara","Samsara’dagi mashinalar","Машины в Sam
 sv_sub:["{0} vehicles · {1} not on the site yet","{0} ta mashina · {1} tasi saytda yo‘q","{0} машин · {1} ещё нет на сайте"],sv_in:["On the site · #{0}","Saytda · #{0}","На сайте · #{0}"],sv_addn:["Add {0} trucks","{0} ta truck qo‘shish","Добавить {0} грузовиков"],
 sv_added:["{0} trucks added","{0} ta truck qo‘shildi","Добавлено грузовиков: {0}"],sv_all:["Select all new","Hamma yangilarini tanlash","Выбрать все новые"],sv_noco:["Pick a company for every truck you add.","Qo‘shiladigan har bir truck uchun kompaniya tanlang.","Выберите компанию для каждого грузовика."],
 sm_run:["Pulling mileage from Samsara…","Samsara’dan probeg olinmoqda…","Получаем пробег из Samsara…"],sm_done:["Mileage updated on {0} trucks · {1} not matched","{0} ta truck probegi yangilandi · {1} tasi mos kelmadi","Пробег обновлён у {0} грузовиков · {1} без совпадения"],
-sm_auto:["Pulled automatically every hour, 6 am – 8 pm (company time zone).","Har soatda avtomatik olinadi, 6:00 – 20:00 (kompaniya vaqti).","Подтягивается автоматически каждый час, 6:00–20:00 (время компании)."],
+sm_auto:["Pulled automatically every hour, 6 am – 8 pm (company time zone). The same check reads the Samsara Overview: a truck with a gateway there is active, even when it is parked.","Har soatda avtomatik olinadi, 6:00 – 20:00 (kompaniya vaqti). Shu tekshiruv Samsara Overview’ni ham o‘qiydi: u yerda gateway’i bor truck faol hisoblanadi, to‘xtab turgan bo‘lsa ham.","Подтягивается автоматически каждый час, 6:00–20:00 (время компании). Той же проверкой читается Overview Samsara: грузовик со шлюзом там считается активным, даже если стоит на месте."],
 tf_none:["Nothing found in Samsara for “{0}”.","Samsara’da “{0}” topilmadi.","В Samsara ничего не найдено по «{0}»."],tf_filled:["Filled from Samsara: {0}","Samsara’dan to‘ldirildi: {0}","Заполнено из Samsara: {0}"],tf_q:["Type a unit number or VIN first.","Avval unit raqami yoki VIN yozing.","Сначала введите номер юнита или VIN."],
 vr_load:["Loading safety events from Samsara…","Samsara’dan safety hodisalari yuklanmoqda…","Загружаем события безопасности из Samsara…"],vr_none:["No safety events in this period.","Bu davrda safety hodisasi yo‘q.","В этом периоде нет событий."],
 vr_time:["Time","Vaqt","Время"],vr_unit:["Truck","Truck","Грузовик"],vr_drv:["Driver","Haydovchi","Водитель"],vr_ev:["Event","Hodisa","Событие"],vr_loc:["Where","Qayerda","Где"],vr_vid:["Video","Video","Видео"],vr_total:["{0} events","{0} ta hodisa","{0} событий"],vr_map:["Map","Xarita","Карта"],v_long:["Pick at most 31 days.","Ko‘pi bilan 31 kun tanlang.","Не больше 31 дня."]
@@ -3800,7 +3800,7 @@ A.syncV=async()=>{if(typeof SERVER=="undefined"||!SERVER){toast(t("srv"),"er");r
 A.syncM=async el=>{if(typeof SERVER=="undefined"||!SERVER){toast(t("srv"),"er");return}if(el)el.disabled=true;toast(t("sm_run"));
  const r=await api("POST","/api/telem/sync-miles",{});if(el)el.disabled=false;
  if(r.s!=200||!r.j){toast(t(r.s==403?"pacc_deny":"sv_off"),"er");return false}if(!r.j.accounts){toast(t("sa_noacc"),"er");return false}
- if(r.j.errors&&r.j.errors.length)toast(r.j.errors.map(e=>e.acc+": "+tlErr(e.err)).join(" · "),"er");else toast(t("sm_done",r.j.updated,r.j.unmatched));
+ if(r.j.errors&&r.j.errors.length)toast(r.j.errors.map(e=>e.acc+": "+tlErr(e.err)).join(" · "),"er");else toast(r.j.paired!=null?t("sm_done2",r.j.updated,r.j.unmatched,r.j.paired,r.j.unpaired):t("sm_done",r.j.updated,r.j.unmatched));
  if(typeof PULL=="function")await PULL(true)};
 A.syncAll=async el=>{if(await A.syncM(el)!==false)A.syncV()};
 /* ---- Add truck: Find at Samsara fills the form ---- */
@@ -5173,7 +5173,7 @@ document.head.insertAdjacentHTML("beforeend",`<style id="p1css">.sc.z{opacity:.5
 @media(max-width:600px){.tg[data-a],button.tg{min-height:36px}}</style>`);
 
 /* ===== Phase 2A: live position of every truck (card, table, Trucks -> Map), mileage freshness ===== */
-const LIVE={by:{},at:0,busy:false,ok:false,errs:0};
+const LIVE={by:{},pair:{},at:0,busy:false,ok:false,errs:0};
 const LV_PL=/([^,]+),\s*([A-Z]{2})(?:,?\s*\d{5}(?:-\d{4})?)?\s*(?:,\s*(?:USA|United States))?\s*$/;
 const lvPlace=s0=>{const x=String(s0||"").trim();if(!x)return "";const m=x.match(LV_PL);return m?m[1].trim()+", "+m[2]:x.replace(/,?\s*(?:USA|United States)\s*$/,"")};
 /* the newest of the live answer (this page, in memory only) and the last hourly sync stored on the truck */
@@ -5197,7 +5197,7 @@ function liveLoad(force){
  if(!force&&Date.now()-LIVE.at<40e3)return;
  LIVE.busy=true;trMapNote();
  api("GET","/api/telem/live",undefined,30000).then(r=>{LIVE.busy=false;LIVE.at=Date.now();
-  if(r.s==200&&r.j&&Array.isArray(r.j.trucks)){const by={};r.j.trucks.forEach(x=>{if(x&&x.id)by[x.id]=x});(Array.isArray(r.j.trailers)?r.j.trailers:[]).forEach(x=>{if(x&&x.id)by[x.id]=x});LIVE.by=by;LIVE.ok=true;LIVE.errs=(r.j.errors||[]).length}
+  if(r.s==200&&r.j&&Array.isArray(r.j.trucks)){const by={};r.j.trucks.forEach(x=>{if(x&&x.id)by[x.id]=x});(Array.isArray(r.j.trailers)?r.j.trailers:[]).forEach(x=>{if(x&&x.id)by[x.id]=x});LIVE.by=by;LIVE.pair=r.j.pair&&typeof r.j.pair=="object"?r.j.pair:{};LIVE.ok=true;LIVE.errs=(r.j.errors||[]).length}
   liveTags();trMapDraw();try{if($("#vtk"))vnTkRender()}catch(e){}})}
 setInterval(()=>{if(V=="trucks"&&document.visibilityState=="visible")liveLoad()},30e3);
 /* mileage: when was it read (tooltip) and a faded number when it is older than a day */
@@ -10080,21 +10080,24 @@ setInterval(()=>{if(V=="pm"&&document.visibilityState=="visible"){try{liveLoad()
 /* ===== v6:pm3 — PM service: the trucks Samsara still hears from are the work list; the ones it has not heard from for a week are folded under them ===== */
 Object.assign(D,{
  pm_old_h:["Trucks that aren’t active","Faol bo‘lmagan truck’lar","Неактивные траки"],
- pm_old_s:["No signal from Samsara for 7+ days — they are not counted above.","Samsara’dan 7+ kundan beri signal yo‘q — yuqoridagi hisobga kirmaydi.","От Samsara нет сигнала 7+ дней — в подсчёт выше они не входят."],
+ pm_old_s:["Not in the Samsara Overview (no gateway paired) and no signal for 7+ days — they are not counted above.","Samsara Overview’da yo‘q (gateway ulanmagan) va 7+ kundan beri signal yo‘q — yuqoridagi hisobga kirmaydi.","Нет в Overview Samsara (шлюз не подключён) и нет сигнала 7+ дней — в подсчёт выше они не входят."],
  pm_old_show:["Show these trucks","Bu truck’larni ko‘rsatish","Показать эти траки"],
  pm_old_hide:["Hide these trucks","Bu truck’larni yashirish","Скрыть эти траки"],
  pm_none_act:["No active trucks right now — see below.","Hozir faol truck yo‘q — pastga qarang.","Сейчас нет активных траков — смотрите ниже."]});
-/* active = Samsara has told us something about the truck within a week (the rule Video Library uses). Nothing known yet counts as active: a truck is never moved out of sight without proof. */
+/* A truck is one of the fleet while Samsara's Overview has it: the vehicle has a gateway paired (live answer: pair, else the last hourly sync: sgw) — a truck parked or unplugged for weeks is still one of them.
+   Not active = Samsara says no gateway is paired AND it has not been heard from for a week (the week is the grace for a gateway that is being moved). Nothing known yet counts as active: a truck is never moved out of sight without proof. */
 const PM_OLD=7*864e5;
 function pmSeen(tr){
  const lv=LIVE.by[tr.id];
  return Math.max(0,...[lv&&lv.at,lv&&lv.miAt,tr.seenAt].map(x=>Date.parse(x||"")).filter(isFinite));
 }
-function pmOldTr(tr){
+const pmPair=tr=>{const p=LIVE.pair&&LIVE.pair[tr.id];return p===0||p===1?p:tr.sgw===0||tr.sgw===1?tr.sgw:-1};
+function pmQuietTr(tr){
  if(!tr||!tr.tsid||!(SAMN>0)||!modOn("vlib"))return false;
  const seen=pmSeen(tr);
  return seen>0&&Date.now()-seen>PM_OLD;
 }
+function pmOldTr(tr){return pmQuietTr(tr)&&pmPair(tr)===0}
 const pmOld=r=>!!r&&!!r.auto&&pmOldTr(r.tr);
 A.pmInact=()=>{sv("tf2_pmold",ld("tf2_pmold","")=="1"?"":"1");page()};
 /* <<< v6:pm3 */
@@ -10102,7 +10105,8 @@ A.pmInact=()=>{sv("tf2_pmold",ld("tf2_pmold","")=="1"?"":"1");page()};
 /* ===== v6:ia — a truck that Samsara has not heard from for a week says "Inactive" wherever its number is shown (the rule of the PM list) ===== */
 Object.assign(D,{
  ia_t:["Inactive","Faol emas","Неактивен"],
- ia_tip:["No signal from Samsara for {0} days","Samsara’dan {0} kundan beri signal yo‘q","От Samsara нет сигнала {0} дн."]});
+ sm_done2:["Mileage updated on {0} trucks · {1} not matched · Overview: {2} with a gateway, {3} without","{0} ta truck probegi yangilandi · {1} tasi mos kelmadi · Overview: {2} tasida gateway bor, {3} tasida yo‘q","Пробег обновлён у {0} грузовиков · {1} без совпадения · Overview: шлюз у {2}, без шлюза {3}"],
+ ia_tip:["Not in the Samsara Overview (no gateway) · no signal for {0} days","Samsara Overview’da yo‘q (gateway ulanmagan) · {0} kundan beri signal yo‘q","Нет в Overview Samsara (шлюз не подключён) · нет сигнала {0} дн."]});
 /* the mark itself; and an invisible marker that templates put where the mark goes (it is turned into the mark after the page is drawn, so it follows live answers) */
 const iaPill=(tr,auto)=>{if(!tr||!pmOldTr(tr))return"";const d=Math.floor((Date.now()-pmSeen(tr))/864e5);return `<span class="inact"${auto?' data-iab="1"':""} title="${esc(t("ia_tip",d))}">${esc(t("ia_t"))}</span>`};
 const iaM=tr=>tr&&tr.id?`<span data-iat="${esc(tr.id)}" style="display:none"></span>`:"";
@@ -10112,7 +10116,9 @@ function inactTags(root){
  root.querySelectorAll(".inact[data-iab]").forEach(e=>e.remove());
  root.querySelectorAll("[data-iah]").forEach(e=>e.removeAttribute("data-iah"));
  if(!(SAMN>0)||!DB||!Array.isArray(DB.trucks))return;
- const Q=DB.trucks.filter(x=>!x.archived&&pmOldTr(x));
+ const Q=[];let maybe=false;
+ DB.trucks.forEach(x=>{if(x.archived||!pmQuietTr(x))return;maybe=true;if(pmPair(x)===0)Q.push(x)});
+ if(maybe)try{liveLoad()}catch(e){}
  if(!Q.length)return;
  const qid=new Map(Q.map(x=>[x.id,x])),cnt=new Map(),key=n=>String(n==null?"":n).trim().toLowerCase();
  DB.trucks.forEach(x=>{if(x.archived)return;const k=key(x.num);if(k)cnt.set(k,(cnt.get(k)||0)+1)});
@@ -10138,7 +10144,6 @@ function inactTags(root){
   if(!el.dataset.iat&&(el.querySelector("[data-iat]")||el.querySelector(".inact")))return;
   const tr=who(el);if(!tr)return;const at=spot(el,tr);if(!at)return;
   el.dataset.iah="1";at.insertAdjacentHTML(at.tagName=="B"?"beforeend":"afterend",iaPill(tr,1))});
- try{liveLoad()}catch(e){}
 }
 /* the marks follow the answers from Samsara and the windows that open over the page */
 {const _f=liveTags;liveTags=function(){const r=_f.apply(this,arguments);try{["#c","#dr","#md","#bellp"].forEach(q=>inactTags($(q)))}catch(e){}return r}}
