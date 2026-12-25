@@ -100,7 +100,7 @@ global.fetch = async (u, o = {}) => {
   { const nS = () => CALLS.filter(c => c.p === '/fleet/vehicles/stats').length, n0 = nS();
     r = await call('GET', '/api/telem/live');
     ok(r.s === 200 && r.j.accounts === 1 && r.j.trucks.length === 1 && r.j.trucks[0].id === 't1' && r.j.trucks[0].sp === 61 && Math.abs(r.j.trucks[0].lat - 32.713378906) < 1e-9 && r.j.trucks[0].loc === 'I 20, Terrell, TX, 75160' && !!r.j.trucks[0].at, 'live positions: the matched truck with place, speed and time');
-    ok(nS() === n0 + 1 && CALLS.filter(c => c.p === '/fleet/vehicles/stats').pop().q.types === 'gps' && !CALLS.filter(c => c.p === '/fleet/vehicles/stats').pop().q.vehicleIds, 'live positions: one Samsara request for the whole account (gps only)');
+    ok(nS() === n0 + 1 && CALLS.filter(c => c.p === '/fleet/vehicles/stats').pop().q.types === 'gps,obdOdometerMeters,gpsOdometerMeters' && !CALLS.filter(c => c.p === '/fleet/vehicles/stats').pop().q.vehicleIds, 'live positions: one Samsara request for the whole account (position and odometer together, three kinds at most)');
     const n1 = CALLS.length; r = await call('GET', '/api/telem/live'); ok(r.s === 200 && r.j.trucks.length === 1 && CALLS.length === n1, 'live positions: shared for 30 seconds (Samsara not asked again)'); }
   await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: 't5', d: { id: 't5', num: '5', company: 'c1' } }] });
   { const n0 = CALLS.length; r = await call('GET', '/api/sam/truck-info?truck=t1');

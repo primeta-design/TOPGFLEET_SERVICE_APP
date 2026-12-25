@@ -4359,7 +4359,7 @@ const snSend=(kind,stk,text,aud,co)=>{closeMd();toast(t("pt_now_go"));api("POST"
 /* ===== PM Service: when each truck is due its PM (oil change), company by company — Manual (no Samsara: the mileage is asked) / Auto (Samsara mileage) ===== */
 Object.assign(D,{g_pm:["PM","PM","ТО"],pm:["PM Service","PM Service","Сервис ТО"],pmres:["PM bot messages","PM bot xabarlari","Сообщения бота ТО"],pm_man:["Without Samsara","Samsara’siz","Без Samsara"],pm_auto:["With Samsara","Samsara’li","С Samsara"],
  pm_man_s:["Trucks without Samsara: their mileage does not update by itself — ask the driver (PM bot messages) or write it here.","Samsara’siz trucklar: mileage o‘zi yangilanmaydi — driverdan so‘raladi (PM bot xabarlari) yoki shu yerda yoziladi.","Без Samsara: пробег не обновляется сам — спросите водителя или впишите здесь."],
- pm_auto_s:["Trucks with Samsara: the current mileage comes by itself. Only the PM done (mileage and date) is written here.","Samsara’li trucklar: joriy mileage o‘zi keladi. Bu yerda faqat qilingan PM (mileage va sana) yoziladi.","С Samsara: пробег приходит сам. Здесь пишется только сделанный ТО."],
+ pm_auto_s:["Trucks with Samsara: the current mileage comes by itself from Samsara — the same reading as in Video Library — and “Last update” is when Samsara read it. Only the PM done (mileage and date) is written here.","Samsara’li trucklar: joriy mileage Samsara’dan o‘zi keladi (Video Library’dagi bilan bir xil), “Last update” esa Samsara uni qachon o‘qigani. Bu yerda faqat qilingan PM (mileage va sana) yoziladi.","С Samsara: пробег приходит сам из Samsara — тот же, что в Video Library, а «Last update» — когда Samsara его прочитала. Здесь пишется только сделанный ТО."],
  pm_no:["#","#","#"],pm_unit:["Unit","Unit","Юнит"],pm_st:["Status","Status","Статус"],pm_make:["Brand","Brand","Марка"],pm_year:["Year","Year","Год"],pm_vin:["VIN","VIN","VIN"],pm_plate:["Plate number","Plate number","Номер"],pm_cur:["Current mileage","Current mileage","Текущий пробег"],pm_last:["Last PM mileage","Last PM mileage","Пробег на ТО"],pm_int:["PM interval","PM interval","Интервал"],pm_next:["Next PM mileage","Next PM mileage","Следующий ТО"],pm_left:["Mileage left","Mileage left","Осталось"],pm_date:["Last PM date","Last PM date","Дата ТО"],pm_pst:["PM status","PM status","Статус ТО"],pm_upd:["Last update","Last update","Обновлено"],pm_notes:["Notes","Notes","Заметки"],
  pm_good:["OK","OK","OK"],pm_urg:["Due soon","Yaqinlashgan","Скоро срок"],pm_overd:["Overdue","Muddati o‘tgan","Просрочено"],pm_nod:["No data","Ma’lumot yo‘q","Нет данных"],pm_trucks:["Trucks","Trucks","Грузовики"],pm_all:["All","Hammasi","Все"],pm_edit:["PM service","PM service","ТО"],pm_save:["Save","Saqlash","Сохранить"],
  pm_f_cur:["Current mileage","Joriy mileage","Текущий пробег"],pm_f_last:["PM done at (mileage)","PM qilingan mileage","ТО сделан на пробеге"],pm_f_date:["PM date","PM sanasi","Дата ТО"],pm_f_int:["PM interval (miles)","PM interval (mil)","Интервал (мили)"],pm_f_int_h:["25,000 by default; change it for this truck if needed.","Odatda 25,000; kerak bo‘lsa shu truck uchun o‘zgartiring.","По умолчанию 25 000."],pm_f_auto:["The current mileage comes from Samsara: {0} mi.","Joriy mileage Samsara’dan keladi: {0} mi.","Пробег из Samsara: {0} mi."],
@@ -4375,8 +4375,24 @@ const pmPlan=tr=>(DB.plans||[]).find(p=>p.truck==tr.id&&p.pm);
 // Auto trucks: Samsara's odometer can differ from the truck's dashboard. "From truck dash" keeps the difference (off = dash − Samsara, asked once);
 // after that the dash mileage = Samsara + off, so it grows exactly as Samsara grows, and the PM is counted on it.
 const pmDash=(tr,p)=>!!(tr.tsid&&p&&p.src=="dash"&&p.off!==""&&p.off!=null&&isFinite(+p.off));
-function pmRow(tr){const p=pmPlan(tr),sam=tr.miles!==""&&tr.miles!=null&&isFinite(+tr.miles)?+tr.miles:null,dash=pmDash(tr,p),cur=sam==null?null:dash?sam+ +p.off:sam,int=p&&+p.everyMi||25000,last=p&&p.lastMi!==""&&p.lastMi!=null&&isFinite(+p.lastMi)?+p.lastMi:null,next=last!=null?last+int:null,left=next!=null&&cur!=null?next-cur:null;
- return {tr,p,cur,sam,dash,int,last,next,left,date:p&&p.lastDate||"",st:left==null?"none":left<0?"over":left<=3000?"urg":"ok",auto:!!tr.tsid}}
+/* a Samsara truck's reading: the newest of the live answer (this page, in memory only — the very reading Video Library shows) and the last sync stored on the truck */
+function pmMi(tr){
+ const lv=tr.tsid?LIVE.by[tr.id]:null,has=tr.miles!==""&&tr.miles!=null&&isFinite(+tr.miles),sa=has?Date.parse(tr.miAt||"")||0:0,la=lv&&lv.mi!=null&&isFinite(+lv.mi)?Date.parse(lv.miAt||"")||1:0;
+ if(la&&(!has||la>=sa))return {mi:+lv.mi,at:lv.miAt||"",src:lv.miSrc||"",live:true};
+ return {mi:has?+tr.miles:null,at:tr.miAt||"",src:tr.miSrc||"",live:false};
+}
+/* the "Last update" of a PM row: a Samsara truck shows when Samsara read the odometer, like Video Library ("3h ago"; older than two days also the day); the exact time and where the odometer comes from are on hover.
+   A truck without Samsara keeps the day the mileage was written. */
+function pmUpd(r){
+ if(!r.auto)return r.at?esc(fd(String(r.at).slice(0,10))):"–";
+ const at=Date.parse(r.at||"");
+ if(!at)return `<span title="${esc(t(r.sam!=null?"mi_unk":"pm_nosam"))}">–</span>`;
+ const dt=new Date(at).toLocaleString(LOC[S.lang],{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"}),days=Math.floor((Date.now()-at)/864e5),ago=t("vl_ago",agoTxt(at)),old=days>=3,
+  txt=Date.now()-at>=2*864e5?new Date(at).toLocaleDateString(LOC[S.lang],{month:"short",day:"numeric",year:"numeric"})+" · "+ago:ago;
+ return `<span${old?` style="color:var(--am)"`:""} title="${esc([dt,r.src?t("pm_src_"+r.src):"",old?t("pm_old",days):""].filter(Boolean).join(" · "))}">${esc(txt)}</span>`;
+}
+function pmRow(tr){const p=pmPlan(tr),mi=pmMi(tr),sam=mi.mi,dash=pmDash(tr,p),cur=sam==null?null:dash?sam+ +p.off:sam,int=p&&+p.everyMi||25000,last=p&&p.lastMi!==""&&p.lastMi!=null&&isFinite(+p.lastMi)?+p.lastMi:null,next=last!=null?last+int:null,left=next!=null&&cur!=null?next-cur:null;
+ return {tr,p,cur,sam,dash,int,last,next,left,date:p&&p.lastDate||"",st:left==null?"none":left<0?"over":left<=3000?"urg":"ok",auto:!!tr.tsid,at:mi.at,src:mi.src,live:mi.live}}
 const PM_ST={ok:["pm_good","var(--gn)"],urg:["pm_urg","var(--am)"],over:["pm_overd","var(--rd)"],none:["pm_nod","var(--mu)"]};
 const pmBadge=st=>{const[l,c]=PM_ST[st];return `<span class="pmb" style="color:${c};border-color:${c};background:color-mix(in srgb,${c} 14%,transparent)">${t(l)}</span>`};
 const pmS=()=>PG.pm||(PG.pm={tab:ld("tf2_pmtab","manual"),q:"",f:""});
@@ -4386,7 +4402,7 @@ function pmGroups(rows){const by={};rows.forEach(r=>{const k=r.tr.company||"";(b
 PAGES.pm=()=>{const s=pmS(),all=DB.trucks.filter(x=>!x.archived).map(pmRow),tab=s.tab=="auto"?"auto":"manual",inTab=all.filter(r=>tab=="auto"?r.auto:!r.auto),q=s.q.trim().toLowerCase(),
  L=inTab.filter(r=>(!s.f||r.st==s.f)&&(!q||[r.tr.num,r.tr.vin,r.tr.plate,r.tr.make].join(" ").toLowerCase().includes(q))),cnt=k=>inTab.filter(r=>r.st==k).length,G=pmGroups(L),ed=typeof pageMode!="function"||pageMode("pm")=="edit";
  const COL=pmCol(),th=[["pm_no"],["pm_unit"],["pm_st"],["pm_cur",1],["pm_last",1],["pm_int",1],["pm_next",1],["pm_left",1],["pm_date"],["pm_pst"],["pm_upd"],["pm_notes"]];
- const row=(r,i)=>{const st=statOf(r.tr.status);return `<tr class="rw"><td class="mu">${i+1}</td><td><b class="pmu" data-a="tvOpen" data-id="${r.tr.id}" title="${esc(r.tr.num)}">${esc(r.tr.num)}</b></td><td>${st?tag(st.n,st.c):""}</td><td class="pmn">${nfm(r.cur)}${r.dash?`<div class="mu" style="font-size:calc(10.5px*var(--fz,1));font-weight:500" title="${esc(t("pm_dash_t"))}">${t("pm_dash_s",nfm(r.sam))}</div>`:""}</td><td class="pmn">${nfm(r.last)}</td><td class="pmn">${nfm(r.int)}</td><td class="pmn">${nfm(r.next)}</td><td class="pmn" style="font-weight:700;color:${r.st=="over"?"var(--rd)":r.st=="urg"?"var(--am)":"inherit"}">${r.left==null?"–":(r.left<0?"−":"")+nfm(Math.abs(r.left))}</td><td>${r.date?esc(fd(r.date)):"–"}</td><td>${pmBadge(r.st)}</td><td class="mu" style="white-space:nowrap">${r.tr.miAt?esc(fd(String(r.tr.miAt).slice(0,10))):"–"}</td><td class="pmnote">${esc((r.p&&r.p.note)||"")}</td>
+ const row=(r,i)=>{const st=statOf(r.tr.status);return `<tr class="rw"><td class="mu">${i+1}</td><td><b class="pmu" data-a="tvOpen" data-id="${r.tr.id}" title="${esc(r.tr.num)}">${esc(r.tr.num)}</b></td><td>${st?tag(st.n,st.c):""}</td><td class="pmn">${nfm(r.cur)}${r.dash?`<div class="mu" style="font-size:calc(10.5px*var(--fz,1));font-weight:500" title="${esc(t("pm_dash_t"))}">${t("pm_dash_s",nfm(r.sam))}</div>`:""}</td><td class="pmn">${nfm(r.last)}</td><td class="pmn">${nfm(r.int)}</td><td class="pmn">${nfm(r.next)}</td><td class="pmn" style="font-weight:700;color:${r.st=="over"?"var(--rd)":r.st=="urg"?"var(--am)":"inherit"}">${r.left==null?"–":(r.left<0?"−":"")+nfm(Math.abs(r.left))}</td><td>${r.date?esc(fd(r.date)):"–"}</td><td>${pmBadge(r.st)}</td><td class="mu" style="white-space:nowrap">${pmUpd(r)}</td><td class="pmnote">${esc((r.p&&r.p.note)||"")}</td>
 <td style="text-align:right">${ed?`<button class="b bs" data-a="pmEdit" data-id="${r.tr.id}" title="${esc(t("pm_edit"))}" aria-label="${esc(t("pm_edit"))}">${ic("pen",13)}<span class="pmbl"> ${t("pm_edit")}</span></button>`:""}</td></tr>`};
  return `<div class="pg w"><div class="row" style="margin:4px 0 12px;flex-wrap:wrap;gap:10px"><h1 style="margin:0;font-size:calc(20px*var(--fz,1));flex:1">${t("pm")}</h1>${typeof pageMode!="function"||pageMode("pm")=="edit"?`<button class="b" data-a="pmBulk">${ic("pen",14)} ${t("pmb_b")}</button>`:""}${pmWarnBtn()}${expBtn("pmexp",[["pmCsv",ic("dl",14)+" CSV"],["pmPdf",ic("file",14)+" "+t("exp_pdf")]])}</div>
 <div class="row" style="margin-bottom:10px"><div class="tabs">${[["manual","pm_man"],["auto","pm_auto"]].map(([v,l])=>`<button class="tb ${tab==v?"on":""}" data-a="pmTab" data-v="${v}">${t(l)} <span class="tg">${all.filter(r=>v=="auto"?r.auto:!r.auto).length}</span></button>`).join("")}</div></div>
@@ -4417,7 +4433,7 @@ const pmAllRows=()=>DB.trucks.filter(x=>!x.archived).map(pmRow);
 /* the PM exports and the bulk window run from a click, where DB holds every company: they follow the picker at the top (one company, a team, or all) by taking their trucks inside scoped(), like the page draws */
 const pmScope=()=>{const c=curSel();return c=="all"?"":c.slice(0,2)=="t:"?(teamOf(c.slice(2))||{}).n||"":(compOf(c)||{}).n||""},pmScoped=()=>scoped(()=>pmGroups(pmAllRows()));
 A.pmCsv=()=>{const q=v=>`"${String(v==null?"":v).replace(/"/g,'""')}"`,L=[["Company","Type","Unit","Status","Brand","Year","VIN","Plate","Current mileage","Samsara mileage","Last PM mileage","PM interval","Next PM mileage","Mileage left","Last PM date","PM status","Last update","Notes"].map(q).join(",")];
- pmScoped().forEach(g=>g.rows.forEach(r=>L.push([g.n,r.auto?"Auto":"Manual",r.tr.num,(statOf(r.tr.status)||{}).n||"",r.tr.make||"",r.tr.year||"",r.tr.vin||"",r.tr.plate||"",r.cur??"",r.auto?(r.sam??""):"",r.last??"",r.int,r.next??"",r.left??"",r.date,t(PM_ST[r.st][0]),String(r.tr.miAt||"").slice(0,10),(r.p&&r.p.note)||""].map(q).join(","))));
+ pmScoped().forEach(g=>g.rows.forEach(r=>L.push([g.n,r.auto?"Auto":"Manual",r.tr.num,(statOf(r.tr.status)||{}).n||"",r.tr.make||"",r.tr.year||"",r.tr.vin||"",r.tr.plate||"",r.cur??"",r.auto?(r.sam??""):"",r.last??"",r.int,r.next??"",r.left??"",r.date,t(PM_ST[r.st][0]),String(r.at||"").slice(0,10),(r.p&&r.p.note)||""].map(q).join(","))));
  const b=new Blob(["﻿"+L.join("\n")],{type:"text/csv"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`PM_${(pmScope()||"all").replace(/\W+/g,"_")}_${today()}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
 A.pmPdf=()=>{const G=pmScoped();if(!G.length)return toast(t("pm_none"),"er");saveBlob(`PM-report-${(pmScope()||"all").replace(/\W+/g,"_")}-${today()}.pdf`,pmPdf(G,pmScope()),"application/pdf")};
 // the PDF: like the PTI / invoice reports — all companies first, then each company from a new page: the trucks by mileage left (overdue first)
@@ -10036,5 +10052,20 @@ const aiTog=(el,key,yes,no)=>{const A0=PG.aiA;if(!A0)return;const id=el.dataset.
 A.aiScanTog=el=>aiTog(el,"scanUsers","aq_sc_y","aq_sc_n");
 A.aiChkTog=el=>aiTog(el,"chkUsers","aq_ck_y","aq_ck_n");
 /* <<< v6:ai3 */
+/* >>> v6:pm2 */
+/* ===== v6:pm2 — PM service shows what Samsara reports now: the live reading (like Video Library) and when Samsara read it ===== */
+Object.assign(D,{
+ pm_src_obd:["Odometer from the engine (OBD)","Dvigatel odometri (OBD)","Одометр двигателя (OBD)"],
+ pm_src_gps:["Odometer from GPS","GPS odometri","Одометр по GPS"],
+ pm_old:["Samsara has not sent a new mileage for {0} days","Samsara {0} kundan beri yangi mileage yubormadi","Samsara не присылает пробег уже {0} дн."],
+ pm_nosam:["Samsara has not sent a mileage for this truck","Samsara bu truck uchun mileage yubormagan","Samsara не прислала пробег для этого трака"]});
+/* the PM page asks for the live answer when it opens (and every 40 seconds while it is open) and redraws itself only when a mileage or its time changed — never while somebody is typing */
+const pmSig=()=>DB.trucks.filter(x=>!x.archived&&x.tsid).map(x=>{const m=pmMi(x);return x.id+":"+m.mi+":"+m.at}).join("|");
+function pmLiveSync(){if(V!="pm")return;const g=pmSig();if(g===PG.pmSig)return;const ae=document.activeElement;if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))return;page()}
+const pmAfter=()=>{if(V!="pm")return;PG.pmSig=pmSig();try{liveLoad()}catch(e){}};
+{const _f=PAGES.pm;PAGES.pm=function(){PG.after=pmAfter;return _f.apply(this,arguments)}}
+{const _f=liveTags;liveTags=function(){const r=_f.apply(this,arguments);try{pmLiveSync()}catch(e){}return r}}
+setInterval(()=>{if(V=="pm"&&document.visibilityState=="visible"){try{liveLoad()}catch(e){}}},40e3);
+/* <<< v6:pm2 */
 boot();
 </script></body></html>
