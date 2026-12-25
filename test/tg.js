@@ -170,15 +170,16 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
     await call('POST', '/api/sync', { kv: { tg: { ...tg0, work: '-100405' } } }); SENT.length = 0; r = await call('POST', '/api/tg/test');
     const l = (r.j.results || []).find(x => x.group === 'workers'); ok(l && l.ok === false && /not in this chat/.test(l.error) && !SENT.some(x => x.m === 'sendMessage' && String(x.b.chat_id) === '-100405'), 'a group the bot has left is reported, and nothing is posted there');
     r = await call('POST', '/api/sync', { kv: { tg: tg0 } }); ok(r.s === 200, 'telegram settings put back'); }
-  SENT.length = 0; r = await call('POST', '/api/tg/send-now'); ok(r.s === 200 && r.j.ok && SENT.some(x => x.b.chat_id === '-100888' && /High priority/.test(x.b.text)), 'send-now posts the High list to workers group');
+  SENT.length = 0; r = await call('POST', '/api/tg/send-now'); ok(r.s === 200 && r.j.ok && SENT.some(x => x.b.chat_id === '-100888' && /Open issues — All companies · \d+/.test(x.b.text) && x.b.text.includes('🔴 <a href="http://localhost:' + port + '/issue/i1">4382 brakes - squealing</a>')), 'send-now posts the full list of open issues (by company, every line a link) to the workers group');
   r = await call('POST', '/api/tg/reconnect'); ok(r.s === 200 && r.j.ok && SENT.some(x => x.m === 'setWebhook' && x.b.secret_token && /\/tg\/hook$/.test(x.b.url)), 'reconnect registers webhook with secret');
   // "Send the list" button of the Issues page: only what each issue is, every line a link; to the fleet-team group or to the managers group(s)
-  { const base = 'http://localhost:' + port, comps0 = [{ id: 'cM', n: 'Main', c: '#000', inv: '-100999', mgr: '-100777' }];
+  { const base = 'http://localhost:' + port, comps0 = [{ id: 'cM', n: 'Main', c: '#000', inv: '-100999', mgr: '-100777' }], SEP = '———————————————';
     const texts = (chat) => SENT.filter(x => x.m === 'sendMessage' && x.b.chat_id === chat && /issues — /.test(x.b.text || '')).map(x => x.b.text);
+    const allTo = (chat) => SENT.filter(x => x.m === 'sendMessage' && x.b.chat_id === chat).map(x => x.b.text);   // every message of a list (the later ones have no head)
     const openN = async () => ((await call('GET', '/api/state')).j.DB.issues || []).filter(x => x.status !== 'closed').length;
     await call('POST', '/api/sync', { kv: { comps: [...comps0, { id: 'cZ', n: 'Zeta Line', c: '#111', inv: '', mgr: '' }] }, upserts: [
       { c: 'trucks', id: 'tz', d: { num: '5500', status: 's1', miles: 1, company: 'cZ' } },
-      { c: 'issues', id: 'iz1', d: { title: '5500 check engine light', desc: 'SECRET-DESC', pr: 'p2', status: 'open', created: 1000 } },
+      { c: 'issues', id: 'iz1', d: { title: '5500 check engine light', desc: 'first line ok\nSECRET-DESC', pr: 'p2', status: 'open', created: 1000 } },
       { c: 'issues', id: 'iz2', d: { title: '4391 wiper <b>blade</b> & tape', pr: 'p3', status: 'open', created: 2000 } },
       { c: 'issues', id: 'iz3', d: { title: 'Shop sweep, no unit named', pr: 'p1', status: 'open', created: 3000 } },
       { c: 'issues', id: 'iz4', d: { title: '4382 closed already', pr: 'p1', status: 'closed' } }] });
@@ -187,21 +188,24 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
     const w = texts('-100888');
     ok(r.s === 200 && r.j.ok && r.j.n === N && r.j.chats === 1 && w.length === 1, 'issue list → the fleet-team group: one message, the answer counts the issues: ' + JSON.stringify(r.j));
     ok(w[0] && w[0].startsWith('📋 <b>Open issues — All companies · ' + N + '</b>'), 'its head names the scope and the count');
-    ok(w[0] && w[0].includes('<a href="' + base + '/issue/i1">4382 brakes</a> · Main') && w[0].includes('<a href="' + base + '/issue/iz1">5500 check engine light</a> · Zeta Line'), 'each issue is ONE line: its name as a link to its entry, the company after it');
-    ok(w[0] && !/SECRET-DESC|squealing/.test(w[0]) && !w[0].includes('iz4') && !w[0].includes('closed already'), 'no description and no closed issue goes out');
+    ok(w[0] && w[0].includes('<a href="' + base + '/issue/i1">4382 brakes - squealing</a>') && w[0].includes('<a href="' + base + '/issue/iz1">5500 check engine light - first line ok</a>'), 'each issue is ONE short line, “unit - what is wrong”, as a link to its entry');
+    ok(w[0] && w[0].endsWith(SEP) && w[0].includes(SEP + '\n<b>Main</b>\n') && w[0].includes(SEP + '\n<b>Zeta Line</b>\n') && w[0].includes(SEP + '\n<b>No company</b>\n') && w[0].indexOf('<b>Main</b>') < w[0].indexOf('<b>Zeta Line</b>') && w[0].indexOf('<b>Zeta Line</b>') < w[0].indexOf('<b>No company</b>'), 'by company, in the order of the Companies list: a separator, the company, its lines; the issues with no company last; a separator at the end');
+    ok(w[0] && w[0].indexOf('<b>Main</b>') < w[0].indexOf('/issue/i1"') && w[0].indexOf('/issue/i1"') < w[0].indexOf('<b>Zeta Line</b>') && w[0].indexOf('<b>Zeta Line</b>') < w[0].indexOf('/issue/iz1"') && w[0].indexOf('<b>No company</b>') < w[0].indexOf('/issue/iz3"'), 'every line sits under its own company');
+    ok(w[0] && !/SECRET-DESC/.test(w[0]) && !w[0].includes('iz4') && !w[0].includes('closed already'), 'only the first line of what is wrong goes out (the rest stays on the site); no closed issue');
     ok(w[0] && w[0].includes('4391 wiper &lt;b&gt;blade&lt;/b&gt; &amp; tape'), 'a title is escaped, it cannot break the message');
-    ok(w[0] && w[0].indexOf('/issue/i1"') < w[0].indexOf('/issue/iz1"') && w[0].indexOf('/issue/iz1"') < w[0].indexOf('/issue/iz2"') && w[0].includes('🔴 <a') && w[0].includes('🟠 <a') && w[0].includes('⚪ <a'), 'the most urgent come first (red, orange, white)');
-    ok(w[0] && /team members only/.test(w[0]) && !SENT.some(x => x.m === 'sendMessage' && x.b.chat_id === '-100777'), 'the note says only team members can open it; the managers group is not touched');
+    ok(w[0] && w[0].indexOf('/issue/i1"') < w[0].indexOf('/issue/iz2"') && w[0].includes('🔴 <a href="' + base + '/issue/i1">') && w[0].includes('🔴 <a href="' + base + '/issue/iz3">') && !w[0].includes('🟠') && !w[0].includes('⚪'), 'the most urgent come first in a company; only the High ones are marked red');
+    ok(w[0] && !/team members only/.test(w[0]) && !SENT.some(x => x.m === 'sendMessage' && x.b.chat_id === '-100777'), 'no explanations in the message; the managers group is not touched');
     // a company
     SENT.length = 0; r = await call('POST', '/api/issues/send', { scope: 'cM', to: 'work', only: 'open' });
-    ok(r.s === 200 && r.j.ok && texts('-100888').length === 1 && /Open issues — Main · /.test(texts('-100888')[0]) && texts('-100888')[0].includes('/issue/i1"') && !texts('-100888')[0].includes('/issue/iz1"') && !/ · Main</.test(texts('-100888')[0] + '<'), 'one company: only its issues, no company name after the lines: ' + JSON.stringify(r.j));
+    ok(r.s === 200 && r.j.ok && texts('-100888').length === 1 && /Open issues — Main · /.test(texts('-100888')[0]) && texts('-100888')[0].includes('/issue/i1"') && !texts('-100888')[0].includes('/issue/iz1"') && !texts('-100888')[0].includes('<b>Zeta Line</b>') && texts('-100888')[0].includes(SEP + '\n<b>Main</b>\n') && !/ · Main</.test(texts('-100888')[0] + '<'), 'one company: only its block: ' + JSON.stringify(r.j));
     // only the High ones
     SENT.length = 0; r = await call('POST', '/api/issues/send', { scope: 'all', to: 'work', only: 'hot' });
     ok(r.s === 200 && r.j.ok && /High priority issues — All companies · /.test(texts('-100888')[0]) && texts('-100888')[0].includes('/issue/iz3"') && !texts('-100888')[0].includes('/issue/iz1"'), 'only High priority: the hot ones, a different head');
     // the managers groups: each company its own, a company without a group is told, issues naming no unit go nowhere
     SENT.length = 0; r = await call('POST', '/api/issues/send', { scope: 'all', to: 'mgr' });
     ok(r.s === 200 && r.j.ok && r.j.chats === 1 && r.j.skipped.join() === 'Zeta Line' && r.j.noCo >= 1, 'managers: Main’s group gets its list, Zeta (no group) is reported, issues with no unit are not sent: ' + JSON.stringify(r.j));
-    ok(texts('-100777').length === 1 && /Open issues — Main · /.test(texts('-100777')[0]) && texts('-100777')[0].includes('/issue/i1"') && texts('-100777')[0].includes('/issue/iz2"') && !texts('-100777')[0].includes('/issue/iz1"') && !texts('-100777')[0].includes('/issue/iz3"') && texts('-100888').length === 0, 'the managers group gets only its own company’s issues; the fleet-team group nothing');
+    { const m = texts('-100777')[0] || '';
+      ok(texts('-100777').length === 1 && /^📋 <b>Open issues — \d+<\/b>\n/.test(m) && m.includes(SEP + '\n<b>Main</b>\n') && m.includes('🔴 4382 brakes - squealing') && m.includes('4391 wiper &lt;b&gt;blade&lt;/b&gt; &amp; tape') && !m.includes('<a ') && !m.includes('/issue/') && !/5500|Zeta|Shop sweep|SECRET/.test(m) && m.endsWith(SEP) && texts('-100888').length === 0, 'the managers group gets only its own company’s issues, the same lines WITHOUT links; the fleet-team group nothing'); }
     SENT.length = 0; r = await call('POST', '/api/issues/send', { scope: 'cZ', to: 'mgr' });
     ok(r.s === 200 && r.j.ok === false && r.j.error === 'no_mgr' && r.j.skipped.join() === 'Zeta Line' && !SENT.some(x => x.m === 'sendMessage'), 'a company with no managers group: nothing sent, the answer says so');
     SENT.length = 0; r = await call('POST', '/api/issues/send', { scope: 'cZ', to: 'work', only: 'hot' });
@@ -217,7 +221,7 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
     // a long list is cut into messages that fit Telegram, and the rest is a pointer to the site
     await call('POST', '/api/sync', { upserts: Array.from({ length: 100 }, (_, k) => ({ c: 'issues', id: 'ib' + k, d: { title: '4391 long issue number ' + k + ' ' + 'x'.repeat(60), pr: 'p3', status: 'open', created: 5000 + k } })) });
     SENT.length = 0; r = await call('POST', '/api/issues/send', { scope: 'cM', to: 'work' });
-    { const L = texts('-100888'); ok(r.s === 200 && r.j.ok && L.length >= 2 && L.every(t => t.length <= 4000) && /and \d+ more/.test(L[L.length - 1]) && L.filter(t => t.includes('<a href=')).length === L.length - (/and \d+ more/.test(L[L.length - 1]) && !/<a href=/.test(L[L.length - 1]) ? 1 : 0), 'a long list: several messages, every one fits, and “…and N more” points to the site: ' + L.map(t => t.length).join()); }
+    { const L = allTo('-100888'); ok(r.s === 200 && r.j.ok && L.length >= 4 && L.every(t => t.length <= 4000 && t.endsWith(SEP)) && L.reduce((n, t) => n + (t.match(/\/issue\/ib\d+"/g) || []).length, 0) === 100 && L.slice(1).every(t => t.startsWith(SEP + '\n<b>Main</b>\n')), 'a long list: several messages, every one fits and ends with the separator, the company’s name again on each, all 100 lines are there: ' + L.map(t => t.length).join()); }
     // who may press it
     r = await call('POST', '/api/users', { name: 'Isl', username: 'isl', email: 'isl@example.com', role: 'member', password: 'Purple-Anchor-42' }); const islId = r.j && r.j.id;
     { const keep = jar; jar = ''; await call('POST', '/api/login', { email: 'isl@example.com', password: 'Purple-Anchor-42' });
@@ -231,7 +235,8 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
     await call('POST', '/api/sync', { kv: { comps: comps0, intEd: [] }, deletes: [...['iz1', 'iz2', 'iz3', 'iz4'].map(id => ({ c: 'issues', id })), ...Array.from({ length: 100 }, (_, k) => ({ c: 'issues', id: 'ib' + k })), { c: 'trucks', id: 'tz' }] });
   }
   // unlink
-  await hook('/stop'); await sleep(200); r = await call('GET', '/api/tg/info'); ok(r.j.linked === false, '/stop unlinks');
+  await hook('/stop'); await sleep(200); r = await call('GET', '/api/tg/info'); ok(r.j.linked === true, '/stop with nothing running does not unlink (it stops the answer being worked on: test/tgstop.js)');
+  await hook('/unlink'); await sleep(200); r = await call('GET', '/api/tg/info'); ok(r.j.linked === false, '/unlink unlinks');
   // member role cannot use admin actions
   r = await call('POST', '/api/users', { name: 'Mem', username: 'mem', email: 'mem@example.com', role: 'member', password: 'Purple-Anchor-42' }); ok(r.s === 200, 'member created');
   jar = ''; await call('POST', '/api/login', { email: 'mem@example.com', password: 'Purple-Anchor-42' });
@@ -394,7 +399,7 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
 
     // status, the weekly switch and the Telegram link
     r = await call('GET', '/api/backup/status'); const linked0 = r.j.linked; ok(r.s === 200 && r.j.weekly === false && r.j.enabled === true && r.j.last === null, 'backup: status — weekly off, bot on (' + JSON.stringify(r.j) + ')');
-    if (linked0) { await hook('/stop'); await sleep(200); }
+    if (linked0) { await hook('/unlink'); await sleep(200); }
     r = await call('GET', '/api/backup/status'); ok(r.j.linked === false, 'backup: status — owner not linked to Telegram');
     r = await call('POST', '/api/backup/weekly', { on: true }); ok(r.s === 409 && r.j.error === 'not_linked', 'backup: weekly cannot be switched on before Telegram is linked');
     r = await call('POST', '/api/backup/send-now'); ok(r.s === 409 && r.j.error === 'not_linked', 'backup: send-now says "not linked"');
@@ -427,7 +432,7 @@ global.fetch = async (u, o) => { if (String(u).startsWith('https://api.telegram.
     SENT.length = 0; const w3 = await TGM.weeklyBackup(X, '2026-12-28'); ok(w3.skipped === 'off' && !SENT.some(x => x.m === 'sendDocument'), 'backup: off means nothing is sent');
     await sleep(250);
     r = await call('GET', '/api/audit'); ok(['backup.weekly', 'backup.send'].every(a => r.j.rows.some(x => x.action === a)), 'backup: the switch and the manual send are in the activity log');
-    await hook('/stop'); await sleep(200);
+    await hook('/unlink'); await sleep(200);
   }
   console.log(errs.length ? `\n${errs.length} FAILED of ${n}` : `\nALL ${n} TG CHECKS PASSED`);
   srv.close(); await pg.stop(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(errs.length ? 1 : 0);

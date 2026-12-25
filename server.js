@@ -508,6 +508,7 @@ app.get('/api/state', auth(), staff, wrap(async (req, res) => {
   let { DB, S } = await loadAll(req.ws);
   const A = allowedOf(req.u); if (A) DB = scopeState(DB, A);
   const deny = await denyOf(req.u); if (deny.includes('invoices')) DB.inv = []; if (deny.includes('vendors')) DB.vend = []; if (deny.includes('parking')) DB.park = [];
+  if (req.u.role === 'viewer') DB.issues = (DB.issues || []).map(i => { if (!i || i.cmt === undefined) return i; const { cmt, ...r } = i; return r; });   // Management never reads the notes written on issues
   const tm = (await q("SELECT id,name,username,email,role,is_owner,color,companies,is_test,avatar,tg_user FROM users WHERE ws=$1 AND role<>'driver' AND NOT disabled ORDER BY created_at", [req.ws])).rows;
   const team = tm.map(u => ({ id: u.id, n: u.name, u: u.username, m: (req.u.is_owner || (req.u.role === 'admin' && (u.role === 'member' || u.id === req.u.id)) || u.id === req.u.id) ? u.email : '', r: u.role, owner: u.is_owner, c: u.color, av: avUrl(u), tg: u.tg_user || '', co: u.role === 'admin' ? null : (u.companies || null), test: u.is_test }));
   const telemV = await kvGet(req.ws, 'telem'); const samsara = Array.isArray(telemV) ? telemV.length : 0;
@@ -1117,7 +1118,16 @@ app.post('/api/issues/send', limit('issend', 20, 10 * 60e3), auth(), staff, intO
   if ([...await denyOf(req.u), ...await roOf(req.u)].includes('today')) return res.status(403).json({ error: 'section' });
   const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.status(503).json({ error: 'off' });
   const b = req.body || {}, { DB, S } = await loadAll(req.ws);
-  res.json(await TG.sendIssueList(X, DB, S, { scope: String(b.scope || 'all'), to: b.to, only: b.only }, baseUrl(req), allowedOf(req.u)));
+  const cos = Array.isArray(b.cos) ? b.cos.filter(okId).slice(0, 200) : undefined;   // the managers groups to send to (the ones the person ticked)
+  res.json(await TG.sendIssueList(X, DB, S, { scope: String(b.scope || 'all'), to: b.to, only: b.only, cos }, baseUrl(req), allowedOf(req.u)));
+}));
+// "Conclusion with AI" under the notes of an issue: the AI reads the issue and every note on it and says where things stand. Management never reads the notes (the server refuses their writes anyway); the owner's AI switches and the person's AI access decide the rest.
+app.post('/api/issues/conclude', limit('isscon', 40, 10 * 60e3), auth(), staff, wrap(async (req, res) => {
+  const b = req.body || {}, id = String(b.id || ''); if (!okId(id)) return res.status(400).json({ error: 'bad' });
+  if ((await denyOf(req.u)).includes('today')) return res.status(403).json({ error: 'section' });
+  const r = await (await TG.aiFor(req.ws)).concludeIssue(req.u, id, String(b.lang || 'en'));
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, ...(req.u.is_owner && r.why ? { why: r.why } : {}) });   // only the owner is told what the AI provider answered
+  res.json(r);
 }));
 app.post('/api/tg/pti-report-now', limit('tgprn', 30, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
   const id = req.body && req.body.id; if (id !== undefined && !(typeof id === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(id))) return res.status(400).json({ error: 'bad' });   // id: one row of the weekly PTI report; none = every row that is on
@@ -1127,7 +1137,9 @@ app.post('/api/tg/pti-report-now', limit('tgprn', 30, 10 * 60e3), auth(), staff,
   wsAudit(req, 'report.pti.now', null, { ok: !!r.ok, sent: r.sent || 0, row: id || '' }); res.status(r.ok ? 200 : r.error === 'busy' ? 409 : ['no_group', 'bot_off', 'no_units'].includes(r.error) ? 400 : 502).json({ ok: !!r.ok, error: r.ok ? null : r.error, sent: r.sent || 0 });
 }));
 app.post('/api/tg/send-now', limit('tgnow', 20, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
-  const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.status(503).json({ error: 'off' }); const { DB, S } = await loadAll(req.ws); const r = await TG.sendWorkersList(S, DB, true, X); res.json({ ok: !!r.ok, error: r.ok ? null : r.description });
+  const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.status(503).json({ error: 'off' }); const { DB, S } = await loadAll(req.ws);
+  const r = await TG.sendIssueList(X, DB, S, { scope: 'all', to: 'work', only: 'open' }, baseUrl(req), allowedOf(req.u));   // the same list the send times post: all open issues, by company, every line a link
+  res.json({ ok: !!r.ok, none: !!r.none || undefined, error: r.ok ? null : r.error === 'no_work' ? 'no workers group set' : String(r.error || 'failed') });
 }));
 
 // ---------- "Download all data" + the weekly copy in Telegram (owner only; lib/backup.js) ----------

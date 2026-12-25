@@ -591,8 +591,8 @@ tg_steps:["1. Add {0} to the group. 2. Find the group’s chat id: open the grou
 tq_s:["Add {0} to a Telegram group, send /chatid in it, and paste the number below. Leave a field empty to skip that group.","{0} ni Telegram guruhga qo‘shing, guruhda /chatid yuboring va chiqqan raqamni pastga qo‘ying. Kerak bo‘lmagan guruhni bo‘sh qoldiring.","Добавьте {0} в группу Telegram, отправьте в ней /chatid и вставьте номер ниже. Ненужную группу оставьте пустой."],
 tq_inv:["Invoices group","Invoice guruhi","Группа счетов"],tq_inv_h:["Used when a company has no invoice chat of its own (Companies section).","Kompaniyaning o‘z invoice chati bo‘lmasa shu ishlatiladi (Companies bo‘limi).","Если у компании нет своего чата счетов (раздел Companies)."],
 tq_mgr:["Managers group","Menejerlar guruhi","Группа менеджеров"],tq_mgr_h:["Each new High Priority issue of this company’s units is posted here.","Shu kompaniya unitlarining har bir yangi High Priority muammosi shu yerga yuboriladi.","Каждая новая проблема High Priority по юнитам этой компании публикуется сюда."],
-tq_work:["Workers group","Ishchilar guruhi","Группа работников"],tq_work_h:["Open High Priority issues are posted here at the send times.","Ochiq High Priority muammolar belgilangan vaqtda shu yerga yuboriladi.","Открытые проблемы High Priority публикуются сюда в заданное время."],
-tq_times:["Send list at","Ro‘yxatni yuborish vaqti","Отправлять список в"],tq_now:["Send the list now","Ro‘yxatni hozir yuborish","Отправить список сейчас"],
+tq_work:["Workers group","Ishchilar guruhi","Группа работников"],tq_work_h:["At the shift times the list of all open issues is posted here: by company, one short line each, every line a link to that issue’s notes (team members only).","Smena vaqtlarida barcha ochiq muammolar ro‘yxati shu yerga yuboriladi: kompaniyalar bo‘yicha, har biri qisqa bir qatorda, har qator shu muammo izohlariga havola (faqat jamoa a’zolari uchun).","Во время смен сюда публикуется список всех открытых проблем: по компаниям, по короткой строке, каждая строка — ссылка на заметки по проблеме (только для команды)."],
+tq_times:["Shift times — send the list at","Smena vaqtlari — ro‘yxatni yuborish","Время смен — отправлять список в"],tq_now:["Send the list now","Ro‘yxatni hozir yuborish","Отправить список сейчас"],
 tg_bot:["Bot username","Bot username","Имя бота"],tg_inv:["Invoice group chat id","Hisob guruhi chat id","ID чата группы счетов"],tg_topic:["Topic id (groups with topics only)","Topic id (faqat topiklar bor guruhlar)","ID темы (только для групп с темами)"],tg_topic_ph:["optional","ixtiyoriy","необязательно"],
 tg_mgr:["Managers group chat id (alerts)","Menejerlar guruhi chat id (ogohlantirishlar)","ID чата менеджеров (оповещения)"],tg_hp:["High Priority issues for the workers group","Ishchilar guruhi uchun yuqori prioritetli muammolar","Проблемы высокого приоритета для группы работников"],
 tg_hp_s:["At the times you set, {0} posts the open High Priority issues to your workers group: one line per issue, the unit number and what is wrong. A send time with nothing open passes without a message.","Siz belgilagan vaqtda {0} ochiq yuqori prioritetli muammolarni ishchilar guruhiga yuboradi: har bir muammo bir qatorda, unit raqami va nima noto‘g‘ri. Ochiq muammo bo‘lmasa xabar yuborilmaydi.","В заданное время {0} публикует открытые проблемы высокого приоритета в группе работников: строка на проблему, номер юнита и что не так. Если открытых нет, сообщение не отправляется."],
@@ -908,7 +908,7 @@ A.trSetup=()=>{go("trucks");setTimeout(()=>A.stManage(),30)};
 const issFlip=i=>{if(i.status=="closed"){i.status="open";delete i.closedAt;delete i.closedBy}else{i.status="closed";i.closedAt=Date.now();i.closedBy=meName();delete i.stage;delete i.snz}};
 A.toggleIssue=el=>{const i=byId(DB.issues,el.dataset.id);if(!i)return;const closing=i.status!="closed";issFlip(i);recLog(i,closing?"stage_done":"reopen");refresh()};
 A.newIssue=()=>issueForm();A.openIssue=el=>issueForm(el.dataset.id);
-function issueForm(id,pre){const i=id?byId(DB.issues,id):null;pre=pre||{};DR.isnAll=false;
+function issueForm(id,pre){const i=id?byId(DB.issues,id):null;pre=pre||{};DR.isnAll=false;DR.isAi=null;
  openForm({title:i?t("issue"):t("new_issue"),icon:"flag",save:i?t("save"):t("create_issue"),pre:inSrcH(i?i.insp:pre.insp)+sfIssPre(i),post:"",
  fields:[{k:"title",l:t("f_unit"),opt:true,ph:t("f_unit_ph"),list:"units",val:i?i.title:pre.title},{k:"nco",l:t("is_nco"),opt:true,t:"select",o:[["",t("is_nco_none")],...S.comps.map(c=>[c.id,c.n])],val:curCo&&curCo()!="all"?curCo():""},...(i&&i.src=="fault"?[{t:"html",html:fbDescH(i)}]:[{k:"desc",l:t("f_desc"),t:"textarea",rows:4,ph:t("f_desc_ph"),val:i?i.desc:pre.desc}]),...(i?[{t:"html",html:sfIssPost(i)}]:[]),{k:"loc",l:t("f_loc"),opt:true,ph:t("f_loc_ph"),val:i?i.loc:pre.loc,hint:t("f_loc_h")},
  {k:"pr",l:t("f_prio"),t:"select",o:S.prio.map(p=>[p.id,p.n]),val:i?i.pr:(pre.pr||S.prio[S.prio.length-1].id)},{k:"owner",l:t("f_assign"),opt:true,t:"select",o:[["",t("unassigned")],...tmPick(i&&i.owner).map(m=>[m.id,m.n])],val:i&&i.owner},
@@ -2470,7 +2470,7 @@ Object.assign(D,{pacc_lv_none:["No access","Ruxsat yo‘q","Нет доступ�
 pacc_deny:["You don’t have access to do this. This section is read only for you.","Sizda bu amalga ruxsat yo‘q. Bu bo‘lim siz uchun faqat o‘qish.","У вас нет доступа к этому действию. Раздел только для чтения."],
 pacc_banner:["Read only: you can look at this section but not change anything in it.","Faqat o‘qish: bu bo‘limni ko‘rasiz, lekin hech narsani o‘zgartira olmaysiz.","Только чтение: раздел можно смотреть, но нельзя ничего менять."],
 pacc_md_s:["Choose for each person: No access, Only read (can look, cannot change) or Can edit. Saved at once.","Har odam uchun tanlang: Ruxsat yo‘q, Faqat o‘qish (ko‘radi, o‘zgartira olmaydi) yoki Tahrirlay oladi. Darrov saqlanadi.","Для каждого выберите: Нет доступа, Только чтение (смотрит, не меняет) или Может менять. Сохраняется сразу."]});
-const RO_A=/^(rpMdV|coFold|pgqClear|ptuPick|ptuEnter|ptuClose|ptuPdf|ptuChk|sfOpenInv|sfRepSee|vpSet|vpRe|vuPick|vuClear|vuQClr|vuEnter|vuPdf|vuCsv|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivDrill|ivHist|ivClearAll|pgUn|vpGrp|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|smTab|smGo|fbTog|fbCopy|tdIssTog|vnDkTog|vnDkGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|docInfo|docPdf1|dcPdfGo|aiBack|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView|thOpen|thNav|thK|thMore|thClr|dtPick|dtZoom|dtPan|dtPlay|dtDay|dtRef|dtStop|dtVid|vlTrDayNav)$/;
+const RO_A=/^(rpMdV|coFold|pgqClear|ptuPick|ptuEnter|ptuClose|ptuPdf|ptuChk|sfOpenInv|sfRepSee|vpSet|vpRe|vuPick|vuClear|vuQClr|vuEnter|vuPdf|vuCsv|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivDrill|ivHist|ivClearAll|pgUn|vpGrp|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|smTab|smGo|smFoldAll|isAi|fbTog|fbCopy|tdIssTog|vnDkTog|vnDkGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|docInfo|docPdf1|dcPdfGo|aiBack|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView|thOpen|thNav|thK|thMore|thClr|dtPick|dtZoom|dtPan|dtPlay|dtDay|dtRef|dtStop|dtVid|vlTrDayNav)$/;
 const RO_C=/^(ivF|tlF|inF|trSort|ivSel|ivAll|ivDate|vpDate|vuDate|advComp|tgF|thFrom|thTo|dtDate|dtSp|vlTrDay)$/;
 const RO_I=/^(vsI|ptq|pgq|vuq|trq|tlq|iq|gq|drQ|dcQ|hdQ|inQ|ivQ|ivUnit|vnQ|vnQ0|vnN0|vnPlQ|tgF|thQ)$/;
 function roBlock(re,name,more){if(!aiSrv()||USER.owner)return false;const vw=USER.role=="viewer";if(vw?V=="profile":pageMode(V)!="read")return false;if(re.test(name)||(more&&more.test(name)))return false;toast(t(vw?"vw_deny":"pacc_deny"),"er");return true}
@@ -3188,10 +3188,10 @@ C.tgDigest=async el=>{await api("POST","/api/tg/digest",{on:el.checked});PG.tgi.
 A.tgReconn=async()=>{const r=await api("POST","/api/tg/reconnect");const ok=r.s==200&&r.j&&r.j.ok;toast(ok?t("tgc_whok"):errT(r,"sv_off",1),ok?"":"er");PG.tgi=null;page()};
 A.tgBotSave=async el=>{const v=($("#tgbtok")||{}).value||"";if(!v.trim())return;if(el)el.disabled=true;toast(t("tgc_bot_wait"));const r=await api("POST","/api/tg/bot",{token:v.trim()});if(r.s==200&&r.j.ok){PG.tgi=null;toast(t("tgc_bot_ok",r.j.bot?"@"+r.j.bot:""));page()}else{if(el)el.disabled=false;toast(t(r.j&&r.j.error=="token"?"tgc_bot_rej":"tgc_bot_bad"),"er")}};
 A.tgSave=async()=>{save();if(SERVER&&canInt()){await flushNow();const r=await api("POST","/api/tg/test");if(r.s==200){const L=r.j.results;toast(L.length?L.map(x=>x.group+": "+(x.ok?"OK":x.error)).join(" · "):t("tgc_none"),L.every(x=>x.ok)&&L.length?"":"er");return}}toast(t("tg_saved"))};
-A.tplSend2=async()=>{if(!SERVER||!canInt()){toast(t("tg_nosend"),"er");return}await flushNow();const r=await api("POST","/api/tg/send-now");const ok=r.s==200&&r.j&&r.j.ok;toast(ok?t("tgc_sent"):errT(r,"tgc_none",1),ok?"":"er")};
+A.tplSend2=async()=>{if(!SERVER||!canInt()){toast(t("tg_nosend"),"er");return}await flushNow();const r=await api("POST","/api/tg/send-now");const ok=r.s==200&&r.j&&r.j.ok;if(ok&&r.j.none){toast(t("isq_none"));return}toast(ok?t("tgc_sent"):errT(r,"tgc_none",1),ok?"":"er")};
 
 /* ----- deep link: /invoices?id=... opens that invoice once ----- */
-function deepOpen(){if(!SERVER||!S.in)return;if(ISS_DL){const q=ISS_DL;ISS_DL=null;try{history.replaceState(null,"","/issues")}catch(e){}if(V=="issues"){if(byId(DB.issues,q))issueForm(q);else toast(t("dl_gone_i"),"er")}return}let id=null;try{id=new URLSearchParams(location.search).get("id")}catch(e){}if(!id)return;
+function deepOpen(){if(!SERVER||!S.in)return;if(ISS_DL){const q=ISS_DL;ISS_DL=null;try{history.replaceState(null,"","/issues")}catch(e){}if(V=="issues"){if(byId(DB.issues,q)){issueForm(q);setTimeout(()=>{const e=$(".sfpost.isn");if(e&&e.scrollIntoView){try{e.scrollIntoView({block:"start"})}catch(x){}}},160)}else toast(t("dl_gone_i"),"er")}return}let id=null;try{id=new URLSearchParams(location.search).get("id")}catch(e){}if(!id)return;
  if(V=="invoices"&&byId(DB.inv,id)){try{history.replaceState(null,"",location.pathname)}catch(e){}A.openInv({dataset:{id}})}else if(V=="invoices"){try{history.replaceState(null,"",location.pathname)}catch(e){}toast(t("dl_gone"),"er")}}
 Object.assign(D,{dl_gone:["That invoice was not found. It may have been deleted, or it belongs to another company.","Bu invoice topilmadi. U o‘chirilgan yoki boshqa kompaniyaniki bo‘lishi mumkin.","Этот счёт не найден. Возможно, он удалён или относится к другой компании."]});
 /* ----- show/hide eye on every password field ----- */
@@ -6324,7 +6324,7 @@ const sfInvs=i=>DB.inv.filter(x=>x.issue==i.id);
 const sfCost=i=>sfInvs(i).reduce((a,x)=>a+(+x.amt||0),0);
 
 /* ---- one row of the Issues list (also on Today and the unit pages) ---- */
-issueRow=function(i){const p=effPrio(i),m=member(i.owner),st=sfStageOf(i),closed=i.status=="closed",d=sfAgeD(i),ac=sfAgeCls(i),rp=closed?null:sfRepeat(i),cc=(i.cmt||[]).length,pc=(i.files||[]).length,cost=sfCost(i);
+issueRow=function(i){const p=effPrio(i),m=member(i.owner),st=sfStageOf(i),closed=i.status=="closed",d=sfAgeD(i),ac=sfAgeCls(i),rp=closed?null:sfRepeat(i),cc=isMgmt()?0:(i.cmt||[]).length,pc=(i.files||[]).length,cost=sfCost(i);
  const chips=[!closed&&d>=1?`<span class="sfc ${ac}" title="${esc(t("sf_age_open",d))}">${ic("clock",11)} ${d}d</span>`:"",rp?`<span class="sfc y" title="${esc(t("sf_repeat_n",rp.days))}">${esc(t("sf_repeat"))}</span>`:"",cc?`<span class="sfc">${ic("msg",11)} ${cc}</span>`:"",pc?`<span class="sfc">${ic("paperclip",11)} ${pc}</span>`:"",cost?`<span class="sfc g">${esc(money(cost))}</span>`:""].filter(Boolean).join("");
  return `<div class="ir" data-a="openIssue" data-id="${i.id}">${dot(p.c)}<div class="t"><b>${esc(i.title||i.desc)}</b>${i.title&&i.desc?`<small class="mu${i.src=="fault"?" smfs":""}">${esc(i.src=="fault"?fbShort(i.desc):i.desc)}</small>`:""}${closed?`<small style="color:var(--gn);display:block;margin-top:2px">${ic("check",11)} ${t("cl_by",esc(i.closedBy||"–"),i.closedAt?fd(ymd(new Date(i.closedAt))):"–")}${i.created&&i.closedAt?" · "+esc(d<1?t("sf_fix_today"):t("sf_age_fixed",d)):""}</small>`:""}${chips?`<div class="sfch">${chips}</div>`:""}${isnLast(i)}</div>${tag(p.n,p.c)}${m?avatar(m):`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${t("unassigned")}</span>`}${i.sched?`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${ic("sun",12)} ${fd(i.sched)}</span>`:`<span class="mu" style="font-size:calc(12px*var(--fz,1))">${fd(ymd(new Date(i.created)))}</span>`}${issMapH(i)}<span data-a="noop"><select class="sfst s-${st}" data-c="sfStage" data-id="${i.id}" aria-label="${esc(t("sf_st_l"))}">${SF_ST.map(v=>`<option value="${v}"${v==st?" selected":""}>${esc(t("sf_st_"+v))}</option>`).join("")}</select></span><button class="b bs" data-a="toggleIssue" data-id="${i.id}">${t(closed?"reopen":"close_issue")}</button></div>`};
 
@@ -6337,9 +6337,9 @@ function sfIssPre(i){if(!i)return"";const d=sfAgeD(i),ac=sfAgeCls(i),rp=i.status
  <div class="lbl">${ic("receipt",13)} ${t("sf_cost_t")}</div>${inv.length?inv.map(x=>`<div class="sfinv"><button type="button" class="lnk" data-a="sfOpenInv" data-id="${x.id}" style="color:var(--ac);font-weight:600">#${esc(x.num||"–")}</button><span>${esc(x.vendor||"")}</span><span class="mu">${x.date?fd(x.date):""}</span><b style="margin-left:auto">${esc(money(x.amt))}</b></div>`).join("")+`<div class="sfinv" style="justify-content:flex-end"><b>${esc(t("sf_cost_total",money(tot)))}</b></div>`:`<div class="mu">${t("sf_cost_none")}</div>`}
  <div style="margin-top:8px"><button type="button" class="b bs" data-a="sfIssInv">${ic("plus",13)} ${t("sf_cost_inv")}</button></div></div>`}
 A.sfCmtAdd=()=>{const i=byId(DB.issues,DR.issueId),e=$("#sfcmt");if(!i||!e)return;if(!isnPush(i,e.value)){e.focus();return}
- e.value="";refresh();sfCmRedraw()};
+ e.value="";DR.isAi=null;refresh();sfCmRedraw();isAiDraw()};
 A.sfCmtDel=el=>{const i=byId(DB.issues,DR.issueId);if(!i||!Array.isArray(i.cmt))return;const k=+el.dataset.n,c=i.cmt[k];if(!c||!(c.by==meName()||isOwnerU()))return;
- i.cmt=i.cmt.filter((_,x)=>x!=k);if(!i.cmt.length)delete i.cmt;refresh();sfCmRedraw();toastU(t("sf_cmt_gone"),()=>{i.cmt=[...(i.cmt||[])];i.cmt.splice(k,0,c);refresh();sfCmRedraw()},6000)};
+ i.cmt=i.cmt.filter((_,x)=>x!=k);if(!i.cmt.length)delete i.cmt;DR.isAi=null;refresh();sfCmRedraw();isAiDraw();toastU(t("sf_cmt_gone"),()=>{i.cmt=[...(i.cmt||[])];i.cmt.splice(k,0,c);DR.isAi=null;refresh();sfCmRedraw();isAiDraw()},6000)};
 A.sfRepSee=el=>{const id=el.dataset.id;closeDr();setTimeout(()=>issueForm(id),30)};
 A.sfOpenInv=el=>{const id=el.dataset.id;closeDr();go("invoices");setTimeout(()=>A.openInv({dataset:{id}}),40)};
 // "Create invoice": the invoice form opens with the unit and the problem filled in; once it is saved the invoice is linked to this issue (and its amount is the issue's cost)
@@ -7813,13 +7813,13 @@ function sfCmH(i){const F0=isnFeed(i);if(!F0.length)return `<div class="mu">${t(
   const c=it.c,mine=c.by==meName()||isOwnerU();
   return `<div class="sfcmi${c.k=="done"?" isd":""}"><div class="row" style="gap:8px;flex-wrap:wrap"><b>${esc(c.by||"–")}</b>${c.k=="done"?`<span class="sfc g">${ic("check",11)} ${esc(t("is_closing"))}</span>`:""}<span class="mu" style="font-size:calc(11.5px*var(--fz,1))">${esc(isnWhen(c.at))}</span>${mine?`<button type="button" class="bi" style="margin-left:auto" data-a="sfCmtDel" data-n="${it.n}" aria-label="${esc(t("del"))}">${ic("x",13)}</button>`:""}</div><div style="white-space:pre-wrap;word-break:break-word">${esc(c.txt)}</div></div>`}).join("")+(F0.length>F.length?`<button type="button" class="lnk" data-a="isnAll" style="color:var(--ac);font-weight:600;margin-top:6px">${esc(t("sf_all_n",F0.length))}</button>`:"")}
 A.isnAll=()=>{DR.isnAll=true;sfCmRedraw()};
-function sfIssPost(i){if(!i)return"";
+function sfIssPost(i){if(!i||isMgmt())return"";
  return `<div class="sfpost isn"><div class="lbl">${ic("msg",13)} ${t("sf_cmt_t")}</div><div class="hn" style="margin:0 0 6px">${t("is_hint")}</div>
  <div class="row" style="gap:8px;align-items:flex-start;flex-wrap:nowrap"><textarea id="sfcmt" rows="3" maxlength="${ISN_TXT}" placeholder="${esc(t("sf_cmt_ph"))}" style="flex:1"></textarea><button type="button" class="b bp" data-a="sfCmtAdd">${t("sf_cmt_add")}</button></div>
- <div class="lbl" style="margin-top:14px">${t("sf_hist_t")}</div><div id="sfcm">${sfCmH(i)}</div></div>`}
+ <div class="lbl" style="margin-top:14px">${t("sf_hist_t")}</div><div id="sfcm">${sfCmH(i)}</div>${isAiH(i)}</div>`}
 function sfCmRedraw(){const i=byId(DB.issues,DR.issueId),e=$("#sfcm");if(!i||!e)return;e.innerHTML=sfCmH(i)}
 // the last note, one line, under the issue in every list
-function isnLast(i){const L=Array.isArray(i&&i.cmt)?i.cmt:[];if(!L.length)return"";const c=L[L.length-1];if(!c)return"";
+function isnLast(i){if(isMgmt())return"";const L=Array.isArray(i&&i.cmt)?i.cmt:[];if(!L.length)return"";const c=L[L.length-1];if(!c)return"";
  return `<small class="mu isl">${ic("msg",11)} <span class="isa">${esc(c.by||"–")}</span>: ${esc(String(c.txt||"").replace(/\s+/g," ").slice(0,140))}</small>`}
 // "What was done?" (a button on the bar that follows a close): open the issue with the cursor in the notes box
 A.isnNote=el=>{try{sfUndoHide()}catch(x){}const ts=$("#ts");if(ts)ts.style.display="none";const id=el.dataset.id;if(!byId(DB.issues,id))return;issueForm(id);
@@ -7902,22 +7902,30 @@ function smCounts(A){A=A||smItems();let hi=0,lt=0;A.forEach(e=>{if(e.live){if(e.
 const smCnt=()=>SMF.d?(c=>c.hi+c.lt)(smCounts()):null;
 
 /* ---- the rows ---- */
-function smRowE(e){const tr=e.tr,x=e.x,r=x&&x.r,i=e.open,can=smCan(),un=x?smUn(x):[],co=compOf(tr.company);
+function smRowE(e,g){const tr=e.tr,x=e.x,r=x&&x.r,i=e.open,can=smCan(),un=x?smUn(x):[],co=compOf(tr.company);
  let lines,lamps="",more=0;
  if(un.length){lines=un.map(smCodeLine);lamps=smLamps(r)}else if(i){const f=fbParse(i.desc);lines=f.lines;lamps=f.lamps;more=f.more}else lines=[];
  const sevc=un.length?smSevC(r.sev):i?effPrio(i).c:"var(--mu)",m=i?member(i.owner):null,p=i?effPrio(i):null;
- const meta=[co?esc(co.n):"",un.length&&r.at?esc(vlAgo(r.at)):""].filter(Boolean).join(" · ");
+ const meta=[co&&!g?esc(co.n):"",un.length&&r.at?esc(vlAgo(r.at)):""].filter(Boolean).join(" · ");
  const iss=i?`<div class="mu smi">${tag(p.n,p.c)} ${m?avatar(m):esc(t("unassigned"))} · ${esc(t("sm_since",agoTxt(+i.created||Date.now())))}${i.fcl?` · ${esc(t("c_fl_gone"))}`:""}</div>${isnLast(i)}`:"";
  const btn=[];
  if(i)btn.push(`<button class="b bs" data-a="openIssue" data-id="${esc(i.id)}">${t("sm_open_issue")}</button>`);else if(can&&un.length)btn.push(`<button class="b bs bp" data-a="smIssue" data-id="${esc(tr.id)}">${t("sm_issue")}</button>`);
  if(can)btn.push(`<button class="b bs" data-a="smCheck" data-id="${esc(tr.id)}">${t("sm_close")}</button>`);
  return `<div class="ir smr" data-smrow="${esc(tr.id)}"><span style="align-self:flex-start;margin-top:6px">${dot(sevc)}</span><div class="t"><div class="smt"><b><a href="#" data-a="tpOpen" data-id="${esc(tr.id)}">${esc(tr.num)}</a></b>${meta?` <span class="mu smco">${meta}</span>`:""}</div>${fbH(tr.num,lines,lamps,more)}${iss}</div><span class="smb">${btn.join("")}</span></div>`}
 // a closed issue: who closed it and when, the closing note; the row opens the issue (its notes and history)
-function smRowC(i){const tr=byId(DB.trucks,i.tid),p=effPrio(i),f=fbParse(i.desc),C=Array.isArray(i.cmt)?i.cmt:[],k=C.filter(c=>c&&c.k=="done").pop()||C[C.length-1];
- return `<div class="ir smr smd" data-smrow="${esc(i.tid||"")}"><span style="align-self:flex-start;margin-top:6px">${dot(p.c)}</span><div class="t"><div class="smt"><b>${esc(tr?tr.num:i.title||"–")}</b> <span class="mu smco">${esc((compOf(tr&&tr.company)||{}).n||"")}</span></div>${fbH(tr?tr.num:i.title,f.lines,f.lamps,f.more)}<div class="smcl">${ic("check",11)} ${esc(t("cl_by",i.closedBy||"–",i.closedAt?isnWhen(i.closedAt):"–"))}</div>${k&&k.txt?`<small class="mu isl">${ic("msg",11)} <span class="isa">${esc(k.by||"–")}</span>: ${esc(String(k.txt).replace(/\s+/g," ").slice(0,220))}</small>`:`<small class="mu">${esc(t("sm_nonote"))}</small>`}</div><span class="smb"><button class="b bs" data-a="openIssue" data-id="${esc(i.id)}">${t("sm_open_issue")}</button>${smCan()?`<button class="b bs" data-a="smReopen" data-id="${esc(i.id)}">${t("reopen")}</button>`:""}</span></div>`}
+function smRowC(i,g){const tr=byId(DB.trucks,i.tid),p=effPrio(i),f=fbParse(i.desc),C=Array.isArray(i.cmt)?i.cmt:[],k=C.filter(c=>c&&c.k=="done").pop()||C[C.length-1];
+ return `<div class="ir smr smd" data-smrow="${esc(i.tid||"")}"><span style="align-self:flex-start;margin-top:6px">${dot(p.c)}</span><div class="t"><div class="smt"><b>${esc(tr?tr.num:i.title||"–")}</b>${g?"":` <span class="mu smco">${esc((compOf(tr&&tr.company)||{}).n||"")}</span>`}</div>${fbH(tr?tr.num:i.title,f.lines,f.lamps,f.more)}<div class="smcl">${ic("check",11)} ${esc(t("cl_by",i.closedBy||"–",i.closedAt?isnWhen(i.closedAt):"–"))}</div>${k&&k.txt?`<small class="mu isl">${ic("msg",11)} <span class="isa">${esc(k.by||"–")}</span>: ${esc(String(k.txt).replace(/\s+/g," ").slice(0,220))}</small>`:`<small class="mu">${esc(t("sm_nonote"))}</small>`}</div><span class="smb"><button class="b bs" data-a="openIssue" data-id="${esc(i.id)}">${t("sm_open_issue")}</button>${smCan()?`<button class="b bs" data-a="smReopen" data-id="${esc(i.id)}">${t("reopen")}</button>`:""}</span></div>`}
 // codes that were only marked checked (before there were closed issues)
-function smRowK(x){const {r,tr}=x,L=smDone(x),ck=L.map(c=>c.ck).sort((a,b)=>b.at-a.at)[0];
- return `<div class="ir smr smd" data-smrow="${esc(tr.id)}"><span style="align-self:flex-start;margin-top:6px">${dot(smSevC(r.sev))}</span><div class="t"><div class="smt"><b><a href="#" data-a="tpOpen" data-id="${esc(tr.id)}">${esc(tr.num)}</a></b> <span class="mu smco">${esc((compOf(tr.company)||{}).n||"")}</span></div>${fbH(tr.num,L.map(smCodeLine),smLamps(r))}${ck?`<div class="smcl">${ic("check",11)} ${esc(t("sm_by",ck.by||"–",agoTxt(ck.at)))}${ck.issue&&byId(DB.issues,ck.issue)?` · <a href="#" data-a="openIssue" data-id="${esc(ck.issue)}">${esc(t("sm_open_issue"))}</a>`:""}</div>`:""}</div><span class="smb">${smCan()?`<button class="b bs" data-a="smUncheck" data-id="${esc(tr.id)}">${t("sm_again")}</button>`:""}</span></div>`}
+function smRowK(x,g){const {r,tr}=x,L=smDone(x),ck=L.map(c=>c.ck).sort((a,b)=>b.at-a.at)[0];
+ return `<div class="ir smr smd" data-smrow="${esc(tr.id)}"><span style="align-self:flex-start;margin-top:6px">${dot(smSevC(r.sev))}</span><div class="t"><div class="smt"><b><a href="#" data-a="tpOpen" data-id="${esc(tr.id)}">${esc(tr.num)}</a></b>${g?"":` <span class="mu smco">${esc((compOf(tr.company)||{}).n||"")}</span>`}</div>${fbH(tr.num,L.map(smCodeLine),smLamps(r))}${ck?`<div class="smcl">${ic("check",11)} ${esc(t("sm_by",ck.by||"–",agoTxt(ck.at)))}${ck.issue&&byId(DB.issues,ck.issue)?` · <a href="#" data-a="openIssue" data-id="${esc(ck.issue)}">${esc(t("sm_open_issue"))}</a>`:""}</div>`:""}</div><span class="smb">${smCan()?`<button class="b bs" data-a="smUncheck" data-id="${esc(tr.id)}">${t("sm_again")}</button>`:""}</span></div>`}
+/* company bands (PM service style): with "All companies" (or a team) at the top and more than one company in the list, each list is put under its companies — a band with the colour, the name, how many
+   trucks and an arrow that folds it. Same bar and same memory as the other lists (A.coFold, kept in this browser), one memory per list; a search shows everything. g = the bands are there. */
+const smFk=tab=>"sm_"+tab;
+function smBands(L,coOf,tab,q,rowsH){const by=new Map();L.forEach(x=>{const k=coOf(x)||"";if(!by.has(k))by.set(k,[]);by.get(k).push(x)});
+ if(curCo()!="all"||by.size<2)return{g:false,h:rowsH(L,false)};
+ const key=smFk(tab),F=coFoldSet(key),ord=k=>{const i=S.comps.findIndex(c=>c.id==k);return i<0?999:i};
+ return{g:true,h:[...by.keys()].sort((a,b)=>ord(a)-ord(b)).map(k=>{const a=by.get(k),c=compOf(k),fold=!q&&F.has(k||"_");
+  return `<div class="cogh smcg${fold?" fold":""}" data-a="coFold" data-p="${key}" data-k="${esc(k||"_")}" title="${esc(t(fold?"pm_unfold":"pm_fold"))}" aria-expanded="${fold?"false":"true"}"><span class="pmchev">${ic(fold?"right":"chev",14)}</span> ${dot((c&&c.c)||"var(--mu)")} <b>${esc(c?c.n:t("pm_noco"))}</b> <span class="mu" style="font-weight:500">· ${a.length}</span></div>${fold?"":rowsH(a,true)}`}).join("")}}
 function smRows(){const d=SMF.d;
  if(!d)return `<div class="em" style="padding:26px">${SMF.err?esc(t("sm_fail")):esc(t("loading"))}</div>`;
  if(!d.connected)return `<div class="em" style="padding:26px">${esc(t("sm_off"))}</div>`;
@@ -7926,14 +7934,16 @@ function smRows(){const d=SMF.d;
  const sevOf=e=>e.unc?e.x.r.sev:0,srt=(a,b)=>sevOf(b)-sevOf(a)||natCmp(a.tr.num,b.tr.num),nm=`<div class="em" style="padding:22px">${esc(t("sm_nomatch"))}</div>`;
  const age=d.at?agoTxt(Date.parse(d.at)):"";
  const head=`<div class="row" style="padding:10px 16px;gap:10px;border-top:1px solid var(--ln)"><span class="mu" style="flex:1;min-width:220px">${esc(t("sm_info"))}</span><span class="mu">${esc(age?t("sm_upd",age):t("sm_never"))}</span><button class="b" data-a="smRefresh"${SMF.busy?" disabled":""}>${ic("zap",14)} ${t("sm_refresh")}</button></div>`;
- const subs=`<div class="smtabs">${tabsH([["hi",t("sm_t_hi"),C.hi],["lt",t("sm_t_lt"),C.lt],["cl",t("i_closed"),C.cl]],tab,"smTab")}</div><div class="smh">${esc(t("sm_h_"+tab))}</div>`;
- let body;
- if(tab=="hi"){const L=A.filter(e=>e.live&&e.hi&&hasE(e)).sort(srt);body=L.length?L.map(smRowE).join(""):C.hi?nm:`<div class="em" style="padding:22px">${esc(t("sm_e_hi"))}</div>`}
- else if(tab=="lt"){const L=A.filter(e=>e.live&&!e.hi&&hasE(e)).sort(srt),g=(n,a)=>a.length?`<div class="gh">${esc(t("sm_s"+n))} · ${a.length}</div>${a.map(smRowE).join("")}`:"";
-  body=L.length?g(2,L.filter(e=>e.unc&&e.x.r.sev==2))+g(1,L.filter(e=>e.unc&&e.x.r.sev<2))+g(0,L.filter(e=>!e.unc)):C.lt?nm:`<div class="em" style="padding:22px">${esc(t("sm_e_lt"))}</div>`}
- else{const K=smClosed(A,q);body=K.length?K.slice(0,150).map(o=>o.i?smRowC(o.i):smRowK(o.x)).join("")+(K.length>150?`<div class="mu" style="padding:10px 16px">${esc(t("sm_cl_cap",150))}</div>`:""):C.cl?nm:`<div class="em" style="padding:22px">${esc(t("sm_e_cl"))}</div>`}
+ let body,bar="";   // bar: "Collapse all / Expand all", only when the list is under company bands
+ const bands=(L,coOf,rowsH)=>{const r=smBands(L,coOf,tab,q,rowsH);if(r.g)bar=`<span class="smhb"><button class="b bs" data-a="smFoldAll" data-v="1">${ic("up",13)} ${t("pm_foldall")}</button><button class="b bs" data-a="smFoldAll" data-v="0">${ic("down",13)} ${t("pm_unfoldall")}</button></span>`;return r.h};
+ if(tab=="hi"){const L=A.filter(e=>e.live&&e.hi&&hasE(e)).sort(srt);body=L.length?bands(L,e=>e.tr.company,(a,g)=>a.map(e=>smRowE(e,g)).join("")):C.hi?nm:`<div class="em" style="padding:22px">${esc(t("sm_e_hi"))}</div>`}
+ else if(tab=="lt"){const L=A.filter(e=>e.live&&!e.hi&&hasE(e)).sort(srt),ltR=(a,g)=>{const f=(n,z)=>z.length?`<div class="gh">${esc(t("sm_s"+n))} · ${z.length}</div>${z.map(e=>smRowE(e,g)).join("")}`:"";return f(2,a.filter(e=>e.unc&&e.x.r.sev==2))+f(1,a.filter(e=>e.unc&&e.x.r.sev<2))+f(0,a.filter(e=>!e.unc))};
+  body=L.length?bands(L,e=>e.tr.company,ltR):C.lt?nm:`<div class="em" style="padding:22px">${esc(t("sm_e_lt"))}</div>`}
+ else{const K=smClosed(A,q);body=K.length?bands(K.slice(0,150),o=>((o.i?byId(DB.trucks,o.i.tid):o.x.tr)||{}).company,(a,g)=>a.map(o=>o.i?smRowC(o.i,g):smRowK(o.x,g)).join(""))+(K.length>150?`<div class="mu" style="padding:10px 16px">${esc(t("sm_cl_cap",150))}</div>`:""):C.cl?nm:`<div class="em" style="padding:22px">${esc(t("sm_e_cl"))}</div>`}
+ const subs=`<div class="smtabs">${tabsH([["hi",t("sm_t_hi"),C.hi],["lt",t("sm_t_lt"),C.lt],["cl",t("i_closed"),C.cl]],tab,"smTab")}</div><div class="smh"><span class="smhx">${esc(t("sm_h_"+tab))}</span>${bar}</div>`;
  return head+subs+body}
 A.smTab=el=>{PG.smt=el.dataset.v;page()};
+A.smFoldAll=el=>{const tab=PG.smt=="lt"||PG.smt=="cl"?PG.smt:"hi";sv("tf2_fold_"+smFk(tab),el.dataset.v=="1"?[...document.querySelectorAll("#c .smcg")].map(e=>e.dataset.k).join(","):"");page()};
 A.smRefresh=()=>{smLoad(true)};
 // mark the codes of one truck as checked (or put them back); the answer of the server is the truth, the screen follows at once
 async function smMark(id,keys,on,issue){const r=await api("POST","/api/telem/faults/check",{truck:id,keys,on,...(issue?{issue}:{})});
@@ -7965,7 +7975,7 @@ A.smIssue=el=>{const x=smTrucks(true).find(y=>y.tr.id==el.dataset.id);if(!x)retu
  issueForm(null,{title:x.tr.num,desc:"Samsara: "+lines+(lamp?" · lamps: "+lamp:""),...(pr?{pr}:{}),after:ni=>{ni.src="fault";ni.tid=x.tr.id;smMark(x.tr.id,keys,true,ni.id)}})};
 // from Today (or anywhere): straight to that Samsara issue — the right list, scrolled to it and lit for a moment
 A.smGo=el=>{const tid=(el&&el.dataset&&el.dataset.tid)||"";go("issues");PG.fl="sam";PG.iq="";
- if(tid){const e=smItems().find(z=>z.id==tid);PG.smt=e?(e.live?(e.hi?"hi":"lt"):"cl"):"hi";PG.smHi=tid;PG.smHiAt=Date.now()}else PG.smt=PG.smt||"hi";page()};
+ if(tid){const e=smItems().find(z=>z.id==tid);PG.smt=e?(e.live?(e.hi?"hi":"lt"):"cl"):"hi";PG.smHi=tid;PG.smHiAt=Date.now();try{const k=smFk(PG.smt),F=coFoldSet(k);if(e&&F.delete(e.tr.company||"_"))sv("tf2_fold_"+k,[...F].join(","))}catch(x){}}else PG.smt=PG.smt||"hi";page()};
 function smHiApply(){const id=PG.smHi;if(!id||V!="issues")return;const e=document.querySelector('[data-smrow="'+String(id).replace(/"/g,"")+'"]');
  if(!e){if(Date.now()-(PG.smHiAt||0)>8000)PG.smHi=null;return}
  PG.smHi=null;try{e.scrollIntoView({block:"center",behavior:"smooth"})}catch(x){e.scrollIntoView()}e.classList.add("smhl");setTimeout(()=>e.classList.remove("smhl"),2700)}
@@ -8046,7 +8056,7 @@ document.head.insertAdjacentHTML("beforeend",`<style>
 .smi{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px}
 .smcl{display:block;color:var(--gn);margin-top:4px}
 .smtabs{padding:10px 16px 0;border-top:1px solid var(--ln)}
-.smh{padding:8px 16px 10px;font-size:calc(12.5px*var(--fz,1));color:var(--mu)}
+.smh{padding:8px 16px 10px;font-size:calc(12.5px*var(--fz,1));color:var(--mu);display:flex;align-items:center;gap:8px;flex-wrap:wrap}.smhx{flex:1;min-width:200px}.smhb{display:flex;gap:8px;flex:0 0 auto}div.cogh.smcg{margin:0;border-radius:0;border:0;border-top:1px solid var(--ln);padding:9px 16px}
 .smhl{animation:smhl 2.6s ease-out}
 @keyframes smhl{0%,35%{background:color-mix(in srgb,var(--ac) 26%,transparent)}100%{background:transparent}}
 .fbx{margin-top:5px;max-width:100%}
@@ -8068,34 +8078,42 @@ document.head.insertAdjacentHTML("beforeend",`<style>
 /* >>> v6:is3 */
 /* ===== F4-3: Issues → "Send to Telegram": the open issues to the fleet-team group or to the managers group(s) — only what each issue is, as a link to its entry ===== */
 // Who: the owner and the people the owner allowed to use integrations (the server checks it again). The links open the issue on the site for signed-in team members only.
-const ISQ={scope:"all",to:"work",only:"open"};
+const ISQ={scope:"all",to:"work",only:"open",cos:null};   /* cos: the managers groups that are ticked (null = every company that has issues and a group) */
 const isqOn=()=>!!SERVER&&typeof canInt=="function"&&canInt()&&pageMode("issues")=="edit";
 const isqCos=()=>S.comps.filter(c=>!c.arch);
 // the issues of a choice: the same unit-number rule as the company picker at the top
 const isqList=(sc,only)=>{const real=DBR||DB,L=sc=="all"?real.issues:scopeDB(real,sc).issues,top=S.prio[0].id;return L.filter(i=>i.status!="closed"&&(only!="hot"||effPrio(i).id==top))};
 const isqGrp=(ok,label)=>`<span class="isqg ${ok?"ok":"no"}">${ic(ok?"check":"x",12)} ${esc(label)}</span>`;
 // what will happen with this choice → { html, ready }
-function isqPlan(){const sc=ISQ.scope,g=S.tg||{},n=isqList(sc,ISQ.only).length;
- if(ISQ.to=="work")return{html:`<div class="mu">${esc(t("isq_work_h"))}</div><div style="margin-top:6px">${isqGrp(!!g.work,g.work?t("isq_set"):t("isq_unset"))}</div>`,ready:!!g.work&&n>0};
- const L=sc=="all"?isqCos():isqCos().filter(c=>c.id==sc);let any=false;
- const rows=L.map(c=>{const k=isqList(c.id,ISQ.only).length;if(k&&c.mgr)any=true;return `<div class="row isqr">${dot(c.c)} <b>${esc(c.n)}</b> <span class="mu">${k}</span><span class="sp"></span>${isqGrp(!!c.mgr,c.mgr?t("isq_set"):t("isq_unset"))}</div>`}).join("");
- return{html:`<div class="mu" style="margin-bottom:4px">${esc(t("isq_mgr_h"))}</div>${rows}`,ready:any}}
-function isqDraw(){const cos=isqCos(),sc=ISQ.scope,p=isqPlan();
- modal({title:t("isq_title"),icon:"send",w:520,body:`<div class="lbl" style="margin-top:0">${t("isq_which")}</div>${tabsH([["open",t("isq_open",isqList(sc,"open").length)],["hot",t("isq_hot",isqList(sc,"hot").length)]],ISQ.only,"isqOnly")}
-<div class="lbl" style="margin-top:14px">${t("isq_co")}</div><select class="sel" data-c="isqSc" aria-label="${esc(t("isq_co"))}" style="width:100%">${optH([["all",t("comp_all")],...cos.map(c=>[c.id,c.n])],sc)}</select>
-<div class="lbl" style="margin-top:14px">${t("isq_to")}</div>${tabsH([["work",t("isq_work")],["mgr",t("isq_mgr")]],ISQ.to,"isqTo")}<div style="margin-top:10px" id="isqp">${p.html}</div>
+// the managers groups that will get the list: the ticked ones, among the companies that have issues and a group
+function isqSel(){const ok=new Set(isqCos().filter(c=>c.mgr&&isqList(c.id,ISQ.only).length).map(c=>c.id));
+ if(!ISQ.cos)return ISQ.scope=="all"?ok:new Set([...ok].filter(id=>id==ISQ.scope));
+ return new Set(ISQ.cos.filter(id=>ok.has(id)))}
+function isqPlan(){const sc=ISQ.scope,g=S.tg||{};
+ if(ISQ.to=="work"){const n=isqList(sc,ISQ.only).length;return{html:`<div class="mu">${esc(t("isq_work_h"))}</div><div style="margin-top:6px">${isqGrp(!!g.work,g.work?t("isq_set"):t("isq_unset"))}</div>`,ready:!!g.work&&n>0}}
+ const sel=isqSel();
+ const rows=isqCos().filter(c=>c.mgr||isqList(c.id,ISQ.only).length).map(c=>{const k=isqList(c.id,ISQ.only).length,can=!!c.mgr&&k>0;
+  return `<label class="row isqr${can?"":" isqo"}"><input type="checkbox" data-c="isqCo" data-id="${esc(c.id)}"${can&&sel.has(c.id)?" checked":""}${can?"":" disabled"}> ${dot(c.c)} <b>${esc(c.n)}</b> <span class="mu">${k}</span><span class="sp"></span>${isqGrp(!!c.mgr,c.mgr?t("isq_set"):t("isq_unset"))}</label>`}).join("");
+ return{html:`<div class="mu" style="margin-bottom:6px">${esc(t("isq_mgr_h"))}</div><div class="row" style="gap:14px;margin:0 0 4px"><button type="button" class="lnk" data-a="isqPickAll" data-v="1">${t("isq_pall")}</button><button type="button" class="lnk" data-a="isqPickAll" data-v="0">${t("isq_pnone")}</button></div>${rows}`,ready:sel.size>0}}
+function isqDraw(){const cos=isqCos(),sc=ISQ.scope,p=isqPlan(),cs=ISQ.to=="mgr"?"all":sc;
+ modal({title:t("isq_title"),icon:"send",w:520,body:`<div class="lbl" style="margin-top:0">${t("isq_which")}</div>${tabsH([["open",t("isq_open",isqList(cs,"open").length)],["hot",t("isq_hot",isqList(cs,"hot").length)]],ISQ.only,"isqOnly")}
+<div class="lbl" style="margin-top:14px">${t("isq_to")}</div>${tabsH([["work",t("isq_work")],["mgr",t("isq_mgr")]],ISQ.to,"isqTo")}
+${ISQ.to=="work"?`<div class="lbl" style="margin-top:14px">${t("isq_co")}</div><select class="sel" data-c="isqSc" aria-label="${esc(t("isq_co"))}" style="width:100%">${optH([["all",t("comp_all")],...cos.map(c=>[c.id,c.n])],sc)}</select>`:""}
+<div style="margin-top:12px" id="isqp">${p.html}</div>
 <p class="mu isqn">${ic("lock",12)} ${esc(t("isq_note"))}</p>`,
   foot:`<button class="b" data-a="mdClose">${t("cancel")}</button><button class="b bp" data-a="isqGo"${p.ready?"":" disabled"}>${ic("send",14)} ${t("isq_send")}</button>`})}
-A.isqOpen=()=>{if(!isqOn())return toast(t("sv_forbid"),"er");const cs=typeof curSel=="function"?curSel():"all";ISQ.scope=isqCos().some(c=>c.id==cs)?cs:"all";isqDraw()};
+A.isqOpen=()=>{if(!isqOn())return toast(t("sv_forbid"),"er");const cs=typeof curSel=="function"?curSel():"all";ISQ.scope=isqCos().some(c=>c.id==cs)?cs:"all";ISQ.cos=null;isqDraw()};
 A.isqOnly=el=>{ISQ.only=el.dataset.v=="hot"?"hot":"open";isqDraw()};
 A.isqTo=el=>{ISQ.to=el.dataset.v=="mgr"?"mgr":"work";isqDraw()};
 C.isqSc=el=>{ISQ.scope=el.value=="all"||isqCos().some(c=>c.id==el.value)?el.value:"all";isqDraw()};
+C.isqCo=el=>{const s=isqSel();if(el.checked)s.add(el.dataset.id);else s.delete(el.dataset.id);ISQ.cos=[...s];isqDraw()};
+A.isqPickAll=el=>{ISQ.cos=el.dataset.v=="1"?isqCos().filter(c=>c.mgr&&isqList(c.id,ISQ.only).length).map(c=>c.id):[];isqDraw()};
 function isqErr(r){const j=r.j||{};
  if(r.s==503)return t("pk_off");if(r.s==403)return t("sv_forbid");
  if(j.error=="no_work")return t("isq_nowork");if(j.error=="no_mgr")return t("isq_nomgr",(j.skipped||[]).join(", "));
  return r.s==200&&j.error?String(j.error).slice(0,140):t("srv")}
 A.isqGo=async el=>{if(!isqOn())return toast(t("sv_forbid"),"er");el.disabled=true;
- const r=await api("POST","/api/issues/send",{scope:ISQ.scope,to:ISQ.to,only:ISQ.only},20000);el.disabled=false;const j=r.j||{};
+ const r=await api("POST","/api/issues/send",ISQ.to=="mgr"?{scope:"all",to:"mgr",only:ISQ.only,cos:[...isqSel()]}:{scope:ISQ.scope,to:"work",only:ISQ.only},20000);el.disabled=false;const j=r.j||{};
  if(r.s==200&&j.ok){if(j.none)return toast(t("isq_none"));closeMd();toast(t("isq_sent",j.n,j.chats)+((j.skipped||[]).length?" · "+t("isq_skip",j.skipped.join(", ")):""));return}
  toast(isqErr(r),"er")};
 Object.assign(D,{
@@ -8108,11 +8126,11 @@ Object.assign(D,{
  isq_to:["Send to","Qayerga","Куда отправить"],
  isq_work:["Fleet team group","Fleet team guruhi","Группа команды"],
  isq_mgr:["Managers group","Managers guruhi","Группа менеджеров"],
- isq_work_h:["The whole fleet team group sees the list, the most urgent first.","Fleet team guruhidagilarning hammasi ro‘yxatni ko‘radi, avval eng shoshilinchlari.","Список увидит вся группа команды, срочные — первыми."],
- isq_mgr_h:["Each company’s managers group gets only its own issues.","Har bir kompaniyaning managers guruhiga faqat o‘z issuelari boradi.","Группа менеджеров каждой компании получает только свои проблемы."],
+ isq_work_h:["The fleet team group gets the list by company, the most urgent first in each. Every line is a link to that issue’s notes — only signed-in team members can open it.","Fleet team guruhi ro‘yxatni kompaniyalar bo‘yicha oladi, har birida avval eng shoshilinchlari. Har bir qator shu muammo izohlariga havola — uni faqat tizimga kirgan jamoa a’zolari ocha oladi.","Группа команды получает список по компаниям, в каждой сначала самые срочные. Каждая строка — ссылка на заметки по проблеме; открыть её могут только вошедшие участники команды."],
+ isq_mgr_h:["Tick the managers groups that should get their company’s list. The same lines, without links.","Qaysi managers guruhlariga o‘z kompaniyasining ro‘yxati yuborilishini belgilang. Qatorlar xuddi shunday, havolasiz.","Отметьте группы менеджеров, которым отправить список их компании. Те же строки, без ссылок."],
  isq_set:["group is set","guruh ulangan","группа указана"],
  isq_unset:["no group yet — add it in Settings → Telegram","guruh yo‘q — Settings → Telegram’da kiriting","группы нет — добавьте в Settings → Telegram"],
- isq_note:["Each line is the name of the issue, as a link. What was done and the details open on the site — only for signed-in team members.","Har bir qator — issue nomi, link sifatida. Nima qilingani va batafsil ma’lumot saytda ochiladi — faqat tizimga kirgan jamoa a’zolariga.","Каждая строка — название проблемы со ссылкой. Что сделано и подробности — на сайте, только для вошедших участников команды."],
+ isq_note:["Only a short line per issue goes out: the unit and what is wrong. The details and the notes open on the site, for signed-in team members only.","Har bir muammo uchun faqat qisqa qator yuboriladi: unit va nima noto‘g‘ri. Batafsil ma’lumot va izohlar saytda ochiladi, faqat tizimga kirgan jamoa a’zolariga.","По каждой проблеме уходит только короткая строка: юнит и что не так. Подробности и заметки открываются на сайте, только для вошедших участников команды."],
  isq_send:["Send now","Hozir yuborish","Отправить сейчас"],
  isq_sent:["Sent: {0} issues to {1} group(s)","Yuborildi: {0} ta issue, {1} ta guruhga","Отправлено: {0} проблем, групп: {1}"],
  isq_none:["Nothing to send in this choice.","Bu tanlovda yuboriladigan narsa yo‘q.","В этом выборе нечего отправлять."],
@@ -10151,5 +10169,44 @@ function inactTags(root){
 {const _m=modal;modal=function(){const r=_m.apply(this,arguments);try{inactTags($("#md"))}catch(e){}return r}}
 {const _g=I.gq;if(typeof _g=="function")I.gq=function(){const r=_g.apply(this,arguments);try{inactTags($("#gd"))}catch(e){}return r}}
 /* <<< v6:ia */
+/* >>> v6:isc */
+/* ===== Issues: the notes are for the team (never for Management); "Conclusion with AI" under them ===== */
+// a Management (view-only) person never reads the notes written on issues (the server does not send them either)
+const isMgmt=()=>!!(typeof aiSrv=="function"&&aiSrv()&&USER&&USER.role=="viewer");
+// the button shows for people the owner gave the AI to (and for the owner); the notes block is not drawn for Management at all
+const isAiOn=()=>typeof aiSrv=="function"&&aiSrv()&&!isMgmt()&&typeof aiBotOk=="function"&&aiBotOk();
+function isAiOutH(o){if(!o)return"";
+ if(o.busy)return `<div class="isaib mu">${esc(t("is_ai_wait"))}</div>`;
+ if(o.err)return `<div class="isaib er">${esc(o.err)}</div>`;
+ return `<div class="isaib"><div class="isait">${ic("spark",12)} ${esc(t("is_ai_t"))} <span class="mu" style="font-weight:500">· ${esc(t("is_ai_n",o.n))} · ${esc(isnWhen(o.at))}</span></div><div style="white-space:pre-wrap;word-break:break-word">${esc(o.text)}</div></div>`}
+function isAiH(i){if(!i||!isAiOn())return"";const o=DR.isAi&&DR.isAi.id==i.id?DR.isAi:null;
+ return `<div class="isai"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="b bs" data-a="isAi"${o&&o.busy?" disabled":""}>${ic("spark",13)} ${esc(t("is_ai"))}</button><span class="mu" style="font-size:calc(12px*var(--fz,1))">${esc(t("is_ai_h"))}</span></div><div id="isaiOut">${isAiOutH(o)}</div></div>`}
+function isAiDraw(){const e=$("#isaiOut"),i=byId(DB.issues,DR.issueId),b=$(".isai [data-a=isAi]");if(e&&i)e.innerHTML=isAiOutH(DR.isAi&&DR.isAi.id==i.id?DR.isAi:null);if(b)b.disabled=!!(DR.isAi&&DR.isAi.busy)}
+function isAiErr(r){const j=r.j||{},e=j.error;
+ return e=="off"?t("is_ai_off"):e=="noacc"?t("is_ai_noacc"):e=="nonotes"?t("is_ai_none"):e=="gone"?t("dl_gone_i"):e=="rate"||r.s==429?t("is_ai_rate"):e=="cap"?t("is_ai_cap"):e=="busy"?t("is_ai_busy"):e=="key"||r.s==503?t("is_ai_key"):e=="section"||r.s==403?t("sv_forbid"):t("is_ai_fail")}
+A.isAi=async()=>{const i=byId(DB.issues,DR.issueId);if(!i||!isAiOn()||(DR.isAi&&DR.isAi.busy))return;
+ if(!(Array.isArray(i.cmt)?i.cmt:[]).some(c=>c&&String(c.txt||"").trim())){toast(t("is_ai_none"));return}
+ DR.isAi={id:i.id,busy:true};isAiDraw();
+ const r=await api("POST","/api/issues/conclude",{id:i.id,lang:S.lang},70000),j=r.j||{};
+ if(DR.issueId!=i.id)return;   /* the form was closed, or another issue was opened, meanwhile */
+ DR.isAi=r.s==200&&j.ok&&j.text?{id:i.id,text:String(j.text),n:+j.n||0,at:+j.at||Date.now()}:{id:i.id,err:isAiErr(r)};isAiDraw()};
+Object.assign(D,{
+ is_ai:["Conclusion with AI","AI xulosasi","Вывод от AI"],
+ is_ai_h:["The AI reads every note above and says where things stand.","AI yuqoridagi barcha izohlarni o‘qib, hozirgi holat bo‘yicha xulosa beradi.","AI прочитает все заметки выше и подведёт итог."],
+ is_ai_t:["AI conclusion","AI xulosasi","Вывод AI"],
+ is_ai_n:["{0} notes read","{0} ta izoh o‘qildi","прочитано заметок: {0}"],
+ is_ai_wait:["Reading the notes…","Izohlar o‘qilmoqda…","Читаю заметки…"],
+ is_ai_none:["There are no notes to read yet.","Hali o‘qiladigan izoh yo‘q.","Заметок для чтения пока нет."],
+ is_ai_off:["The AI is switched off by the owner.","AI egasi tomonidan o‘chirilgan.","AI отключён владельцем."],
+ is_ai_noacc:["The owner has not given you AI access yet.","Egasi sizga hali AI ruxsatini bermagan.","Владелец ещё не дал вам доступ к AI."],
+ is_ai_key:["The AI is not connected on the server yet.","AI serverda hali ulanmagan.","AI на сервере ещё не подключён."],
+ is_ai_rate:["Too many conclusions this hour — try again later.","Bu soatda juda ko‘p xulosa so‘raldi — keyinroq urinib ko‘ring.","Слишком много выводов за час — попробуйте позже."],
+ is_ai_cap:["The monthly AI budget is used up. Ask the owner.","Oylik AI budjeti tugadi. Egasidan so‘rang.","Месячный бюджет AI исчерпан. Спросите владельца."],
+ is_ai_busy:["The AI is busy right now — try again in a moment.","AI hozir band — birozdan so‘ng qayta urining.","AI сейчас занят — повторите через минуту."],
+ is_ai_fail:["The AI could not answer. Please try again.","AI javob bera olmadi. Qayta urinib ko‘ring.","AI не смог ответить. Попробуйте ещё раз."],
+ isq_pall:["Select all","Hammasini tanlash","Выбрать все"],
+ isq_pnone:["Select none","Hech birini tanlamaslik","Снять все"]});
+(()=>{const st=document.createElement("style");st.textContent=".isai{margin-top:14px;display:flex;flex-direction:column;gap:8px}.isaib{border:1px solid var(--ln);border-left:3px solid var(--ac);border-radius:8px;padding:10px 12px;background:color-mix(in srgb,var(--ac) 6%,transparent);font-size:calc(13px*var(--fz,1));line-height:1.45}.isaib.er{border-left-color:var(--rd);color:var(--rd);background:none}.isait{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-weight:600;margin-bottom:6px}label.isqr{cursor:pointer}label.isqr.isqo{cursor:default;opacity:.55}";document.head.appendChild(st)})();
+/* <<< v6:isc */
 boot();
 </script></body></html>

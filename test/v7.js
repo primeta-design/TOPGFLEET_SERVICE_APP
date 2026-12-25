@@ -160,7 +160,7 @@ let H;
   { const sub = [...O.d.querySelectorAll('#c .smtabs .tb')].map(b => txt(b));
     ok(sub.length === 3 && /High level\s*1/.test(sub[0]) && /3/.test(sub[1]) && /Closed\s*2/.test(sub[2]), 'three tabs with their counts: ' + sub.join(' | '));
     ok(rowsOf().join() === 't1', 'High level: the red-lamp truck (and any truck whose issue has the top priority)');
-    O.ev('PG.smt="lt";page()'); await sleepN(150); ok(rowsOf().join() === 't3,t4,t6', 'Can wait: warning light, then codes only, then the issue whose code is gone: ' + rowsOf().join());
+    O.ev('PG.smt="lt";page()'); await sleepN(150); ok(rowsOf().join() === 't3,t6,t4', 'Can wait: under their companies (Beta Freight: the warning light, then the issue whose code is gone; Gamma Lines: codes only): ' + rowsOf().join());
     ok(/Code gone|code is gone|gone/i.test(txt(O.d.querySelector('#c .smr[data-smrow=t6]'))), 'the "code gone" truck says so');
     O.ev('PG.smt="cl";page()'); await sleepN(150); const cl = rowsOf(); ok(cl.length === 2 && cl.includes('t5') && cl.includes('t2'), 'Closed: the closed Samsara issue and the code that was only marked checked (' + cl.join() + ')');
     const k = txt(O.d.querySelector('#c .smr[data-smrow=t5]'));

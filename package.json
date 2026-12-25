@@ -43,7 +43,10 @@
     "test:pm3": "node test/pm3.js",
     "test:inact": "node test/inact.js",
     "test:ovw": "node test/ovw.js",
-    "test:all": "npm run test:i18n && npm run test:attn && npm run test:backup && npm run test:ai2 && npm run test:trash && npm run test:ops && npm run test:safety && npm run test:phasea && npm run test:b1 && npm run test:c1 && npm run test:c2 && npm run test:c3 && npm run test:c4 && npm run test:c5 && npm run test:d2 && npm run test && npm run test:e2e && npm run test:v5 && npm run test:pti && npm run test:sam && npm run test:samvid && npm run test:ws && npm run test:tg && npm run test:telem && npm run test:ui2 && npm run test:dc2 && npm run test:e1 && npm run test:ptirep && npm run test:v7 && npm run test:ai3 && npm run test:pm2 && npm run test:pm3 && npm run test:inact && npm run test:ovw"
+    "test:smco": "node test/smco.js",
+    "test:tgstop": "node test/tgstop.js",
+    "test:isscmt": "node test/isscmt.js",
+    "test:all": "npm run test:i18n && npm run test:attn && npm run test:backup && npm run test:ai2 && npm run test:trash && npm run test:ops && npm run test:safety && npm run test:phasea && npm run test:b1 && npm run test:c1 && npm run test:c2 && npm run test:c3 && npm run test:c4 && npm run test:c5 && npm run test:d2 && npm run test && npm run test:e2e && npm run test:v5 && npm run test:pti && npm run test:sam && npm run test:samvid && npm run test:ws && npm run test:tg && npm run test:telem && npm run test:ui2 && npm run test:dc2 && npm run test:e1 && npm run test:ptirep && npm run test:v7 && npm run test:ai3 && npm run test:pm2 && npm run test:pm3 && npm run test:inact && npm run test:ovw && npm run test:smco && npm run test:tgstop && npm run test:isscmt"
   },
   "dependencies": {
     "express": "^4.21.2",
