@@ -97,6 +97,9 @@ let H;
     const b1 = await fetch(base + '/api/build'), j1 = await b1.json(), b2 = await (await fetch(base + '/api/build')).json();
     ok(b1.status === 200 && /no-store/.test(b1.headers.get('cache-control') || '') && !!m && j1.build === m[1] && b2.build === j1.build, 'GET /api/build answers with the same id (no login needed, never cached): ' + JSON.stringify(j1));
     const h2 = await fetch(base + '/index.html'); ok((await h2.text()).includes('content="' + j1.build + '"'), 'every way to the page has that id'); }
+  { const html = await (await fetch(base + '/')).text();
+    ok(!/\.isn textarea\s*\{\s*min-height/.test(html), 'the old minimum height of the comment box (it kept two lines open) is gone');
+    ok(html.includes('@media(max-width:700px){textarea[data-grow]{min-height:40px;font-size:16px}}'), 'on a phone the growing boxes are as tall and as big as the other fields (40 px, 16 px: no zoom-in when touched)'); }
 
   /* ================= the real page ================= */
   const openPage = async (email, pw, path0 = '/') => {
@@ -142,6 +145,21 @@ let H;
     const dr = D0.querySelector('#dr'), cm = dr && dr.querySelector('#sfcmt');
     ok(!!cm && /Comments — updates on this issue \(team only\)/.test(txt(dr.querySelector('.sfpost .lbl'))) && /Management cannot/.test(txt(dr.querySelector('.sfpost .hn'))), 'the form of a NEW issue has the Comments box, and says Management cannot read it');
     ok(P.ev('(()=>{const f=[...document.querySelectorAll("#dr .fg > .fd")],a=f.findIndex(x=>x.querySelector("#f_desc")),b=f.findIndex(x=>x.querySelector("#sfcmt"));return a>=0&&b==a+1})()'), 'it sits right under the description, as on an old issue');
+    // the Description and the Comments start as ONE line and get a line more whenever the text needs it.
+    // (jsdom has no layout, so a small model of it stands in: 19 px a line + 16 px padding, 2 px border, and like a real box it never reports less than the height it was given; the real browser run is in the report)
+    P.ev('(()=>{const T=HTMLTextAreaElement.prototype,def=(k,f)=>Object.defineProperty(T,k,{configurable:true,get:f}),own=e=>e.value.split("\\n").length*19+16,ch=e=>{const h=parseFloat(e.style.height);return isNaN(h)?own(e):h-2};def("clientHeight",function(){return ch(this)});def("scrollHeight",function(){return Math.max(own(this),ch(this))});def("offsetHeight",function(){return ch(this)+2})})()');
+    const gh = s => P.ev('document.querySelector(' + JSON.stringify(s) + ').style.height'), oy = s => P.ev('document.querySelector(' + JSON.stringify(s) + ').style.overflowY');
+    ok(P.ev('["#f_desc","#sfcmt"].every(s=>{const e=document.querySelector(s);return e.getAttribute("rows")=="1"&&e.hasAttribute("data-grow")})'), 'the Description and the Comments boxes are one line to begin with (rows=1, they grow)');
+    P.set('#f_desc', 'Left mirror is cracked'); ok(gh('#f_desc') === '37px', 'one line of text: one line of box (' + gh('#f_desc') + ')');
+    P.set('#f_desc', 'Left mirror is cracked\nGlass is on order'); ok(gh('#f_desc') === '56px', 'a second line adds one line, not more (' + gh('#f_desc') + ')');
+    P.set('#f_desc', 'a\nb\nc\nd'); ok(gh('#f_desc') === '94px', 'four lines: four lines of box (' + gh('#f_desc') + ')');
+    P.set('#f_desc', 'a\nb'); ok(gh('#f_desc') === '56px', 'lines taken away: the box gets smaller again (' + gh('#f_desc') + ')');
+    P.set('#f_desc', ''); ok(gh('#f_desc') === '37px', 'empty: one line again (' + gh('#f_desc') + ')');
+    P.set('#sfcmt', 'one\ntwo\nthree'); ok(gh('#sfcmt') === '75px' && gh('#f_desc') === '37px', 'the Comments box grows the same way, on its own (' + gh('#sfcmt') + ')');
+    const cap = P.ev('Math.max(120,Math.round(innerHeight*.5))');
+    P.set('#f_desc', Array.from({ length: 80 }, (_, i) => 'line ' + i).join('\n')); ok(gh('#f_desc') === cap + 'px' && oy('#f_desc') === 'auto', 'a very long text stops at half of the window and scrolls inside (' + gh('#f_desc') + ', ' + oy('#f_desc') + ')');
+    P.set('#f_desc', 'x'); ok(oy('#f_desc') === 'hidden' && gh('#f_desc') === '37px', 'and shrinks back when the text is short again');
+    P.set('#f_desc', ''); P.set('#sfcmt', '');
     P.set('#f_title', '1005'); P.set('#f_desc', 'Left mirror is cracked'); P.set('#sfcmt', '  Tom takes it on Friday, glass ordered  '); P.click('[data-a=drSave]'); await sleep(500);
     ok(P.ev('(()=>{const i=DB.issues.find(x=>x.desc=="Left mirror is cracked");return !!i&&Array.isArray(i.cmt)&&i.cmt.length==1&&i.cmt[0].txt=="Tom takes it on Friday, glass ordered"&&!!i.cmt[0].by&&i.cmt[0].at>0})()'), 'the issue is saved with the comment, signed with the name and the time');
     P.ev('go("issues");issueForm()'); await sleep(350); P.set('#f_title', '1005'); P.set('#f_desc', 'Wiper blade torn'); P.click('[data-a=drSave]'); await sleep(500);
@@ -159,6 +177,16 @@ let H;
     ok(await P.ev('nvCheck()') === false && !D0.querySelector('#nvbar'), 'no connection: nothing happens, no error');
     P.w.fetch = (u, o) => String(u).includes('/api/build') ? Promise.resolve({ ok: true, json: async () => ({ build: '<img src=x onerror=alert(1)>' }) }) : wf0(u, o);
     ok(await P.ev('nvCheck()') === false && !D0.querySelector('#nvbar'), 'a strange answer is ignored'); P.w.fetch = wf0;
+    // an old issue with a long description opens with ALL of it showing; a comment that is added leaves the box one line again
+    P.ev('closeDr()'); await sleep(250);
+    P.ev('(()=>{const i=DB.issues.find(x=>x.desc=="Wiper blade torn");i.desc="Wiper blade torn\\nleft side\\nright side\\nneeds both";issueForm(i.id)})()'); await sleep(250);
+    ok(gh('#f_desc') === '94px' && gh('#sfcmt') === '37px', 'an old issue with four lines opens with four lines showing, its comment box is one line (' + gh('#f_desc') + ', ' + gh('#sfcmt') + ')');
+    ok(P.ev('["#f_desc","#sfcmt"].every(s=>{const e=document.querySelector(s);return e.getAttribute("rows")=="1"&&e.hasAttribute("data-grow")})'), 'on an old issue too the boxes are one line to begin with (rows=1, they grow)');
+    P.set('#sfcmt', 'first\nsecond'); ok(gh('#sfcmt') === '56px', 'two lines in the comment box (' + gh('#sfcmt') + ')');
+    P.click('[data-a=sfCmtAdd]'); await sleep(250);
+    ok(P.ev('document.querySelector("#sfcmt").value') === '' && gh('#sfcmt') === '37px' && /first/.test(txt(D0.querySelector('#sfcm'))), 'after “Add comment” the comment is in the history and the box is empty and one line again (' + gh('#sfcmt') + ')');
+    ok(P.ev('document.querySelector("#sfcmt").closest(".row").style.flexWrap') === 'wrap', 'the Add comment button may drop under the box on a narrow screen');
+    P.ev('closeDr()'); await sleep(200);
   }
   // Management: never a comment box, not even on a new issue
   { r = await boss.call('POST', '/api/users', { name: 'Vee', username: 'vee', email: 'vee@example.com', role: 'viewer', password: 'Purple-Anchor-42' }); ok(r.s === 200, 'a Management person exists');

@@ -726,7 +726,7 @@ const optH=(list,cur)=>list.map(([v,l])=>`<option value="${esc(v)}" ${String(v)=
 const sgH=(items,cur,act,extra="")=>`<div class="sg">${items.map(([v,l])=>`<button class="${cur===v?"on":""}" data-a="${act}" data-v="${v}" ${extra}>${l}</button>`).join("")}</div>`;
 function field(f){const v=f.val??"",id="f_"+f.k,rq=f.req?'<span class="rq"> *</span>':"",op=f.opt?` <span class="op">(${t("optional")})</span>`:"";let inp;
  if(f.t=="select")inp=`<select id="${id}" name="${f.k}">${f.o.map(o=>`<option value="${esc(o[0])}" ${String(o[0])===String(v)?"selected":""}>${esc(o[1])}</option>`).join("")}</select>`;
- else if(f.t=="textarea")inp=`<textarea spellcheck="false" id="${id}" name="${f.k}" rows="${f.rows||3}" placeholder="${esc(f.ph||"")}">${esc(v)}</textarea>`;
+ else if(f.t=="textarea")inp=`<textarea spellcheck="false" id="${id}" name="${f.k}" rows="${f.grow?1:(f.rows||3)}"${f.grow?' data-grow style="resize:none;overflow-y:hidden"':""} placeholder="${esc(f.ph||"")}">${esc(v)}</textarea>`;
  else if(f.t=="check")return `<label class="ck"><input type="checkbox" id="${id}" name="${f.k}" ${v?"checked":""}> ${f.l}</label>`;
  else if(f.t=="html")return `<div class="fd">${f.html}</div>`;
  else if(f.t=="files")return attField(f);
@@ -911,7 +911,7 @@ A.toggleIssue=el=>{const i=byId(DB.issues,el.dataset.id);if(!i)return;const clos
 A.newIssue=()=>issueForm();A.openIssue=el=>issueForm(el.dataset.id);
 function issueForm(id,pre){if(id&&issNoEdit()&&byId(DB.issues,id))return issueInfo(id);const i=id?byId(DB.issues,id):null;pre=pre||{};DR.isnAll=false;DR.isAi=null;DR.iiRO=0;
  openForm({title:i?t("issue"):t("new_issue"),icon:"flag",save:i?t("save"):t("create_issue"),pre:inSrcH(i?i.insp:pre.insp)+sfIssPre(i),post:"",
- fields:[{k:"title",l:t("f_unit"),opt:true,ph:t("f_unit_ph"),list:"units",val:i?i.title:pre.title},{k:"nco",l:t("is_nco"),opt:true,t:"select",o:[["",t("is_nco_none")],...S.comps.map(c=>[c.id,c.n])],val:curCo&&curCo()!="all"?curCo():""},...(i&&i.src=="fault"?[{t:"html",html:fbDescH(i)}]:[{k:"desc",l:t("f_desc"),t:"textarea",rows:4,ph:t("f_desc_ph"),val:i?i.desc:pre.desc}]),...(i?[{t:"html",html:sfIssPost(i)}]:[{t:"html",html:sfIssFirst()}]),{k:"loc",l:t("f_loc"),opt:true,ph:t("f_loc_ph"),val:i?i.loc:pre.loc,hint:t("f_loc_h")},
+ fields:[{k:"title",l:t("f_unit"),opt:true,ph:t("f_unit_ph"),list:"units",val:i?i.title:pre.title},{k:"nco",l:t("is_nco"),opt:true,t:"select",o:[["",t("is_nco_none")],...S.comps.map(c=>[c.id,c.n])],val:curCo&&curCo()!="all"?curCo():""},...(i&&i.src=="fault"?[{t:"html",html:fbDescH(i)}]:[{k:"desc",l:t("f_desc"),t:"textarea",grow:true,ph:t("f_desc_ph"),val:i?i.desc:pre.desc}]),...(i?[{t:"html",html:sfIssPost(i)}]:[{t:"html",html:sfIssFirst()}]),{k:"loc",l:t("f_loc"),opt:true,ph:t("f_loc_ph"),val:i?i.loc:pre.loc,hint:t("f_loc_h")},
  {k:"pr",l:t("f_prio"),t:"select",o:S.prio.map(p=>[p.id,p.n]),val:i?i.pr:(pre.pr||S.prio[S.prio.length-1].id)},{k:"owner",l:t("f_assign"),opt:true,t:"select",o:[["",t("unassigned")],...tmPick(i&&i.owner).map(m=>[m.id,m.n])],val:i&&i.owner},
  {k:"sched",l:t("f_sched"),opt:true,t:"date",val:i&&i.sched,hint:t("f_sched_h")},{k:"files",t:"files",val:i&&i.files}],
  check:o=>{if(!o.title&&!o.desc)return t("req");const v=String(o.title||"").trim();if(v&&!isNA(v)&&!unitByNum(isNum(v))&&isLooksUnit(v)&&!o.nco){const e=$("#f_nco");if(e)e.classList.add("bad");return t("is_nco_need")}return null},del:i?()=>{DB.issues=DB.issues.filter(x=>x.id!=id);refresh()}:null,
@@ -6261,7 +6261,7 @@ sf_st_to:["Stage: {0}","Bosqich: {0}","Этап: {0}"],
 sf_age_open:["Open {0} days","{0} kundan beri ochiq","Открыта {0} дн."],sf_age_fixed:["Fixed in {0} days","{0} kunda hal qilindi","Решено за {0} дн."],sf_age_today:["Opened today","Bugun ochildi","Открыта сегодня"],sf_fix_today:["Fixed the same day","Shu kunning o‘zida hal qilindi","Решено в тот же день"],
 sf_repeat:["Repeat","Takror","Повтор"],sf_repeat_n:["The same problem on this unit {0} days ago.","Shu unitda bu muammo {0} kun oldin ham bo‘lgan.","Та же проблема на этом юните {0} дн. назад."],sf_repeat_see:["Open that issue","O‘sha muammoni ochish","Открыть ту проблему"],
 sf_from_tg:["From the driver in Telegram: {0}","Telegramda haydovchidan: {0}","От водителя в Telegram: {0}"],
-sf_cmt_t:["Comments — updates on this issue (team only)","Izohlar — muammo bo‘yicha yangilanishlar (faqat jamoa)","Комментарии — обновления по проблеме (только команда)"],sf_cmt_ph:["Who is doing what? What was done, what is next? Write it here…","Kim nima qilyapti? Nima qilindi, keyingisi nima? Shu yerga yozing…","Кто что делает? Что сделано, что дальше? Напишите здесь…"],sf_cmt_add:["Add comment","Izoh qo‘shish","Добавить комментарий"],sf_cmt_none:["No comments yet. Whoever works on this issue writes here who does what and every update.","Hozircha izoh yo‘q. Muammo ustida ishlagan kishi bu yerga kim nima qilayotganini va har bir yangilanishni yozadi.","Комментариев пока нет. Кто работает над проблемой, пишет здесь, кто что делает, и каждое обновление."],sf_cmt_gone:["Comment removed","Izoh o‘chirildi","Комментарий удалён"],sf_hist_t:["History","Tarix","История"],
+sf_cmt_t:["Comments — updates on this issue (team only)","Izohlar — muammo bo‘yicha yangilanishlar (faqat jamoa)","Комментарии — обновления по проблеме (только команда)"],sf_cmt_ph:["Who is doing what? Write an update…","Kim nima qilyapti? Yangilanish yozing…","Кто что делает? Напишите обновление…"],sf_cmt_add:["Add comment","Izoh qo‘shish","Добавить комментарий"],sf_cmt_none:["No comments yet. Whoever works on this issue writes here who does what and every update.","Hozircha izoh yo‘q. Muammo ustida ishlagan kishi bu yerga kim nima qilayotganini va har bir yangilanishni yozadi.","Комментариев пока нет. Кто работает над проблемой, пишет здесь, кто что делает, и каждое обновление."],sf_cmt_gone:["Comment removed","Izoh o‘chirildi","Комментарий удалён"],sf_hist_t:["History","Tarix","История"],
 sf_cost_t:["Costs","Xarajatlar","Расходы"],sf_cost_none:["No invoice is linked to this issue yet.","Bu muammoga hali invoice bog‘lanmagan.","К этой проблеме пока не привязан счёт."],sf_cost_inv:["Create invoice","Invoice yaratish","Создать счёт"],sf_cost_total:["Total {0}","Jami {0}","Итого {0}"],
 
 sf_tgl_t:["Message language","Xabarlar tili","Язык сообщений"],sf_tgl_def:["Owner’s language","Egasining tili","Язык владельца"],sf_tgl_co:["Message language of this company","Shu kompaniya xabarlari tili","Язык сообщений этой компании"],
@@ -6331,7 +6331,7 @@ function sfIssPre(i){if(!i)return"";const d=sfAgeD(i),ac=sfAgeCls(i),rp=i.status
  <div class="lbl">${ic("receipt",13)} ${t("sf_cost_t")}</div>${inv.length?inv.map(x=>`<div class="sfinv"><button type="button" class="lnk" data-a="sfOpenInv" data-id="${x.id}" style="color:var(--ac);font-weight:600">#${esc(x.num||"–")}</button><span>${esc(x.vendor||"")}</span><span class="mu">${x.date?fd(x.date):""}</span><b style="margin-left:auto">${esc(money(x.amt))}</b></div>`).join("")+`<div class="sfinv" style="justify-content:flex-end"><b>${esc(t("sf_cost_total",money(tot)))}</b></div>`:`<div class="mu">${t("sf_cost_none")}</div>`}
  <div style="margin-top:8px"><button type="button" class="b bs" data-a="sfIssInv">${ic("plus",13)} ${t("sf_cost_inv")}</button></div></div>`}
 A.sfCmtAdd=()=>{const i=byId(DB.issues,DR.issueId),e=$("#sfcmt");if(!i||!e)return;if(!isnPush(i,e.value)){e.focus();return}
- e.value="";DR.isAi=null;refresh();sfCmRedraw();isAiDraw()};
+ e.value="";taGrow(e);DR.isAi=null;refresh();sfCmRedraw();isAiDraw()};
 A.sfCmtDel=el=>{const i=byId(DB.issues,DR.issueId);if(!i||!Array.isArray(i.cmt))return;const k=+el.dataset.n,c=i.cmt[k];if(!c||!(c.by==meName()||isOwnerU()))return;
  i.cmt=i.cmt.filter((_,x)=>x!=k);if(!i.cmt.length)delete i.cmt;DR.isAi=null;refresh();sfCmRedraw();isAiDraw();toastU(t("sf_cmt_gone"),()=>{i.cmt=[...(i.cmt||[])];i.cmt.splice(k,0,c);DR.isAi=null;refresh();sfCmRedraw();isAiDraw()},6000)};
 A.sfRepSee=el=>{const id=el.dataset.id;closeDr();setTimeout(()=>issueForm(id),30)};
@@ -7801,7 +7801,7 @@ function sfCmH(i){const F0=isnFeed(i);if(!F0.length)return `<div class="mu">${t(
 A.isnAll=()=>{DR.isnAll=true;sfCmRedraw()};
 function sfIssPost(i){if(!i||isMgmt())return"";
  return `<div class="sfpost isn"><div class="lbl">${ic("msg",13)} ${t("sf_cmt_t")}</div><div class="hn" style="margin:0 0 6px">${t("is_hint")}</div>
- <div class="row" style="gap:8px;align-items:flex-start;flex-wrap:nowrap"><textarea id="sfcmt" rows="3" maxlength="${ISN_TXT}" placeholder="${esc(t("sf_cmt_ph"))}" style="flex:1"></textarea><button type="button" class="b bp" data-a="sfCmtAdd">${t("sf_cmt_add")}</button></div>
+ <div class="row" style="gap:8px;align-items:flex-start;flex-wrap:wrap"><textarea id="sfcmt" rows="1" data-grow maxlength="${ISN_TXT}" placeholder="${esc(t("sf_cmt_ph"))}" style="flex:1 1 280px;resize:none;overflow-y:hidden"></textarea><button type="button" class="b bp" data-a="sfCmtAdd">${t("sf_cmt_add")}</button></div>
  <div class="lbl" style="margin-top:14px">${t("sf_hist_t")}</div><div id="sfcm">${sfCmH(i)}</div>${isAiH(i)}</div>`}
 function sfCmRedraw(){const i=byId(DB.issues,DR.issueId),e=$("#sfcm");if(!i||!e)return;e.innerHTML=sfCmH(i)}
 // the last note, one line, under the issue in every list
@@ -7828,7 +7828,6 @@ document.head.insertAdjacentHTML("beforeend",`<style>
 .sfcmi.isd{border-left:3px solid var(--gn);padding-left:10px;background:color-mix(in srgb,var(--gn) 7%,transparent);border-radius:0 8px 8px 0}
 .isa{font-weight:600;color:var(--tx)}
 .isl{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;margin-top:2px}
-.isn textarea{min-height:64px}
 </style>`);
 /* <<< v6:is1 */
 /* >>> v6:sm1 */
@@ -10409,7 +10408,7 @@ function isqAuto(){const g=S.tg||{},tm=Array.isArray(g.times)?g.times:[];
 A.isqSet=()=>{try{closeMd();go("profile");PG.pft="int";page();setTimeout(()=>{try{const e=$("#tgshift");if(e)e.scrollIntoView({behavior:"smooth",block:"center"})}catch(x){}},120)}catch(x){}};
 // the form of a NEW issue: the first comment (who is doing what) can be written right away
 function sfIssFirst(){if(isMgmt())return"";
- return `<div class="sfpost isn"><div class="lbl">${ic("msg",13)} ${t("sf_cmt_t")}</div><div class="hn" style="margin:0 0 6px">${t("is_first_h")}</div><textarea id="sfcmt" rows="3" maxlength="${ISN_TXT}" placeholder="${esc(t("sf_cmt_ph"))}" style="width:100%"></textarea></div>`}
+ return `<div class="sfpost isn"><div class="lbl">${ic("msg",13)} ${t("sf_cmt_t")}</div><div class="hn" style="margin:0 0 6px">${t("is_first_h")}</div><textarea id="sfcmt" rows="1" data-grow maxlength="${ISN_TXT}" placeholder="${esc(t("sf_cmt_ph"))}" style="width:100%;resize:none;overflow-y:hidden"></textarea></div>`}
 /* <<< v6:sh */
 /* >>> v6:nb */
 /* ===== A new version of the site is ready: a small bar offers the reload, so an open tab (or the installed app) never keeps showing the old one after an update ===== */
@@ -10424,5 +10423,21 @@ async function nvCheck(){if(!NV_MINE||NV_BUSY||document.getElementById("nvbar"))
 A.nvGo=()=>{location.reload()};
 try{setInterval(nvCheck,120000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)nvCheck()})}catch(e){}
 /* <<< v6:nb */
+/* >>> v6:gr */
+/* ===== A text box that starts as ONE line and gets a line more whenever the text needs it (the description of an issue and its comments) ===== */
+document.head.insertAdjacentHTML("beforeend",`<style>
+textarea[data-grow]{display:block}
+.sfpost.isn{margin-top:4px}
+@media(max-width:700px){textarea[data-grow]{min-height:40px;font-size:16px}}
+</style>`);
+function taGrow(e){try{if(!e||e.tagName!="TEXTAREA")return;e.style.height="auto";const sh=e.scrollHeight;if(!sh)return;
+ const mx=Math.max(120,Math.round(innerHeight*.5)),h=sh+(e.offsetHeight-e.clientHeight);
+ if(h>mx){e.style.height=mx+"px";e.style.overflowY="auto";return}
+ e.style.overflowY="hidden";e.style.height=h+"px";const d=e.scrollHeight-e.clientHeight;if(d>0)e.style.height=(h+d)+"px"}catch(x){}}
+const taGrowAll=()=>{try{document.querySelectorAll("textarea[data-grow]").forEach(taGrow)}catch(x){}};
+try{document.addEventListener("input",ev=>{const x=ev.target;if(x&&x.tagName=="TEXTAREA"&&x.hasAttribute("data-grow"))taGrow(x)},true);window.addEventListener("resize",taGrowAll)}catch(e){}
+// a form that opens with text already in the box (an old issue) shows all of it at once
+{const _of=openForm;openForm=function(c){const r=_of.apply(this,arguments);try{taGrowAll();setTimeout(taGrowAll,60)}catch(e){}return r}}
+/* <<< v6:gr */
 boot();
 </script></body></html>
