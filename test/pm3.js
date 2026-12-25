@@ -3,6 +3,18 @@
 // the ones it has not heard from for a week are folded under them as "Trucks that aren't active" (one click opens it, a search opens it, the choice is remembered).
 const { JSDOM, VirtualConsole } = require('jsdom');
 const realFetch = global.fetch, HR = 36e5, DAY = 864e5;
+// A Samsara account with no vehicles in it: the workspace "has Samsara" (the page learns it from /api/state), nothing else changes. No network.
+const KEY = 'samsara_api_PMTHREEPMTHREE1234567890abcd';
+global.fetch = async (u, o = {}) => {
+  const url = String(u);
+  if (url.startsWith('https://api.samsara.com/')) {
+    const tok = String((o.headers || {}).Authorization || '').replace(/^Bearer /, ''), J = (st, body) => ({ ok: st < 400, status: st, json: async () => body }), p = new URL(url);
+    if (tok !== KEY) return J(401, { message: 'Unauthorized' });
+    if (p.pathname === '/fleet/vehicles' || p.pathname === '/fleet/vehicles/stats') return J(200, { data: [], pagination: { endCursor: '', hasNextPage: false } });
+    return J(404, {});
+  }
+  return realFetch(u, o);
+};
 const ago = ms => new Date(Date.now() - ms).toISOString();
 let H;
 (async () => {
@@ -31,6 +43,8 @@ let H;
   const setv = (sel, v) => { const e = d.querySelector(sel); e.value = v; e.dispatchEvent(new w.Event('input', { bubbles: true })); };
   setv('#lem', 'boss@example.com'); setv('#lpw', 'Correct-Horse-9!'); d.querySelector('[data-a=login]').dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await sleep(1500);
   ok(ev('S.in') === true, 'the page is signed in');
+  r = await boss.call('POST', '/api/telem', { p: 'samsara', n: 'Org One', key: KEY }); ok(r.s === 200, 'the workspace has a Samsara account (the quiet-truck fold is part of the Samsara work list)');
+  ev('loadRemote()'); await sleep(900); ok(ev('SAMN') === 1, 'and the page knows it (' + ev('SAMN') + ')');
   const norm = e => e.textContent.replace(/\s+/g, ' ').trim();
   const redraw = async (js, ms = 300) => { ev(js); await sleep(ms); };
   const main = () => [...d.querySelectorAll('#c .pg > .pmtw tr.rw:not(.pmrold) .pmu')].map(x => x.textContent.trim());
@@ -91,6 +105,14 @@ let H;
   ok(/· 3(?!\d)/.test(norm(hd())) && /With Samsara 5$/.test(badge(1)), 'the fold is down to 3 and the tab says 5 (' + norm(hd()).slice(0, 40) + ' | ' + badge(1) + ')');
   ev('delete LIVE.by["t306"]'); await redraw('page()');
   ok(main().join(',') === '301,302,305,307', 'without it, 306 is quiet again');
+
+  /* ---------------- no Samsara account, or the module off: nothing is "not active" ---------------- */
+  ev('SAMN=0'); await redraw('page()');
+  ok(main().slice().sort().join(',') === '301,302,303,304,305,306,307,308' && !d.querySelector('#c tr.pmold') && tiles() === '8/1/1/3/3', 'a workspace with no Samsara account has no fold: every truck stays on the list (' + main() + ' / ' + tiles() + ')');
+  ev('SAMN=1; S.mods=Object.assign({},S.mods,{sam:false})'); await redraw('page()');
+  ok(main().length === 8 && !d.querySelector('#c tr.pmold'), 'and neither has one with the Samsara module switched off in Settings (' + main().length + ')');
+  ev('S.mods=Object.assign({},S.mods,{sam:true})'); await redraw('page()');
+  ok(main().join(',') === '301,302,305,307' && !!hd(), 'with the module back on the fold is back too');
 
   /* ---------------- Collapse all / Expand all, the manual tab, exports ---------------- */
   await redraw('document.querySelector("#c .pg > .pmtw tr.pmold").click()');
