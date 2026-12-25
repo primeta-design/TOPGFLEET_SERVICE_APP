@@ -105,7 +105,9 @@ global.fetch = async (u, o) => {
   // 6) another company: Russian text, the truck's own group for fuel
   await live({ t2: { f: FC(['stop'], [C2]), fuel: { v: 8, at: hrs(5) }, def: { v: 7, at: hrs(5) } } }, new Date(Date.now() + 8000).toISOString()); await tick();
   { ok(msgs('-1002002').some(x => /Код неисправности — грузовик 4382/.test(x.b.text)), 'Beta Haul’s managers get it in Russian');
-    ok(msgs('-1007002').some(x => /Мало топлива — грузовик 4382.*8%/.test(x.b.text)) && msgs('-1007002').some(x => /Мало DEF/.test(x.b.text)) && !msgs('-1007002').some(x => /Код неисправности/.test(x.b.text)), 'the truck’s own group gets the fuel and DEF messages (not the fault)');
+    ok(msgs('-1007002').some(x => /Мало DEF/.test(x.b.text)) && !msgs('-1007002').some(x => /Код неисправности/.test(x.b.text)), 'the truck’s own group gets the DEF message (not the fault)');
+    ok(!msgs('-1007002').some(x => /Мало топлива/.test(x.b.text)), 'but NOT the low-fuel message: the bot does not post that into a driver group by itself (the office sends it from Issues → Fuel)');
+    ok(msgs('-1002002').some(x => /Мало топлива — грузовик 4382.*8%/.test(x.b.text)), 'the company’s managers group still gets the low-fuel message');
     ok((await issues()).find(x => x.tid === 't2').pr === 'p1', 'a red lamp → High priority'); }
   // 7) there are no quiet hours: an old setting from an old page is thrown away and everything is told at once
   { const n = TG.nowIn(TZ).hm; await setKv({ tg: { tz: TZ, faultLvl: 'warn', lowPct: 15, quiet: { on: true, from: hmShift(n, -30), to: hmShift(n, 30) } } });

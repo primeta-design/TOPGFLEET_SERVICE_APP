@@ -2470,7 +2470,7 @@ Object.assign(D,{pacc_lv_none:["No access","Ruxsat yo‘q","Нет доступ�
 pacc_deny:["You don’t have access to do this. This section is read only for you.","Sizda bu amalga ruxsat yo‘q. Bu bo‘lim siz uchun faqat o‘qish.","У вас нет доступа к этому действию. Раздел только для чтения."],
 pacc_banner:["Read only: you can look at this section but not change anything in it.","Faqat o‘qish: bu bo‘limni ko‘rasiz, lekin hech narsani o‘zgartira olmaysiz.","Только чтение: раздел можно смотреть, но нельзя ничего менять."],
 pacc_md_s:["Choose for each person: No access, Only read (can look, cannot change) or Can edit. Saved at once.","Har odam uchun tanlang: Ruxsat yo‘q, Faqat o‘qish (ko‘radi, o‘zgartira olmaydi) yoki Tahrirlay oladi. Darrov saqlanadi.","Для каждого выберите: Нет доступа, Только чтение (смотрит, не меняет) или Может менять. Сохраняется сразу."]});
-const RO_A=/^(rpMdV|coFold|pgqClear|ptuPick|ptuEnter|ptuClose|ptuPdf|ptuChk|sfOpenInv|sfRepSee|vpSet|vpRe|vuPick|vuClear|vuQClr|vuEnter|vuPdf|vuCsv|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivDrill|ivHist|ivClearAll|pgUn|vpGrp|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|smTab|smGo|smFoldAll|isAi|fbTog|fbCopy|fbInfo|smInfo|isnAll|tdIssTog|vnDkTog|vnDkGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|docInfo|docPdf1|dcPdfGo|aiBack|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView|thOpen|thNav|thK|thMore|thClr|dtPick|dtZoom|dtPan|dtPlay|dtDay|dtRef|dtStop|dtVid|vlTrDayNav)$/;
+const RO_A=/^(rpMdV|coFold|pgqClear|ptuPick|ptuEnter|ptuClose|ptuPdf|ptuChk|sfOpenInv|sfRepSee|vpSet|vpRe|vuPick|vuClear|vuQClr|vuEnter|vuPdf|vuCsv|tvOpen|tpOpen|tpBack|tpMenu|tpInv|tpDocs|tpRep|mhTog|tpHist|rsQr|rsCopy|rsPrint|mdClose|drClose|nav|menu|logout|pop|shpop|noop|eye|setTheme|setCol|pfGo|gopen|coPick|ivUnitClr|vnTab|vnDir|vnMode|vnFull|vnFocus|vnChip|vnSearch|vnPanTog|vnBackMy|vnRoute|vnDirOpen|vnDirClose|vnSteps|vnAs|vnAsChip|vnAsPick|vnTkGo|vnPkGo|vnOpenInv|vnPlLoc|ivPrevX|vnTkTog|vnPpX|vnPpDir|vnPpShare|vnSwap|vnRecGo|vnPlGo|vnRtSel|vsPick|vsPlace|vsGo|vnStepsTog|vnMsgX|ivPg|ivJump|ivView|ivViewF|ivDrill|ivHist|ivClearAll|pgUn|vpGrp|ivReport|ivExport|ivPick|ivPrev|ivDlF|ivRefresh|trView|trReport|trFind|trAll|tlRefresh|tlChip|issueTab|issueSort|issueGrp|smTab|smGo|smFoldAll|isAi|fbTog|fbCopy|fbInfo|smInfo|isnAll|tdIssTog|tdFold|tdFoldAll|fuFoldAll|vnDkTog|vnDkGrp|alertTab|advClear|phView|mtReport|rpSet|ivCopy|ivFilt|aiPdfGo|alCsv|pfOpen|auditOpen|ivQClr|ivTab|ivWho|ivPer|ivUnitEdit|ivCpmTab|ivCpmCsv|trCsv|dcCsv|drCsv|tlCsv|pkCsv|tlPdf|drPdf|pkPdf|dcPdf|docInfo|docPdf1|dcPdfGo|aiBack|alPdf|ivCpmPdf|vlFhDays|vlFhTog|trRpScope|trRpSort|tpLive|vlRefresh|vlPick|vpTy|vpCsv|vpPdf|dcView|vnMore|vwGo|vwDel|vwSave|trSelClr|vnQClr|tlLive|inView|thOpen|thNav|thK|thMore|thClr|dtPick|dtZoom|dtPan|dtPlay|dtDay|dtRef|dtStop|dtVid|vlTrDayNav)$/;
 const RO_C=/^(ivF|tlF|inF|trSort|ivSel|ivAll|ivDate|vpDate|vuDate|advComp|tgF|thFrom|thTo|dtDate|dtSp|vlTrDay)$/;
 const RO_I=/^(vsI|ptq|pgq|vuq|trq|tlq|iq|gq|drQ|dcQ|hdQ|inQ|ivQ|ivUnit|vnQ|vnQ0|vnN0|vnPlQ|tgF|thQ)$/;
 function roBlock(re,name,more){if(!aiSrv()||USER.owner)return false;const vw=USER.role=="viewer";if(vw?V=="profile":pageMode(V)!="read")return false;if(re.test(name)||(more&&more.test(name)))return false;toast(t(vw?"vw_deny":"pacc_deny"),"er");return true}
@@ -3999,7 +3999,7 @@ function ivParkOpts(){const seen=new Set(),o=[];[...DB.vend.filter(vnIsPark).map
   if(VM.pl===undefined&&!VM.plLoaded)api("GET","/api/mymap").then(r=>{if(VM.pl===undefined){VM.pl=(r.s==200&&r.j&&r.j.places)||[];VM.plLoaded=true}if($("#ivshl"))fill()}).catch(()=>{})},80)}}
 /* a NEW invoice for parking opens the Book parking form (the booking and its payment in one place), carrying what was typed */
 {const _g=invForm;invForm=function(id){_g.apply(this,arguments);if(id)return;setTimeout(()=>{const rs=$("#f_reason");if(!rs)return;const go2=()=>{if(rsKey(rs.value)!="parking"||!$("#f_reason"))return;const v=k=>(($("#f_"+k)||{}).value||"").trim();
-  const carry={tn:v("tn"),tl:v("tl"),nco:v("nco"),amt:v("amt"),method:v("method"),who:v("who"),date:v("date"),drv:v("drv"),num:v("num"),loc:v("sloc"),from:v("pfrom"),to:v("pto"),files:parseFiles(($("#fval")||{}).value)};closeDr();pkForm(null,{pay:true,carry});pkBackBtn();toast(t("pk_switched"))};
+  const carry={what:v("what"),tn:v("tn"),tl:v("tl"),nco:v("nco"),amt:v("amt"),method:v("method"),who:v("who"),date:v("date"),drv:v("drv"),num:v("num"),loc:v("sloc"),from:v("pfrom"),to:v("pto"),files:parseFiles(($("#fval")||{}).value)};closeDr();pkForm(null,{pay:true,carry});pkBackBtn();toast(t("pk_switched"))};
   rs.addEventListener("input",go2);rs.addEventListener("change",go2)},90)}}
 /* ---- parking: a click on the row opens an info panel with Edit (like the truck panel) ---- */
 Object.assign(D,{pkv_bnum:["Booking number","Booking raqami","Номер бронирования"],pkv_left:["Time left","Qolgan vaqt","Осталось"],pkv_inv:["Invoice","Invoice","Счёт"],pkv_by:["Added by","Kim qo‘shgan","Кто добавил"],pkv_open:["Open","Ochiq","Открыта"],pkv_closed:["Closed","Yopilgan","Закрыта"],pkv_map:["Directions","Yo‘l","Маршрут"]});
@@ -4671,28 +4671,28 @@ function secTabsIn(c){const g=Object.keys(MTABS).find(k=>MTABS[k].includes(V));i
 A.pfOpen=el=>{go("profile");PG.pft=el.dataset.v;page()};
 
 /* ---------- Issues: their own page (a tab of Maintenance) ---------- */
-PAGES.issues=()=>{smKick();if(PG.smHi)PG.after=smHiApply;const {L,cnt}=issueList(),fl=PG.fl||"open",so=PG.so||"prio";
- let rows;if(fl=="sam")rows=smRows();else if(!L.length)rows=`<div class="em" style="padding:26px">${fl=="closed"?t("no_closed"):t("no_open")} ${fl!="open"?`<a href="#" data-a="issueTab" data-v="open">${t("show_open")}</a>`:""}</div>`;
+PAGES.issues=()=>{smKick();fuKick();if(PG.smHi)PG.after=smHiApply;const {L,cnt}=issueList(),fl=PG.fl||"open",so=PG.so||"prio";
+ let rows;if(fl=="sam")rows=smRows();else if(fl=="fuel")rows=fuRows();else if(!L.length)rows=`<div class="em" style="padding:26px">${fl=="closed"?t("no_closed"):t("no_open")} ${fl!="open"?`<a href="#" data-a="issueTab" data-v="open">${t("show_open")}</a>`:""}</div>`;
  else if(PG.grp){const g={};L.forEach(i=>{const n=(member(i.owner)||{n:t("unassigned")}).n;(g[n]=g[n]||[]).push(i)});rows=Object.entries(g).map(([n,a])=>`<div class="gh">${esc(n)} · ${a.length}</div>${a.map(issueRow).join("")}`).join("")}
  else rows=L.map(issueRow).join("");
- return `<div class="pg w"><div class="card"><div class="ch"><h2>${t("issues")}</h2>${tabsH([["open",t("i_open"),cnt.open],["high",t("i_high"),cnt.high],...(USER&&USER.id?[["mine",t("my_tab"),cnt.mine]]:[]),["owner",t("i_owner"),cnt.owner],["sched",t("i_sched"),cnt.sched],["closed",t("i_closed"),cnt.closed],...(smOn()?[["sam",t("i_sam"),smCnt()]]:[])],fl,"issueTab")}<span class="sp"></span>
+ return `<div class="pg w"><div class="card"><div class="ch"><h2>${t("issues")}</h2>${tabsH([["open",t("i_open"),cnt.open],["high",t("i_high"),cnt.high],...(USER&&USER.id?[["mine",t("my_tab"),cnt.mine]]:[]),["owner",t("i_owner"),cnt.owner],["sched",t("i_sched"),cnt.sched],["closed",t("i_closed"),cnt.closed],...(smOn()?[["sam",t("i_sam"),smCnt()],["fuel",t("i_fuel"),fuCnt()]]:[])],fl,"issueTab")}<span class="sp"></span>
 <div class="gs pw" style="width:220px;display:block">${ic("srch",15)}<input id="iq" data-i="iq" value="${esc(PG.iq||"")}" placeholder="${esc(t("i_search"))}" aria-label="${esc(t("i_search"))}"></div>
 <div class="pw"><button class="b" data-a="pop" data-p="view">${ic("filter",14)} ${t("view")}</button>${PG.pop=="view"?`<div class="pop" style="right:0;top:38px;width:240px;padding:6px">${[["prio","s_prio"],["new","s_new"],["old","s_old"]].map(([v,k])=>`<button class="pi" data-a="issueSort" data-v="${v}">${so==v?ic("check",14):'<span style="width:14px"></span>'} ${t(k)}</button>`).join("")}<button class="pi" data-a="issueGrp">${PG.grp?ic("check",14):'<span style="width:14px"></span>'} ${t("s_grp")}</button><button class="pi" data-a="managePrio" style="border-top:1px solid var(--ln)">${ic("flag",14)} ${t("s_man")}</button></div>`:""}</div>
 ${isqOn()?`<button class="b" data-a="isqOpen">${ic("send",14)} ${t("isq_btn")}</button>`:""}<button class="b bp" data-a="newIssue">${ic("plus",15)} ${t("new_issue")}</button></div>${rows}</div></div>`};
 
 /* ---------- Today = "needs attention today": only cards that have something; every row opens the thing in one click ---------- */
-const tdCard=(icon,title,n,body,btn,cls)=>`<div class="card tdc ${cls||""}"><div class="ch"><h2>${ic(icon,16)} ${title}</h2>${n!=null?`<span class="tg">${n}</span>`:""}<span class="sp"></span>${btn||""}</div>${body}</div>`;
+const tdCard=(icon,title,n,body,btn,cls)=>{const f=tdFolded(icon);TDK.push(icon);return `<div class="card tdc ${cls||""}"><div class="ch"><h2>${ic(icon,16)} ${title}</h2>${n!=null?`<span class="tg">${n}</span>`:""}<span class="sp"></span>${btn||""}${tdFoldB(icon,f)}</div>${f?"":body}</div>`};
 const tdRow=(attrs,left,mid,right)=>`<div class="row tdr" ${attrs}>${left}<span class="tdm">${mid}</span>${right||""}</div>`;
 const tdMore=(n,v)=>n>0?`<button class="lnk tdmore" data-a="nav" data-v="${v}">+${n} ${t("td_more")}</button>`:"";
 function tdOffline(){const now=Date.now();return DB.trucks.filter(x=>!x.archived&&x.tsid&&(x.seenAt||x.miAt)).map(x=>({tr:x,d:Math.floor((now-Date.parse(x.seenAt||x.miAt))/864e5)})).filter(x=>isFinite(x.d)&&x.d>=3).sort((a,b)=>b.d-a.d)}
 function tdPti(){if(!modOn("pti")||!navOk0("ptirep"))return null;const s=ptS();ptLoad();const d=s.data;if(!d)return null;const wk=ptWeek(today()),W=((d.weeks||{})[wk])||{},off=new Set(S.ptiOff||[]);
  return DB.trucks.filter(x=>x.tg&&!x.archived&&!off.has(x.status)&&!(W[x.id]||{}).done).sort((a,b)=>natCmp(a.num,b.num))}
 function tdWeekPay(){const wk=ptWeek(today()),L=(DB.inv||[]).filter(x=>(x.date||"")>=wk&&!x.free&&!x.pend);const by={};L.forEach(x=>{const a=invAlloc(x);Object.keys(a).forEach(k=>{if(a[k]>0)by[k]=(by[k]||0)+a[k]})});return{L,tot:L.reduce((s,x)=>s+(+x.amt||0),0),by}}
-PAGES.today=()=>{const R=todayData(),setup=S.stat.every(s=>s.w==null),cards=[],wk=[];
+PAGES.today=()=>{TDK.length=0;const R=todayData(),setup=S.stat.every(s=>s.w==null),cards=[],wk=[];
  // 1) trucks that cannot run, things that block dispatch, things due soon
  const col=(k,lab,c,emp)=>{const L=R[k];return L.length?`<div class="nc"><div class="nh">${dot(c)}${t(lab)}<span class="nn">${L.length}</span></div>${L.slice(0,4).map(x=>sfNi(x)).join("")}${L.length>4?`<div class="mu">+${L.length-4} ${t("td_more")}</div>`:""}</div>`:""};
  const cols=[col("cant","cantrun","var(--rd)"),col("blk","blocks","var(--rd)"),col("soon","duesoon","var(--am)")].filter(Boolean);
- if(cols.length)cards.push(`<div class="card tdc"><div class="ch"><h2>${ic("bell",16)} ${t("needs")}</h2><span class="sp"></span><a href="#alerts" data-a="nav" data-v="alerts" class="lnk">${t("every")}</a></div><div class="nc3" style="border-top:1px solid var(--ln);grid-template-columns:repeat(${cols.length},1fr)">${cols.join("")}</div></div>`);
+ if(cols.length){const f=tdFolded("bell");TDK.push("bell");cards.push(`<div class="card tdc"><div class="ch"><h2>${ic("bell",16)} ${t("needs")}</h2><span class="sp"></span><a href="#alerts" data-a="nav" data-v="alerts" class="lnk">${t("every")}</a>${tdFoldB("bell",f)}</div>${f?"":`<div class="nc3" style="border-top:1px solid var(--ln);grid-template-columns:repeat(${cols.length},1fr)">${cols.join("")}</div>`}</div>`)}
  // 2) parking that ends soon
  if(modOn("park")&&navOk0("parking")){const L=parkDue();if(L.length)cards.push(tdCard("pin",t("pk_due_t"),L.length,L.slice(0,6).map(r=>tdRow(`data-a="pkOpen" data-id="${r.p.id}"`,pkChip(r),esc(r.p.loc||"–"),`<span class="mu" style="white-space:nowrap">${fd(r.p.to)}</span>${pkTag(r.days)}`)).join("")+tdMore(L.length-6,"parking"),canPkSend()?`<button class="b bs" data-a="pkSend" data-k="due">${ic("send",13)} ${t("pk_send_due")}</button>`:""))}
  // 3) PM due / overdue
@@ -4710,7 +4710,7 @@ PAGES.today=()=>{const R=todayData(),setup=S.stat.every(s=>s.w==null),cards=[],w
  if(modOn("inv")&&navOk0("invoices")){const w=tdWeekPay();if(w.L.length)wk.push(tdCard("receipt",t("td_pay"),w.L.length,`<div class="row tdpay"><div><b style="font-size:calc(20px*var(--fz,1))">${money(w.tot)}</b><div class="mu">${t(w.L.length==1?"td_pay_s1":"td_pay_s",w.L.length)}</div></div>${Object.entries(w.by).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,v])=>`<div><b>${money(v)}</b><div class="mu">${t(WHO_P[k]||WHO_L[k]||k)}</div></div>`).join("")}</div>`,`<button class="b bs" data-a="nav" data-v="invoices">${t("td_open_inv")}</button>`))}
  if(!cards.length)cards.push(`<div class="card"><div class="em" style="padding:40px 16px">${ic("check",30)}<div style="margin-top:8px">${t("td_clear")}</div></div></div>`);
  const on=DB.drivers.filter(d=>d.duty!="off").length,rev=DB.insp.filter(x=>!x.reviewed).length;
- return `<div class="pg w">${setupCard()}<div class="row" style="margin-bottom:12px;gap:14px;flex-wrap:wrap"><h2 style="margin:0;font-size:calc(17px*var(--fz,1));flex:1">${t("td_t")}</h2><span class="mu">${fd(today())}</span>${setup?`<button class="b bs" data-a="trSetup">${t("t_setup")}</button>`:""}<button class="b bs" data-a="newIssue">${ic("plus",13)} ${t("new_issue")}</button></div>
+ return `<div class="pg w">${setupCard()}<div class="row" style="margin-bottom:12px;gap:14px;flex-wrap:wrap"><h2 style="margin:0;font-size:calc(17px*var(--fz,1));flex:1">${t("td_t")}</h2><span class="mu">${fd(today())}</span>${setup?`<button class="b bs" data-a="trSetup">${t("t_setup")}</button>`:""}${tdFoldAllB()}<button class="b bs" data-a="newIssue">${ic("plus",13)} ${t("new_issue")}</button></div>
 ${tdHealthH()}<div class="tdg">${cards.join("")}</div>${wk.length?`<div class="lbl" style="margin:18px 0 8px">${t("td_week")}</div><div class="tdg">${wk.join("")}</div>`:""}<div class="mu" style="margin-top:10px;font-size:calc(12px*var(--fz,1))">${t(on==1?"td_on1":"td_on",on)} · ${t(rev==1?"td_rv1":"td_rv",rev)}</div></div>`};
 
 /* ---------- PM: one rule for every page (PM Service, Maintenance, Trucks, Today, the morning summary) ---------- */
@@ -5736,7 +5736,8 @@ function tdHealth(){const out=[];
  const p=tdPtiPct();if(p)out.push({k:"pti",v:"ptirep",pct:p.pct,sub:t("td_h_trk",p.ok,p.n)});
  return out}
 const tdHealthH=()=>{const H=tdHealth();if(!H.length)return"";
- return `<div class="tdh" id="tdh">${H.map(h=>{const c=h.pct>=90?"var(--gn)":h.pct>=70?"var(--am)":"var(--rd)";
+ if(tdFolded("kpi"))return `<div class="tdh tdhf" id="tdh"><button class="tdhs" data-a="tdFold" data-k="kpi" aria-expanded="false" aria-label="${esc(t("td_tog"))}">${H.map(h=>`<span><small>${esc(t("td_h_"+h.k))}</small><b style="color:${h.pct>=90?"var(--gn)":h.pct>=70?"var(--am)":"var(--rd)"}">${h.pct}%</b></span>`).join("")}<span style="flex:1"></span>${ic("down",14)}</button></div>`;
+ return `<div class="tdh" id="tdh">${tdFoldB("kpi",false).replace('class="bi"','class="bi tdhx"')}${H.map(h=>{const c=h.pct>=90?"var(--gn)":h.pct>=70?"var(--am)":"var(--rd)";
   return `<button class="tdhk" data-a="nav" data-v="${h.v}" data-h="${h.k}" title="${esc(t("td_h_"+h.k+"_h"))}"><small>${esc(t("td_h_"+h.k))}</small><b style="color:${c}">${h.pct}%</b><i><u style="width:${h.pct}%;background:${c}"></u></i><em>${esc(h.sub)}</em></button>`}).join("")}</div>`};
 
 document.head.insertAdjacentHTML("beforeend",`<style id="p3css">
@@ -5868,7 +5869,7 @@ function scanUnit(u){const n=scanNz(u);if(!n)return null;const strip=n.replace(/
 function scanFill(f,cf){
  const put=(k,v,ck)=>{const e=$("#f_"+k);if(!e||v===undefined||v===null||v==="")return false;
   if(e.tagName=="SELECT"){if(![...e.options].some(o=>o.value==v))return false;e.value=v}
-  else{const cur=e.value.trim();if(cur&&!e.dataset.aifill&&!(k=="date"&&cur==today()))return false;e.value=String(v)}
+  else{const cur=e.value.trim();if(cur&&!e.dataset.aifill&&!(k=="date"&&cur==today())&&!((k=="tn"||k=="tl")&&isNA(cur)))return false;e.value=String(v)}
   e.dataset.aifill="1";e.classList.remove("bad");e.classList.add("aifill");const c=cf[ck||k];
   if(c!==undefined&&c<.7){e.classList.add("aiwarn");e.title=t("sc_low")}else{e.classList.remove("aiwarn");e.removeAttribute("title")}
   ["input","change"].forEach(n=>e.dispatchEvent(new Event(n,{bubbles:true})));return true};
@@ -6460,7 +6461,7 @@ c_flt_t:["Fault codes (Samsara)","Xatolik kodlari (Samsara)","Коды неис�
 c_flt_h:["A serious code makes an issue and a message to the managers group. When the code is gone, the issue is marked “code gone”.","Jiddiy kod issue va menejerlar guruhiga xabar yaratadi. Kod yo‘qolsa, issue “kod yo‘qoldi” deb belgilanadi.","Серьёзный код создаёт проблему и сообщение в группу менеджеров. Когда код пропадает, проблема помечается «код пропал»."],
 c_flt_off:["Off","O‘chiq","Выкл."],c_flt_stop:["Only a red lamp (stop)","Faqat qizil chiroq (stop)","Только красная лампа (стоп)"],c_flt_warn:["Warning and red lamp","Ogohlantirish va qizil chiroq","Предупреждение и красная лампа"],c_flt_any:["Any code","Har qanday kod","Любой код"],
 c_low_t:["Low fuel / DEF alert (%)","Yoqilg‘i / DEF kam ogohlantirishi (%)","Оповещение о низком топливе / DEF (%)"],
-c_low_h:["Tell the truck’s group and the managers when the tank or DEF is below this percent. 0 = off.","Bak yoki DEF shu foizdan kam bo‘lsa, truck guruhi va menejerlarga xabar beriladi. 0 = o‘chiq.","Сообщать группе грузовика и менеджерам, когда топливо или DEF ниже этого процента. 0 = выкл."],
+c_low_h:["Tell the managers when the tank or DEF is below this percent (low DEF also goes to the truck’s group; low fuel waits in Issues → Fuel). 0 = off.","Bak yoki DEF shu foizdan kam bo‘lsa, menejerlarga xabar beriladi (DEF kam bo‘lsa truck guruhiga ham; yoqilg‘i kam bo‘lsa Issues → Fuel’da kutadi). 0 = o‘chiq.","Сообщать менеджерам, когда топливо или DEF ниже этого процента (низкий DEF уходит и в группу грузовика; низкое топливо ждёт в Issues → Топливо). 0 = выкл."],
 c_wk_t:["Weekly manager report","Haftalik menejer hisoboti","Еженедельный отчёт менеджерам"],
 c_wk_on:["Every Monday morning to each company’s managers group","Har dushanba ertalab har bir kompaniyaning menejerlar guruhiga","Каждый понедельник утром в группу менеджеров каждой компании"],
 c_wk_h:["PM on time, PTI, open issues, the week’s cost, documents ending soon and the 3 costliest trucks.","PM o‘z vaqtida, PTI, ochiq issuelar, haftalik xarajat, tez tugaydigan hujjatlar va eng qimmat 3 ta truck.","PM вовремя, PTI, открытые проблемы, расходы за неделю, скоро истекающие документы и 3 самых затратных грузовика."],
@@ -6480,6 +6481,7 @@ function cTgExtra(){const g=S.tg||{},dis=canInt()?"":" disabled",lv=C_FLT.includ
  return `<div class="fg" id="ctgx" style="margin-top:14px">
  <div class="fd h"><label>${t("c_flt_t")}</label><select data-c="cFltLvl"${dis}>${C_FLT.map(v=>`<option value="${v}"${v==lv?" selected":""}>${esc(t("c_flt_"+v))}</option>`).join("")}</select><div class="hn">${t("c_flt_h")}</div></div>
  <div class="fd h"><label>${t("c_low_t")}</label><input type="number" min="0" max="40" step="1" value="${low}" data-c="cLowPct" style="width:110px"${dis}><div class="hn">${t("c_low_h")}</div></div>
+ <div class="fd h"><label>${t("fu_auto_t")}</label><label class="ck" style="margin:0"><input type="checkbox" data-c="cFuelAuto"${g.fuelAuto===true?" checked":""}${dis}> ${t("fu_auto_on")}</label><div class="hn">${t("fu_auto_h")}</div></div>
  <div class="fd h"><label>${t("c_wk_t")}</label><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><label class="ck" style="margin:0"><input type="checkbox" data-c="cWkRep"${g.wkRep?" checked":""}${dis}> ${t("c_wk_on")}</label><button type="button" class="b bs" data-a="cWkPrev">${t("c_wk_prev")}</button></div><div class="hn">${t("c_wk_h")}</div></div>
  <div class="fd h"><label>${t("c_mo_t")}</label><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><label class="ck" style="margin:0"><input type="checkbox" data-c="cMoRep"${g.moRep?" checked":""}${dis}> ${t("c_mo_on")}</label><button type="button" class="b bs" data-a="cMoSend">${t("c_mo_send")}</button></div><div class="hn">${t("c_mo_h")}</div></div></div>`}
 {const _tg=tgSec;tgSec=function(){return _tg.apply(this,arguments)+cTgExtra()}}
@@ -7968,7 +7970,7 @@ function smHiApply(){const id=PG.smHi;if(!id||V!="issues")return;const e=documen
 /* ---- Today: the Issues card is small — our own issues, then the Samsara faults as short lines; the arrow folds it; a Samsara line goes straight to that fault ---- */
 const tdIssOn=()=>ld("tf_tdis",true)!==false;
 A.tdIssTog=()=>{sv("tf_tdis",!tdIssOn());page()};
-function tdIssCard(O){const top=(S.prio[0]||{}).id,on=tdIssOn(),own=O.filter(i=>i.src!="fault"),sam=O.filter(i=>i.src=="fault");
+function tdIssCard(O){TDK.push("flag");const top=(S.prio[0]||{}).id,on=tdIssOn(),own=O.filter(i=>i.src!="fault"),sam=O.filter(i=>i.src=="fault");
  const pi=i=>S.prio.findIndex(p=>p.id==effPrio(i).id),srt=(a,b)=>pi(a)-pi(b)||(+b.created||0)-(+a.created||0);own.sort(srt);sam.sort(srt);
  const hiN=O.filter(i=>effPrio(i).id==top).length,samHi=sam.filter(i=>effPrio(i).id==top).length;
  const oRow=i=>{const p=effPrio(i),m=member(i.owner);return tdRow(`data-a="openIssue" data-id="${esc(i.id)}"`,dot(p.c),`<b>${esc(i.title||String(i.desc||"").slice(0,40)||"–")}</b>${i.title&&i.desc?` <span class="mu">${esc(String(i.desc).replace(/\s+/g," ").slice(0,110))}</span>`:""}`,tag(p.n,p.c)+(m?avatar(m):""))};
@@ -8130,7 +8132,7 @@ Object.assign(D,{
 const vwOn=()=>!!SERVER&&typeof USER!="undefined"&&!!USER&&USER.role=="viewer"&&!USER.owner;
 const roleKey=r=>r=="admin"?"tm_admin":r=="viewer"?"tm_viewer":"tm_member";
 // besides what a read-only section allows (RO_A / RO_C / RO_I): open a record to read it, ask for a video from the library, copy a link, look at the Samsara codes
-const RO_VA=/^(openIssue|openInv|openDoc|openTrailer|openTruck|openTruck2|openVendor|openDriver2|irDet|lsOpen|pkOpen|alOpen|isLink|isnAll|smRefresh|smToggle|vlReq|vlTg|vlSnd|vlAgain|vlClear|vlClearV|vlFind|vlFindV|vlJobsR|vlOld|vlOther|vlTab|vlTr|vlTrStop|coFold|mtTab|dcTab|inTab|pkTab|pmTab|pmF|pmFold|pmFoldAll|pmCsv|pmPdf|tlView|trSt|drDuty|vnOpen|vnShow|vnSideTog|vnDir|vnInv|upMore|upBack|upLiveRef|upDocs|ivOpenUnit|gqOpen)$/;
+const RO_VA=/^(openIssue|openInv|openDoc|openTrailer|openTruck|openTruck2|openVendor|openDriver2|irDet|lsOpen|pkOpen|alOpen|isLink|isnAll|smRefresh|fuRefresh|smToggle|vlReq|vlTg|vlSnd|vlAgain|vlClear|vlClearV|vlFind|vlFindV|vlJobsR|vlOld|vlOther|vlTab|vlTr|vlTrStop|coFold|mtTab|dcTab|inTab|pkTab|pmTab|pmF|pmFold|pmFoldAll|pmCsv|pmPdf|tlView|trSt|drDuty|vnOpen|vnShow|vnSideTog|vnDir|vnInv|upMore|upBack|upLiveRef|upDocs|ivOpenUnit|gqOpen)$/;
 const RO_VC=/^(vlF)$/, RO_VI=/^$/;
 const vwAllowed=(name,kind)=>{const re=kind=="c"?RO_C:kind=="i"?RO_I:RO_A,more=kind=="c"?RO_VC:kind=="i"?RO_VI:RO_VA;return re.test(name)||more.test(name)};
 // hide what cannot be used; disable what cannot be typed into. `box` = a page or a drawer. Not on Settings: there a person keeps their own account (password, language, 2-step sign-in).
@@ -10439,5 +10441,151 @@ try{document.addEventListener("input",ev=>{const x=ev.target;if(x&&x.tagName=="T
 // a form that opens with text already in the box (an old issue) shows all of it at once
 {const _of=openForm;openForm=function(c){const r=_of.apply(this,arguments);try{taGrowAll();setTimeout(taGrowAll,60)}catch(e){}return r}}
 /* <<< v6:gr */
+/* >>> v6:tf */
+/* ===== Today: every card folds (the arrow in its top right corner); "Fold all / Unfold all" next to "Add issue"; this browser remembers it ===== */
+const TDK=[];   // the cards drawn on the screen right now (keys), filled while the page is built
+const tdFolds=()=>{const o=ld("tf_tdf",{});return o&&typeof o=="object"&&!Array.isArray(o)?o:{}};
+const tdFolded=k=>k=="flag"?!tdIssOn():!!tdFolds()[k];
+const tdFoldB=(k,f)=>`<button class="bi" data-a="tdFold" data-k="${esc(k)}" aria-expanded="${!f}" aria-label="${esc(t("td_tog"))}" title="${esc(t("td_tog"))}">${ic(f?"down":"up",14)}</button>`;
+A.tdFold=el=>{const k=String(el.dataset.k||"");if(k=="flag"){A.tdIssTog();return}const o=tdFolds();if(o[k])delete o[k];else o[k]=1;sv("tf_tdf",o);page()};
+const tdAllFolded=()=>{const L=[...TDK];if(tdHealth().length)L.push("kpi");return L.length>0&&L.every(tdFolded)};
+const tdFoldAllB=()=>{if(!TDK.length&&!tdHealth().length)return"";const all=tdAllFolded();return `<button class="b bs" data-a="tdFoldAll" data-v="${all?0:1}">${ic(all?"down":"up",13)} ${t(all?"td_unfold_all":"td_fold_all")}</button>`};
+A.tdFoldAll=el=>{const on=el.dataset.v=="1",o={};if(on)["kpi","bell","pin","wrench","zap","cam","shield","receipt"].forEach(k=>{o[k]=1});sv("tf_tdf",o);sv("tf_tdis",!on);page()};
+Object.assign(D,{td_fold_all:["Fold all","Hammasini yig‘ish","Свернуть всё"],td_unfold_all:["Unfold all","Hammasini ochish","Развернуть всё"]});
+document.head.insertAdjacentHTML("beforeend",`<style>
+.tdhf{display:block}
+.tdhs{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;width:100%;text-align:left;background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:8px 14px;margin:0;color:var(--tx);cursor:pointer;font:inherit;box-shadow:none}
+.tdhs:hover{border-color:var(--ac)}
+.tdhs small{font-size:calc(11px*var(--fz,1));letter-spacing:.05em;text-transform:uppercase;color:var(--mu);font-weight:600;margin-right:6px}
+.tdhs b{font-size:calc(15px*var(--fz,1))}
+.tdc .ch .bi{flex:none}
+.tdc .ch{position:relative;padding-right:52px}
+.tdc .ch>.bi{position:absolute;right:10px;top:50%;margin-top:-16px}
+.tdh{position:relative}
+.tdhx{position:absolute;top:6px;right:6px;z-index:1}
+</style>`);
+/* <<< v6:tf */
+/* >>> v6:iw */
+/* ===== Add / edit invoice: Truck, Trailer or Both — the same choice as in Parking. Only the field(s) that are needed show; the other one is saved as N/A ===== */
+Object.assign(D,{
+ iv_need_t:["Enter the truck number, or choose Trailer.","Truck raqamini kiriting yoki Trailer’ni tanlang.","Укажите номер грузовика или выберите «Прицеп»."],
+ iv_need_l:["Enter the trailer number, or choose Truck.","Treyler raqamini kiriting yoki Truck’ni tanlang.","Укажите номер прицепа или выберите «Грузовик»."],
+ iv_need_b:["Enter both the truck and the trailer number.","Truck va treyler raqamlarini ikkalasini ham kiriting.","Укажите номера и грузовика, и прицепа."],
+ iv_tl_h2:["Or write what it is, e.g. Broker trailer.","Yoki nima ekanini yozing, masalan Broker trailer.","Или напишите, что это, например Broker trailer."]});
+function ivWhat(){const dr=$("#dr"),fg=dr&&dr.querySelector(".fg"),tn=$("#f_tn"),tl=$("#f_tl"),cfg=DR.cfg;if(!fg||!tn||!tl||!cfg||fg.querySelector(".pkwhat"))return;
+ const has=v=>!!String(v||"").trim()&&!isNA(v),fdOf=e=>e&&e.closest(".fd"),a=fdOf(tn),b=fdOf(tl);if(!a||!b)return;
+ const w0=has(tn.value)&&has(tl.value)?"both":has(tl.value)&&!has(tn.value)?"trailer":"truck",seg=document.createElement("div");seg.className="fd";
+ seg.innerHTML=`<div class="tabs pkwhat" role="radiogroup" aria-label="${esc(t("ivf_h_unit"))}">${[["truck",t("pk_truck")],["trailer",t("pk_trailer")],["both",t("pk_both")]].map(([v,l])=>`<button type="button" class="tb ${w0==v?"on":""}" data-a="pkWhat" data-v="${v}" role="radio" aria-checked="${w0==v}">${l}</button>`).join("")}</div><input type="hidden" id="f_what" value="${w0}">`;
+ fg.insertBefore(seg,a);
+ const h1=a.querySelector(".hn"),h2=b.querySelector(".hn");if(h1)h1.remove();if(h2)h2.textContent=t("iv_tl_h2");
+ if(tn.placeholder)tl.placeholder=tn.placeholder;   /* half width in "Both": the long placeholder would be cut */
+ const hid=e=>fdOf(e).style.display=="none",cur=()=>($("#f_what")||{}).value||"truck";
+ const apply=init=>{const w=cur();a.style.display=w=="trailer"?"none":"";a.classList.toggle("h",w=="both");b.style.display=w=="truck"?"none":"";b.classList.toggle("h",w=="both");
+  [[tn,w=="trailer"],[tl,w=="truck"]].forEach(([e,off])=>{if(off){if(has(e.value))e.dataset.keep=e.value;e.value="N/A"}else if(!init&&!has(e.value))e.value=e.dataset.keep||"";e.classList.remove("bad");e.dispatchEvent(new Event("input"))})};
+ DR.pkWhat=()=>apply(false);apply(true);
+ // a unit that the program puts into the hidden field (Fill from picture, a kept draft, Create invoice on an issue) switches the choice by itself
+ [tn,tl].forEach(e=>e.addEventListener("input",()=>{if(!hid(e)||!has(e.value))return;const o=e==tn?tl:tn,w=has(o.value)?"both":e==tn?"truck":"trailer",h=$("#f_what");if(!h||h.value==w)return;h.value=w;
+  document.querySelectorAll("#dr .pkwhat .tb").forEach(x=>{const on=x.dataset.v==w;x.classList.toggle("on",on);x.setAttribute("aria-checked",on)});apply(false)}));
+ cfg.fields.forEach(f=>{if(f.k=="tn"||f.k=="tl")f.req=false});   /* the check below says in words what is missing (the red star stays) */
+ const ck=cfg.check;cfg.check=o=>{const w=cur(),T=String(o.tn||"").trim(),L=String(o.tl||"").trim(),bad=[];
+  if(w!="trailer"&&(!T||(w=="both"&&isNA(T))))bad.push("tn");if(w!="truck"&&(!L||(w=="both"&&isNA(L))))bad.push("tl");
+  if(bad.length){bad.forEach(k=>{const e=$("#f_"+k);if(e)e.classList.add("bad")});const e0=$("#f_"+bad[0]);if(e0&&e0.focus)e0.focus();return t(w=="both"?"iv_need_b":w=="truck"?"iv_need_t":"iv_need_l")}
+  return typeof ck=="function"?ck(o):null}}
+{const _iw=invForm;invForm=function(id){const r=_iw.apply(this,arguments);try{ivWhat()}catch(e){}return r}}
+/* <<< v6:iw */
+/* >>> v6:fu */
+/* ===== Issues → Fuel: the trucks that are low on fuel right now.
+   The bot does NOT post that into a driver group by itself: the office sees the list here and sends it from here (a person pressing the button is the approval),
+   or lets the bot do it (the switch). A truck that has been filled up leaves the list by itself. ===== */
+Object.assign(D,{
+ i_fuel:["Fuel","Yoqilg‘i","Топливо"],
+ fu_info:["Trucks that are low on fuel right now. The bot does not post this into a driver group by itself: send it from here. A truck that fills up leaves the list by itself.","Hozir yoqilg‘isi kam truck’lar. Bot buni haydovchi guruhiga o‘zi tashlamaydi: shu yerdan yuboring. Yoqilg‘i olgan truck ro‘yxatdan o‘zi chiqib ketadi.","Грузовики с низким уровнем топлива сейчас. Бот сам не пишет это в группу водителя: отправляйте отсюда. Заправившийся грузовик пропадает из списка сам."],
+ fu_level:["Below {0}% fuel","Yoqilg‘i {0}% dan kam","Топлива меньше {0}%"],
+ fu_left:["left","qoldi","осталось"],
+ fu_send:["Send to driver group","Haydovchi guruhiga yuborish","Отправить в группу водителя"],
+ fu_again:["Send again","Yana yuborish","Отправить ещё раз"],
+ fu_sent:["Sent to the driver group · {0} · {1}","Haydovchi guruhiga yuborildi · {0} · {1}","Отправлено в группу водителя · {0} · {1}"],
+ fu_nogrp:["No driver group","Haydovchi guruhi yo‘q","Нет группы водителя"],
+ fu_all:["Send all ({0})","Hammasini yuborish ({0})","Отправить всем ({0})"],
+ fu_all_t:["Send to {0} driver group(s)?","{0} ta haydovchi guruhiga yuborilsinmi?","Отправить в группы водителей: {0}?"],
+ fu_all_s:["Each driver group gets “Low fuel — truck …: N% left”. Trucks that were already sent are skipped.","Har bir haydovchi guruhiga “Yoqilg‘i kam — truck …: N% qoldi” xabari boradi. Avval yuborilganlari o‘tkazib yuboriladi.","Каждая группа водителя получит «Мало топлива — грузовик …: осталось N%». Уже отправленные пропускаются."],
+ fu_go:["Send now","Hozir yuborish","Отправить"],
+ fu_done:["Sent to {0} driver group(s).","{0} ta haydovchi guruhiga yuborildi.","Отправлено в группы водителей: {0}."],
+ fu_nosent:["Not sent: {0} — {1}","Yuborilmadi: {0} — {1}","Не отправлено: {0} — {1}"],
+ fu_fail:["Could not send. Try again in a minute.","Yuborib bo‘lmadi. Bir daqiqadan keyin qayta urinib ko‘ring.","Не удалось отправить. Повторите через минуту."],
+ fu_e_bot:["the Telegram bot is not connected","Telegram bot ulanmagan","бот Telegram не подключён"],
+ fu_e_low:["this truck is not low on fuel any more","bu truckda yoqilg‘i endi kam emas","у этого грузовика топливо уже не на нуле"],
+ fu_e_sent:["already sent","avval yuborilgan","уже отправлено"],
+ fu_e_none:["truck not found","truck topilmadi","грузовик не найден"],
+ fu_e_fail:["Telegram did not take the message (the bot may have been removed from the group)","Telegram xabarni qabul qilmadi (bot guruhdan chiqarilgan bo‘lishi mumkin)","Telegram не принял сообщение (возможно, бота убрали из группы)"],
+ fu_none:["No truck is low on fuel right now.","Hozir yoqilg‘isi kam truck yo‘q.","Сейчас нет грузовиков с низким топливом."],
+ fu_off:["The low fuel alert is off (Settings → Integrations → Telegram → Low fuel / DEF alert is 0).","Yoqilg‘i kam ogohlantirishi o‘chiq (Settings → Integrations → Telegram → Yoqilg‘i / DEF kam ogohlantirishi 0).","Оповещение о низком топливе выключено (Settings → Integrations → Telegram → Оповещение о низком топливе / DEF = 0)."],
+ fu_nobot:["The Telegram bot is not connected, so nothing can be sent from here.","Telegram bot ulanmagan, shuning uchun bu yerdan hech narsa yuborib bo‘lmaydi.","Бот Telegram не подключён, поэтому отсюда ничего отправить нельзя."],
+ fu_auto_t:["Low fuel → driver groups","Kam yoqilg‘i → haydovchi guruhlari","Низкое топливо → группы водителей"],
+ fu_auto_on:["The bot posts by itself (no need to press Send)","Bot o‘zi tashlaydi (Yuborish tugmasi shart emas)","Бот пишет сам (кнопка «Отправить» не нужна)"],
+ fu_auto_h:["Off: the truck waits in the Fuel tab until someone sends it. On: the bot also posts to the driver group the moment a truck gets low. The managers group is told either way.","O‘chiq: truck Fuel tabida kutib turadi, kimdir yuborguncha. Yoqiq: truck yoqilg‘isi kamayishi bilan bot haydovchi guruhiga ham o‘zi tashlaydi. Menejerlar guruhi har ikkala holatda ham xabar oladi.","Выкл.: грузовик ждёт во вкладке «Топливо», пока кто-то не отправит. Вкл.: бот сам пишет и в группу водителя, как только топливо падает. Группа менеджеров получает сообщение в любом случае."],
+ fu_auto_y:["Saved. The bot will post low fuel to driver groups by itself.","Saqlandi. Bot kam yoqilg‘ini haydovchi guruhlariga o‘zi tashlaydi.","Сохранено. Бот будет сам писать о низком топливе в группы водителей."],
+ fu_auto_n:["Saved. Low fuel waits in Issues → Fuel until someone sends it.","Saqlandi. Kam yoqilg‘i Issues → Fuel’da kimdir yuborguncha kutadi.","Сохранено. Низкое топливо ждёт в Issues → Топливо, пока кто-то не отправит."]});
+const FUF={d:null,at:0,busy:false,err:0,go:[]};
+function fuLoad(force){if(FUF.busy||!SERVER||!S.in)return Promise.resolve();FUF.busy=true;FUF.err=0;
+ return api("GET","/api/telem/fuel"+(force?"?refresh=1":"")).then(r=>{FUF.busy=false;FUF.at=Date.now();
+  if(r.s==200&&r.j){FUF.d=r.j;if(force){if(r.j.wait)toast(t("sm_wait",r.j.wait));else if(r.j.errors&&r.j.errors.length)toast(t("sm_err"),"er")}}else FUF.err=r.s||1;
+  if(V=="issues")page()})}
+const fuKick=()=>{if(smOn()&&!FUF.busy&&Date.now()-FUF.at>60e3)setTimeout(()=>fuLoad(),0)};
+const fuCan=()=>smCan()&&!!(FUF.d&&FUF.d.bot);
+// the trucks of the list that are on this screen (the company picker at the top applies); `all` = without the search box
+function fuList(all){const d=FUF.d;if(!d)return[];const q=all?"":(PG.iq||"").toLowerCase();
+ return (d.rows||[]).map(r=>({r,tr:byId(DB.trucks,r.id)})).filter(x=>x.tr&&(!q||[x.tr.num,(compOf(x.tr.company)||{}).n,(driverOf(x.tr.id)||{}).name].join(" ").toLowerCase().includes(q)))}
+const fuCnt=()=>FUF.d?fuList(true).length:null;
+const fuErr=c=>({bot_off:t("fu_e_bot"),no_group:t("fu_nogrp"),not_low:t("fu_e_low"),sent:t("fu_e_sent"),none:t("fu_e_none")}[c]||t("fu_e_fail"));
+function fuRow(r,tr,g){const co=compOf(r.company),dr=driverOf(r.id),s=r.sent,col=r.v<=10?"var(--rd)":"var(--am)",meta=[co&&!g?esc(co.n):"",dr&&dr.name?esc(dr.name):""].filter(Boolean).join(" · ");
+ const btn=!r.tg?`<span class="mu fun">${esc(t("fu_nogrp"))}</span>`:fuCan()?`<button class="b bs${s?"":" bp"}" data-a="fuSend" data-id="${esc(r.id)}"${s?' data-again="1"':""}>${ic("send",13)} ${t(s?"fu_again":"fu_send")}</button>`:"";
+ return `<div class="ir smr fur" data-furow="${esc(r.id)}"><span style="align-self:flex-start;margin-top:6px">${dot(col)}</span><div class="t"><div class="smt"><b><a href="#" data-a="tpOpen" data-id="${esc(r.id)}">${esc(tr.num)}</a></b>${meta?` <span class="mu smco">${meta}</span>`:""}</div><div class="fuv"><span class="fub" aria-hidden="true"><i style="width:${Math.max(3,Math.min(100,r.v))}%;background:${col}"></i></span><b class="fup" style="color:${col}">${r.v}%</b> <span class="mu">${esc(t("fu_left"))}${r.at?" · "+esc(vlAgo(r.at)):""}</span></div>${s?`<div class="smcl fus">${ic("check",11)} ${esc(t("fu_sent",isnWhen(s.at),s.by||"–"))}</div>`:""}</div><span class="smb">${btn}</span></div>`}
+function fuRows(){const d=FUF.d;
+ if(!d)return `<div class="em" style="padding:26px">${FUF.err?esc(t("sm_fail")):esc(t("loading"))}</div>`;
+ if(!d.connected)return `<div class="em" style="padding:26px">${esc(t("sm_off"))}</div>`;
+ const q=(PG.iq||"").toLowerCase(),L=fuList(),age=d.at?agoTxt(Date.parse(d.at)):"",can=fuCan(),auto=!!(S.tg&&S.tg.fuelAuto===true),dis=canInt()?"":" disabled";
+ const head=`<div class="row" style="padding:10px 16px;gap:10px;border-top:1px solid var(--ln)"><span class="mu fuinfo">${esc(t("fu_info"))}</span><span class="mu">${esc(age?t("sm_upd",age):t("sm_never"))}</span><button class="b" data-a="fuRefresh"${FUF.busy?" disabled":""}>${ic("zap",14)} ${t("sm_refresh")}</button></div>`;
+ if(!d.low)return head+`<div class="em" style="padding:22px">${esc(t("fu_off"))}</div>`;
+ const todo=L.filter(x=>x.r.tg&&!x.r.sent);let bar="",body;
+ if(!fuList(true).length)body=`<div class="em" style="padding:22px">${esc(t("fu_none"))}</div>`;
+ else if(!L.length)body=`<div class="em" style="padding:22px">${esc(t("sm_nomatch"))}</div>`;
+ else{const r=smBands(L,x=>x.tr.company,"fuel",q,(a,g)=>a.map(x=>fuRow(x.r,x.tr,g)).join(""));body=r.h;
+  if(r.g)bar=`<span class="smhb"><button class="b bs" data-a="fuFoldAll" data-v="1">${ic("up",13)} ${t("pm_foldall")}</button><button class="b bs" data-a="fuFoldAll" data-v="0">${ic("down",13)} ${t("pm_unfoldall")}</button></span>`}
+ const act=`<div class="fuh"><span class="fulv">${ic("gauge",14)} <b>${esc(t("fu_level",d.low))}</b></span><span class="fuaut"><b>${esc(t("fu_auto_t"))}:</b> <label class="ck" style="margin:0"><input type="checkbox" data-c="cFuelAuto"${auto?" checked":""}${dis}> ${esc(t("fu_auto_on"))}</label><span class="mu fuhn">${esc(t("fu_auto_h"))}</span></span>${bar}${can&&todo.length?`<button class="b bp" data-a="fuSendAll">${ic("send",14)} ${t("fu_all",todo.length)}</button>`:""}</div>${d.bot?"":`<div class="mu" style="padding:0 16px 10px">${esc(t("fu_nobot"))}</div>`}`;
+ return head+act+body}
+A.fuRefresh=()=>{fuLoad(true)};
+A.fuFoldAll=el=>{sv("tf2_fold_"+smFk("fuel"),el.dataset.v=="1"?[...document.querySelectorAll("#c .smcg")].map(e=>e.dataset.k).join(","):"");page()};
+// the answer of the server is the truth: a truck that filled up since the list was opened is told so, and the list is read again
+async function fuSend(ids,again){if(!ids.length||!fuCan())return;
+ const r=await api("POST","/api/telem/fuel/send",{trucks:ids,...(again?{again:true}:{})});
+ if(r.s!=200||!r.j){toast(r.s==403?t("sv_forbid"):t("fu_fail"),"er");return}
+ const res=r.j.results||[],good=res.filter(x=>x.ok),bad=res.filter(x=>!x.ok);
+ good.forEach(x=>{const row=FUF.d&&(FUF.d.rows||[]).find(z=>z.id==x.id);if(row)row.sent=x.sent});
+ if(good.length)toast(t("fu_done",good.length));
+ if(bad.length)toast(t("fu_nosent",bad.length,fuErr(bad[0].error)),"er");
+ if(bad.some(x=>x.error=="not_low"||x.error=="sent"))fuLoad();
+ if(V=="issues")page()}
+A.fuSend=el=>fuSend([el.dataset.id],el.dataset.again=="1");
+A.fuSendAll=()=>{if(!fuCan())return;const L=fuList().filter(x=>x.r.tg&&!x.r.sent);if(!L.length)return;FUF.go=L.map(x=>x.r.id);
+ modal({title:t("fu_all_t",L.length),icon:"send",w:460,body:`<p class="mu" style="margin-top:0">${esc(t("fu_all_s"))}</p><div class="fuls">${L.map(x=>`<span class="tg">${esc(x.tr.num)} · ${x.r.v}%</span>`).join(" ")}</div>`,foot:`<button class="b" data-a="mdClose">${t("cancel")}</button><button class="b bp" data-a="fuSendGo">${ic("send",14)} ${t("fu_go")}</button>`})};
+A.fuSendGo=async()=>{const ids=FUF.go.slice();FUF.go=[];closeMd();await fuSend(ids,false)};
+C.cFuelAuto=el=>{if(!canInt())return;S.tg.fuelAuto=!!el.checked;save();if(FUF.d)FUF.d.auto=!!el.checked;toast(t(el.checked?"fu_auto_y":"fu_auto_n"));if(V=="issues"||V=="profile")page()};
+{const st=document.createElement("style");st.textContent=`.fuv{display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap}
+.fub{display:inline-block;width:90px;height:8px;border-radius:99px;background:color-mix(in srgb,var(--mu) 28%,transparent);overflow:hidden;flex:none}
+.fub i{display:block;height:100%;border-radius:99px}
+.fup{font-variant-numeric:tabular-nums}
+.fuh{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:6px 16px 10px}
+.fulv{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.fuaut{flex:1;min-width:240px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fuhn{font-size:calc(12px*var(--fz,1));flex-basis:100%}
+.fun{white-space:nowrap}
+.fuls{display:flex;flex-wrap:wrap;gap:6px;max-height:40vh;overflow:auto}
+.fuinfo{flex:1;min-width:220px}
+@media(max-width:700px){.fuh{padding:6px 12px 10px;gap:8px}.fub{width:70px}
+.fuinfo{flex:1 1 100%;font-size:calc(12.5px*var(--fz,1));line-height:1.4}
+.fuhn{display:none}
+.fuh>.fulv{order:1;flex:1 1 auto}.fuh>.bp{order:2}.fuh>.fuaut{order:3;flex:1 1 100%;min-width:0}.fuh>.smhb{order:4}}`;document.head.appendChild(st)}
+/* <<< v6:fu */
 boot();
 </script></body></html>
