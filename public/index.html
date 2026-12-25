@@ -4399,19 +4399,23 @@ const pmS=()=>PG.pm||(PG.pm={tab:ld("tf2_pmtab","manual"),q:"",f:""});
 const pmCol=()=>new Set(String(ld("tf2_pmcol","")||"").split(",").filter(Boolean));   // companies folded on the PM page (kept in this browser)
 const nfm=v=>v==null||v===""?"–":(+v).toLocaleString("en-US");
 function pmGroups(rows){const by={};rows.forEach(r=>{const k=r.tr.company||"";(by[k]=by[k]||[]).push(r)});return Object.keys(by).sort((a,b)=>{const ia=S.comps.findIndex(c=>c.id==a),ib=S.comps.findIndex(c=>c.id==b);return (ia<0?999:ia)-(ib<0?999:ib)}).map(k=>({co:k,n:(compOf(k)||{}).n||t("pm_noco"),c:(compOf(k)||{}).c,rows:by[k].sort((a,b)=>natCmp(a.tr.num,b.tr.num))}))}
-PAGES.pm=()=>{const s=pmS(),all=DB.trucks.filter(x=>!x.archived).map(pmRow),tab=s.tab=="auto"?"auto":"manual",inTab=all.filter(r=>tab=="auto"?r.auto:!r.auto),q=s.q.trim().toLowerCase(),
- L=inTab.filter(r=>(!s.f||r.st==s.f)&&(!q||[r.tr.num,r.tr.vin,r.tr.plate,r.tr.make].join(" ").toLowerCase().includes(q))),cnt=k=>inTab.filter(r=>r.st==k).length,G=pmGroups(L),ed=typeof pageMode!="function"||pageMode("pm")=="edit";
+PAGES.pm=()=>{const s=pmS(),all=DB.trucks.filter(x=>!x.archived).map(pmRow),tab=s.tab=="auto"?"auto":"manual",inAll=all.filter(r=>tab=="auto"?r.auto:!r.auto),inTab=inAll.filter(r=>!pmOld(r)),inOld=inAll.filter(pmOld),q=s.q.trim().toLowerCase(),
+ pick=r=>(!s.f||r.st==s.f)&&(!q||[r.tr.num,r.tr.vin,r.tr.plate,r.tr.make].join(" ").toLowerCase().includes(q)),L=inTab.filter(pick),LO=inOld.filter(pick),cnt=k=>inTab.filter(r=>r.st==k).length,G=pmGroups(L),GO=pmGroups(LO),ed=typeof pageMode!="function"||pageMode("pm")=="edit";
  const COL=pmCol(),th=[["pm_no"],["pm_unit"],["pm_st"],["pm_cur",1],["pm_last",1],["pm_int",1],["pm_next",1],["pm_left",1],["pm_date"],["pm_pst"],["pm_upd"],["pm_notes"]];
  const row=(r,i)=>{const st=statOf(r.tr.status);return `<tr class="rw"><td class="mu">${i+1}</td><td><b class="pmu" data-a="tvOpen" data-id="${r.tr.id}" title="${esc(r.tr.num)}">${esc(r.tr.num)}</b></td><td>${st?tag(st.n,st.c):""}</td><td class="pmn">${nfm(r.cur)}${r.dash?`<div class="mu" style="font-size:calc(10.5px*var(--fz,1));font-weight:500" title="${esc(t("pm_dash_t"))}">${t("pm_dash_s",nfm(r.sam))}</div>`:""}</td><td class="pmn">${nfm(r.last)}</td><td class="pmn">${nfm(r.int)}</td><td class="pmn">${nfm(r.next)}</td><td class="pmn" style="font-weight:700;color:${r.st=="over"?"var(--rd)":r.st=="urg"?"var(--am)":"inherit"}">${r.left==null?"–":(r.left<0?"−":"")+nfm(Math.abs(r.left))}</td><td>${r.date?esc(fd(r.date)):"–"}</td><td>${pmBadge(r.st)}</td><td class="mu" style="white-space:nowrap">${pmUpd(r)}</td><td class="pmnote">${esc((r.p&&r.p.note)||"")}</td>
 <td style="text-align:right">${ed?`<button class="b bs" data-a="pmEdit" data-id="${r.tr.id}" title="${esc(t("pm_edit"))}" aria-label="${esc(t("pm_edit"))}">${ic("pen",13)}<span class="pmbl"> ${t("pm_edit")}</span></button>`:""}</td></tr>`};
+ const grp=(G,px)=>G.map(g=>{const k=px+(g.co||"_"),fold=!q&&!s.f&&COL.has(k),n=st=>g.rows.filter(r=>r.st==st).length,b=(st,c)=>n(st)?` <span class="pmb" style="color:${c};border-color:${c};margin-left:4px">${n(st)} ${t(PM_ST[st][0])}</span>`:"";return `<tr class="pmco ${fold?"fold":""}" data-a="pmFold" data-k="${esc(k)}" title="${esc(t(fold?"pm_unfold":"pm_fold"))}"><td colspan="${th.length+1}"><span class="pmchev">${ic(fold?"right":"chev",14)}</span> ${dot(g.c||"var(--ac)")} ${esc(g.n)} <span class="mu" style="font-weight:500">· ${g.rows.length}</span>${b("over","var(--rd)")}${b("urg","var(--am)")}</td></tr>${fold?"":g.rows.map(row).join("")}`}).join("");
+ const oldOpen=!!q||ld("tf2_pmold","")=="1",
+  oldRows=LO.length?`<tr class="pmold" data-a="pmInact" role="button" tabindex="0" aria-expanded="${oldOpen}" title="${esc(t(oldOpen?"pm_old_hide":"pm_old_show"))}"><td colspan="${th.length+1}"><span class="pmoldt">${ic(oldOpen?"up":"down",14)} <b>${t("pm_old_h")}</b> <span class="mu">· ${LO.length}</span></span><div class="mu pmoldn">${t("pm_old_s")}</div></td></tr>${oldOpen?grp(GO,"o:").replace(/<tr class="rw">/g,'<tr class="rw pmrold">'):""}`:"",
+  tbl=`<div class="card tw pmtw"><table class="pmt"><tr>${th.map(([k,r])=>`<th ${r?'style="text-align:right"':k=="pm_notes"?'class="pmnote"':""}>${t(k)}</th>`).join("")}<th></th></tr>${grp(G,"")}${oldRows}</table></div>`;
  return `<div class="pg w"><div class="row" style="margin:4px 0 12px;flex-wrap:wrap;gap:10px"><h1 style="margin:0;font-size:calc(20px*var(--fz,1));flex:1">${t("pm")}</h1>${typeof pageMode!="function"||pageMode("pm")=="edit"?`<button class="b" data-a="pmBulk">${ic("pen",14)} ${t("pmb_b")}</button>`:""}${pmWarnBtn()}${expBtn("pmexp",[["pmCsv",ic("dl",14)+" CSV"],["pmPdf",ic("file",14)+" "+t("exp_pdf")]])}</div>
-<div class="row" style="margin-bottom:10px"><div class="tabs">${[["manual","pm_man"],["auto","pm_auto"]].map(([v,l])=>`<button class="tb ${tab==v?"on":""}" data-a="pmTab" data-v="${v}">${t(l)} <span class="tg">${all.filter(r=>v=="auto"?r.auto:!r.auto).length}</span></button>`).join("")}</div></div>
+<div class="row" style="margin-bottom:10px"><div class="tabs">${[["manual","pm_man"],["auto","pm_auto"]].map(([v,l])=>`<button class="tb ${tab==v?"on":""}" data-a="pmTab" data-v="${v}">${t(l)} <span class="tg">${all.filter(r=>v=="auto"?r.auto&&!pmOld(r):!r.auto).length}</span></button>`).join("")}</div></div>
 <p class="mu" style="margin:0 0 12px;font-size:calc(12.5px*var(--fz,1))">${t(tab=="auto"?"pm_auto_s":"pm_man_s")}</p>
 <div class="stt"><div><b>${inTab.length}</b><small>${t("pm_trucks")}</small></div><div><b style="color:var(--gn)">${cnt("ok")}</b><small>${t("pm_good")}</small></div><div><b style="color:var(--am)">${cnt("urg")}</b><small>${t("pm_urg")}</small></div><div><b style="color:var(--rd)">${cnt("over")}</b><small>${t("pm_overd")}</small></div><div><b class="mu">${cnt("none")}</b><small>${t("pm_nod")}</small></div></div>
 <div class="row" style="margin:12px 0;gap:8px;flex-wrap:wrap"><input data-i="pmQ" value="${esc(s.q)}" placeholder="${esc(t("pm_q"))}" style="max-width:280px">${[["","pm_all"],["over","pm_overd"],["urg","pm_urg"],["ok","pm_good"],["none","pm_nod"]].map(([v,l])=>`<button class="b bs ${s.f==v?"bp":""}" data-a="pmF" data-v="${v}">${t(l)}</button>`).join("")}<span class="sp"></span><button class="b bs" data-a="pmFoldAll" data-v="1">${ic("up",13)} ${t("pm_foldall")}</button><button class="b bs" data-a="pmFoldAll" data-v="0">${ic("down",13)} ${t("pm_unfoldall")}</button></div>
-${G.length?`<div class="card tw pmtw"><table class="pmt"><tr>${th.map(([k,r])=>`<th ${r?'style="text-align:right"':k=="pm_notes"?'class="pmnote"':""}>${t(k)}</th>`).join("")}<th></th></tr>${G.map(g=>{const k=g.co||"_",fold=!q&&!s.f&&COL.has(k),n=st=>g.rows.filter(r=>r.st==st).length,b=(st,c)=>n(st)?` <span class="pmb" style="color:${c};border-color:${c};margin-left:4px">${n(st)} ${t(PM_ST[st][0])}</span>`:"";return `<tr class="pmco ${fold?"fold":""}" data-a="pmFold" data-k="${esc(k)}" title="${esc(t(fold?"pm_unfold":"pm_fold"))}"><td colspan="${th.length+1}"><span class="pmchev">${ic(fold?"right":"chev",14)}</span> ${dot(g.c||"var(--ac)")} ${esc(g.n)} <span class="mu" style="font-weight:500">· ${g.rows.length}</span>${b("over","var(--rd)")}${b("urg","var(--am)")}</td></tr>${fold?"":g.rows.map(row).join("")}`}).join("")}</table></div>`:`<div class="card">${empty("wrench",t("pm_none"))}</div>`}</div>`};
+${G.length||LO.length?`${G.length?"":`<p class="mu" style="margin:0 0 10px">${t("pm_none_act")}</p>`}${tbl}`:`<div class="card">${empty("wrench",t("pm_none"))}</div>`}</div>`};
 A.pmFold=el=>{const S2=pmCol(),k=el.dataset.k;S2.has(k)?S2.delete(k):S2.add(k);sv("tf2_pmcol",[...S2].join(","));page()};
-A.pmFoldAll=el=>{const G=pmGroups(DB.trucks.filter(x=>!x.archived).map(pmRow));sv("tf2_pmcol",el.dataset.v=="1"?G.map(g=>g.co||"_").join(","):"");page()};
+A.pmFoldAll=el=>{const R=DB.trucks.filter(x=>!x.archived).map(pmRow),G=pmGroups(R.filter(r=>!pmOld(r))),O=pmGroups(R.filter(pmOld));sv("tf2_pmcol",el.dataset.v=="1"?[...G.map(g=>g.co||"_"),...O.map(g=>"o:"+(g.co||"_"))].join(","):"");page()};
 A.pmTab=el=>{pmS().tab=el.dataset.v;sv("tf2_pmtab",el.dataset.v);page()};A.pmF=el=>{pmS().f=el.dataset.v;page()};
 I.pmQ=el=>{pmS().q=el.value;clearTimeout(PG.pmT);PG.pmT=setTimeout(()=>{const p=el.selectionStart;page();const n=document.querySelector("[data-i=pmQ]");if(n){n.focus();try{n.setSelectionRange(p,p)}catch(e){}}},250)};
 function pmForm(id){const tr=byId(DB.trucks,id);if(!tr)return;const r=pmRow(tr);
@@ -4779,6 +4783,8 @@ input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range])
 .dcmiss{color:var(--am);border-color:color-mix(in srgb,var(--am) 50%,var(--ln))}
 .vwb{display:flex;align-items:center;gap:6px;border:1px solid var(--bd);background:var(--cd);color:var(--tx);border-radius:9px;padding:6px 10px;font:600 13px inherit;cursor:pointer;margin-left:8px}@media(max-width:700px){.vwb{display:none}}
 .pmcards{display:none;gap:8px}@media(max-width:700px){.pmtw{display:none}.pmcards{display:grid}}
+.pmoldp{display:none;margin-top:18px}.pmoldh{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-top:1px solid var(--ln);color:var(--tx);font:inherit;font-size:calc(14px*var(--fz,1));padding:12px 2px 4px;cursor:pointer;text-align:left}.pmoldh:hover b,tr.pmold:hover b{color:var(--ac)}.pmoldn{font-size:calc(12px*var(--fz,1));margin:2px 0 6px 24px}@media(max-width:700px){.pmoldp{display:block}}
+tr.pmold td{padding:14px 12px 10px;cursor:pointer;user-select:none;border-top:1px solid var(--ln)}tr.pmold:hover td{background:var(--hv,rgba(127,127,127,.06))}.pmoldt{display:inline-flex;align-items:center;gap:8px;font-size:calc(14px*var(--fz,1))}
 .costat{white-space:nowrap;font-size:calc(12px*var(--fz,1));padding:0 6px}@media(max-width:700px){.costat{display:none}}
 .wizb{background:none;border:0;color:inherit;font:inherit;cursor:pointer}.wizb:hover{background:var(--hv,rgba(127,127,127,.06))}
 .pfg{font-size:calc(11px*var(--fz,1));font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);padding:12px 10px 4px}
@@ -4861,8 +4867,10 @@ A.pmBulk=()=>{if(typeof pageMode=="function"&&pageMode("pm")!="edit")return;cons
   if(!n){toast(t("pmb_none"),"er");return}closeMd();refresh();toast(t(n==1?"pmb_done1":"pmb_done",n))}};
 // on a phone the PM table becomes cards: unit, miles left, status
 {const _pmP=PAGES.pm;PAGES.pm=()=>{let h=_pmP();const s=pmS(),q=(s.q||"").toLowerCase(),tab=s.tab=="auto"?"auto":"manual";
- const L=DB.trucks.filter(x=>!x.archived).map(pmRow).filter(r=>(tab=="auto"?r.auto:!r.auto)&&(!s.f||r.st==s.f)&&(!q||[r.tr.num,r.tr.vin,r.tr.plate].join(" ").toLowerCase().includes(q))).sort((a,b)=>(a.left??9e9)-(b.left??9e9));
- const cards=`<div class="pmcards">${L.map(r=>`<div class="card cp row" style="gap:10px;flex-wrap:nowrap;margin:0" data-a="pmEdit" data-id="${r.tr.id}"><b style="font-size:calc(16px*var(--fz,1))">${esc(r.tr.num)}</b><span class="mu" style="flex:1;min-width:0">${r.left==null?"–":r.left<0?t("pm_over_by",nf(-r.left)):t("pm_left_mi",nf(r.left))}</span>${pmBadge(r.st)}</div>`).join("")||`<div class="mu">–</div>`}</div>`;
+ const A0=DB.trucks.filter(x=>!x.archived).map(pmRow).filter(r=>(tab=="auto"?r.auto:!r.auto)&&(!s.f||r.st==s.f)&&(!q||[r.tr.num,r.tr.vin,r.tr.plate].join(" ").toLowerCase().includes(q))).sort((a,b)=>(a.left??9e9)-(b.left??9e9)),L=A0.filter(r=>!pmOld(r)),LO=A0.filter(pmOld);
+ const card=r=>`<div class="card cp row" style="gap:10px;flex-wrap:nowrap;margin:0" data-a="pmEdit" data-id="${r.tr.id}"><b style="font-size:calc(16px*var(--fz,1))">${esc(r.tr.num)}</b><span class="mu" style="flex:1;min-width:0">${r.left==null?"–":r.left<0?t("pm_over_by",nf(-r.left)):t("pm_left_mi",nf(r.left))}</span>${pmBadge(r.st)}</div>`;
+ const oldOpen=!!q||ld("tf2_pmold","")=="1",oldP=LO.length?`<div class="pmoldp"><button type="button" class="pmoldh" data-a="pmInact" aria-expanded="${oldOpen}">${ic(oldOpen?"up":"down",14)} <b>${t("pm_old_h")}</b> <span class="mu">· ${LO.length}</span></button><div class="mu pmoldn">${t("pm_old_s")}</div>${oldOpen?`<div class="pmcards">${LO.map(card).join("")}</div>`:""}</div>`:"";
+ const cards=`<div class="pmcards">${L.map(card).join("")||`<div class="mu">–</div>`}</div>`+oldP;
  const i=h.lastIndexOf("</div>");return i>0?h.slice(0,i)+cards+h.slice(i):h+cards}}
 /* Violation Report: opens on today; who has the most events (trucks and drivers); filter by type; CSV / PDF */
 {const _vp=PAGES.violations;PAGES.violations=()=>{if(!PG.vp){PG.vp="today";setTimeout(vpLoad,0)}const R=PG.vr;if(!R||R.busy||R.err||!R.accounts||!(R.events||[]).length)return _vp();
@@ -10060,12 +10068,30 @@ Object.assign(D,{
  pm_old:["Samsara has not sent a new mileage for {0} days","Samsara {0} kundan beri yangi mileage yubormadi","Samsara не присылает пробег уже {0} дн."],
  pm_nosam:["Samsara has not sent a mileage for this truck","Samsara bu truck uchun mileage yubormagan","Samsara не прислала пробег для этого трака"]});
 /* the PM page asks for the live answer when it opens (and every 40 seconds while it is open) and redraws itself only when a mileage or its time changed — never while somebody is typing */
-const pmSig=()=>DB.trucks.filter(x=>!x.archived&&x.tsid).map(x=>{const m=pmMi(x);return x.id+":"+m.mi+":"+m.at}).join("|");
+const pmSig=()=>DB.trucks.filter(x=>!x.archived&&x.tsid).map(x=>{const m=pmMi(x);return x.id+":"+m.mi+":"+m.at+":"+(pmOldTr(x)?1:0)}).join("|");
 function pmLiveSync(){if(V!="pm")return;const g=pmSig();if(g===PG.pmSig)return;const ae=document.activeElement;if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))return;page()}
 const pmAfter=()=>{if(V!="pm")return;PG.pmSig=pmSig();try{liveLoad()}catch(e){}};
 {const _f=PAGES.pm;PAGES.pm=function(){PG.after=pmAfter;return _f.apply(this,arguments)}}
 {const _f=liveTags;liveTags=function(){const r=_f.apply(this,arguments);try{pmLiveSync()}catch(e){}return r}}
 setInterval(()=>{if(V=="pm"&&document.visibilityState=="visible"){try{liveLoad()}catch(e){}}},40e3);
 /* <<< v6:pm2 */
+/* >>> v6:pm3 */
+/* ===== v6:pm3 — PM service: the trucks Samsara still hears from are the work list; the ones it has not heard from for a week are folded under them ===== */
+Object.assign(D,{
+ pm_old_h:["Trucks that aren’t active","Faol bo‘lmagan truck’lar","Неактивные траки"],
+ pm_old_s:["No signal from Samsara for 7+ days — they are not counted above.","Samsara’dan 7+ kundan beri signal yo‘q — yuqoridagi hisobga kirmaydi.","От Samsara нет сигнала 7+ дней — в подсчёт выше они не входят."],
+ pm_old_show:["Show these trucks","Bu truck’larni ko‘rsatish","Показать эти траки"],
+ pm_old_hide:["Hide these trucks","Bu truck’larni yashirish","Скрыть эти траки"],
+ pm_none_act:["No active trucks right now — see below.","Hozir faol truck yo‘q — pastga qarang.","Сейчас нет активных траков — смотрите ниже."]});
+/* active = Samsara has told us something about the truck within a week (the rule Video Library uses). Nothing known yet counts as active: a truck is never moved out of sight without proof. */
+const PM_OLD=7*864e5;
+function pmOldTr(tr){
+ if(!tr||!tr.tsid)return false;
+ const lv=LIVE.by[tr.id],seen=Math.max(0,...[lv&&lv.at,lv&&lv.miAt,tr.seenAt].map(x=>Date.parse(x||"")).filter(isFinite));
+ return seen>0&&Date.now()-seen>PM_OLD;
+}
+const pmOld=r=>!!r&&!!r.auto&&pmOldTr(r.tr);
+A.pmInact=()=>{sv("tf2_pmold",ld("tf2_pmold","")=="1"?"":"1");page()};
+/* <<< v6:pm3 */
 boot();
 </script></body></html>
