@@ -305,7 +305,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpg-')); try { fs.chmodSync(
     await call('POST', '/api/sync', { deletes: [{ c: 'trucks', id: 'etx1' }] });
     // the page itself: compressed once, strong ETag, 304 on a repeat visit
     const p0 = await raw('GET', '/', { 'Accept-Encoding': 'identity', nocookie: 1 }), p1 = await raw('GET', '/', { 'Accept-Encoding': 'gzip', nocookie: 1 });
-    ok(p0.s === 200 && /text\/html/.test(p0.h['content-type']) && p0.buf.equals(fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'))), 'the page is served as it is on disk');
+    const disk = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html')).toString('utf8'), bid = ((await raw('GET', '/api/build', { nocookie: 1 })).buf.toString().match(/"build":"([0-9a-f]{12})"/) || [])[1] || '';
+    ok(p0.s === 200 && /text\/html/.test(p0.h['content-type']) && !!bid && p0.buf.equals(Buffer.from(disk.replace('__TF_BUILD__', bid))), 'the page is served as it is on disk (only the id of its version is filled in: ' + bid + ')');
     ok(p1.h['content-encoding'] === 'gzip' && zl.gunzipSync(p1.buf).equals(p0.buf) && p1.buf.length < p0.buf.length / 2, 'the page is gzip-compressed (' + p0.buf.length + ' → ' + p1.buf.length + ' B)');
     ok(/^"[^"]+"$/.test(p1.h.etag || '') && p1.h['cache-control'] === 'no-cache', 'the page has a strong ETag and must be re-checked');
     a = await raw('GET', '/', { 'If-None-Match': p1.h.etag, nocookie: 1 }); ok(a.s === 304, 'a repeat visit of the page: 304');

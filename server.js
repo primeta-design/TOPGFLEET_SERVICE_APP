@@ -174,6 +174,13 @@ const intOk = wrap(async (req, res, next) => { if (!(await canInt(req.u))) retur
 const ownerOnly = (req, res, next) => req.u.is_owner ? next() : res.status(403).json({ error: 'role' });
 const mainOnly = (req, res, next) => req.ws === 'main' ? next() : res.status(403).json({ error: 'ws_int' });   // the Telegram bot / Samsara / AI integrations serve the main workspace only (for now)
 const baseUrl = req => (process.env.PUBLIC_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : (PROD ? 'https' : req.protocol) + '://' + req.get('host'))).replace(/\/$/, '');
+// the address this very request came to. The OWNER's own requests teach the bot where the site lives (kept in the data folder), so the links in the lists it posts by itself open on the domain the team is signed in on; a request from anybody else never changes it.
+const hostBase = req => ((PROD ? 'https' : req.protocol) + '://' + req.get('host')).replace(/\/$/, '');
+const siteOf = req => {
+  if (process.env.PUBLIC_URL) return baseUrl(req);
+  if (req.u && req.u.is_owner) { const b = hostBase(req); TG.learnSite(b); return b; }
+  return TG.siteBase() || baseUrl(req);
+};
 const cleanTg = v => { const x = String(v == null ? '' : v).trim().replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, ''); return !x ? '' : /^[A-Za-z0-9_]{5,32}$/.test(x) ? x : undefined; };
 const okMail = e => /^[^@\s]{1,64}@[^@\s]{1,200}$/.test(e);
 // the person may manage (sign out, reset, remove, role, block) this account / may edit its details
@@ -505,6 +512,7 @@ async function loadColls(ws = 'main', colls = []) {   // { coll: [records] } for
   return out;
 }
 app.get('/api/state', auth(), staff, wrap(async (req, res) => {
+  if (req.u.is_owner && !process.env.PUBLIC_URL) TG.learnSite(hostBase(req));
   let { DB, S } = await loadAll(req.ws);
   const A = allowedOf(req.u); if (A) DB = scopeState(DB, A);
   const deny = await denyOf(req.u); if (deny.includes('invoices')) DB.inv = []; if (deny.includes('vendors')) DB.vend = []; if (deny.includes('parking')) DB.park = [];
@@ -1121,7 +1129,7 @@ app.post('/api/issues/send', limit('issend', 20, 10 * 60e3), auth(), staff, intO
   const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.status(503).json({ error: 'off' });
   const b = req.body || {}, { DB, S } = await loadAll(req.ws);
   const cos = Array.isArray(b.cos) ? b.cos.filter(okId).slice(0, 200) : undefined;   // the managers groups to send to (the ones the person ticked)
-  res.json(await TG.sendIssueList(X, DB, S, { scope: String(b.scope || 'all'), to: b.to, only: b.only, cos }, baseUrl(req), allowedOf(req.u)));
+  res.json(await TG.sendIssueList(X, DB, S, { scope: String(b.scope || 'all'), to: b.to, only: b.only, cos }, siteOf(req), allowedOf(req.u)));
 }));
 // "Conclusion with AI" under the notes of an issue: the AI reads the issue and every note on it and says where things stand. Management never reads the notes (the server refuses their writes anyway); the owner's AI switches and the person's AI access decide the rest.
 app.post('/api/issues/conclude', limit('isscon', 40, 10 * 60e3), auth(), staff, wrap(async (req, res) => {
@@ -1140,7 +1148,7 @@ app.post('/api/tg/pti-report-now', limit('tgprn', 30, 10 * 60e3), auth(), staff,
 }));
 app.post('/api/tg/send-now', limit('tgnow', 20, 10 * 60e3), auth(), staff, intOk, wrap(async (req, res) => {
   const X = await TG.botFor(req.ws); if (!TG.enabled(X)) return res.status(503).json({ error: 'off' }); const { DB, S } = await loadAll(req.ws);
-  const r = await TG.sendIssueList(X, DB, S, { scope: 'all', to: 'work', only: 'open' }, baseUrl(req), allowedOf(req.u));   // the same list the send times post: all open issues, by company, every line a link
+  const r = await TG.sendIssueList(X, DB, S, { scope: 'all', to: 'work', only: 'open' }, siteOf(req), allowedOf(req.u));   // the same list the send times post: all open issues, by company, every line a link
   res.json({ ok: !!r.ok, none: !!r.none || undefined, error: r.ok ? null : r.error === 'no_work' ? 'no workers group set' : String(r.error || 'failed') });
 }));
 
@@ -1399,13 +1407,16 @@ TM.routes(app, { auth, staff, intOk, wrap, limit, okId, denyOf, roOf, mainOnly }
 const SL = require('./lib/samlive').make(TM.h, { q, audit, loadAll, loadColls, allowedOf, dataDir: DATA_DIR, tg: TG }); SL.routes(app, { auth, staff, wrap, limit, denyOf, roOf, mainOnly });
 // Reports page: costs, budget, driver settlement, shop ratings, safety ranking, fuel-card statements (lib/rpapi.js)
 require('./lib/rpapi').mount(app, { q, auth, staff, wrap, limit, okId, loadAll, scopeState, allowedOf, denyOf, roOf, kvGet, saveKv, wsAudit, TG, geo: geoOne, TM, express, geoGap: process.env.FUEL_GEO_GAP === undefined ? undefined : +process.env.FUEL_GEO_GAP });
+app.get('/api/build', (req, res) => { res.setHeader('Cache-Control', 'no-store'); try { res.json({ build: fileCached(INDEX_FILE).build || '' }); } catch { res.json({ build: '' }); } });   // the id of the version that is live now (see the bar "A new version is ready")
 app.use('/api', (req, res) => res.status(404).json({ error: 'none' }));
 // text files that are sent often (the page, Leaflet, fonts.css) are read and compressed ONCE (gzip now, brotli as soon as it is ready) and answered from memory with a strong ETag
 const FCACHE = new Map();
 function fileCached(file) {
   const st = fs.statSync(file), sig = st.mtimeMs + ':' + st.size; let e = FCACHE.get(file);
   if (e && e.sig === sig) return e;
-  const raw = fs.readFileSync(file); e = { sig, raw, etag: '"' + crypto.createHash('sha1').update(raw).digest('base64').replace(/=+$/, '') + '"', gz: null, br: null };
+  let raw = fs.readFileSync(file), build = '';
+  if (file === INDEX_FILE) { build = crypto.createHash('sha1').update(raw).digest('hex').slice(0, 12); raw = Buffer.from(raw.toString('utf8').replace('__TF_BUILD__', build)); }   // the page knows which version of itself it is (<meta name="tf-build">): an open tab can tell when a newer one is ready
+  e = { sig, raw, build, etag: '"' + crypto.createHash('sha1').update(raw).digest('base64').replace(/=+$/, '') + '"', gz: null, br: null };
   if (raw.length > 1024) { e.gz = zlib.gzipSync(raw, { level: 9 }); zlib.brotliCompress(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } }, (er, b) => { if (!er && FCACHE.get(file) === e) e.br = b; }); }
   FCACHE.set(file, e); return e;
 }

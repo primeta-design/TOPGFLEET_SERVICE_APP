@@ -184,7 +184,7 @@ let H;
     const rows = Object.fromEntries([...dr.querySelectorAll('.iir')].map(e => [txt(e.children[0]), txt(e.children[1])]));
     ok(rows.Priority === 'Medium' && rows.Stage === 'Open' && /Edd$/.test(rows['Assigned to']) && /Dec 30, 2026/.test(rows['Scheduled for']) && rows['Current location'] === 'Yard B' && /^by Marcus · /.test(rows.Opened) && rows.Closed === undefined, 'the facts: priority, stage, assignee, date, location, who opened it, when (' + JSON.stringify(rows).slice(0, 220) + ')');
     ok(/Open 1 day/.test(txt(dr.querySelector('.sfinfo'))) && !!dr.querySelector('[data-a=isLink]'), 'how long it has been open, and Copy link');
-    ok(!dr.querySelector('.sfpost') && !dr.querySelector('#sfcmt') && !/Work notes/.test(t0) && !/Ordered the radiator|Shop booked/.test(t0) && !/Conclusion with AI/.test(t0), 'no notes, no box to write one, no AI conclusion: Management never reads them');
+    ok(!dr.querySelector('.sfpost') && !dr.querySelector('#sfcmt') && !/updates on this issue/i.test(t0) && !/Ordered the radiator|Shop booked/.test(t0) && !/Conclusion with AI/.test(t0), 'no notes, no box to write one, no AI conclusion: Management never reads them');
     ok(dr.querySelector('img[src="/api/files/file1"]') && /quote\.pdf/.test(t0) && dr.querySelectorAll('a[href^="/api/files/"][target=_blank]').length === 2, 'the photo and the file are there, each with an Open link');
     ok(/#777/.test(t0) && /Shop X/.test(t0) && /\$250\.00/.test(t0) && /Total \$250\.00/.test(t0), 'the cost: the invoice and the total');
     ok(dr.querySelectorAll('.df button').length === 1 && txt(dr.querySelector('.df button')) === 'Close', 'the only button at the bottom is Close');

@@ -118,7 +118,7 @@ let H;
   const A = (id, t) => `<a href="${SITE}/issue/${id}">${t}</a>`;
   SENT.length = 0; r = await boss.call('POST', '/api/issues/send', { scope: 'all', to: 'work' });
   ok(r.s === 200 && r.j.ok && r.j.n === 5 && r.j.chats === 1, 'the list to the fleet-team group: 5 issues, one group: ' + JSON.stringify(r.j));
-  { const want = ['📋 <b>Open issues — All companies · 5</b>', SEP, '<b>JMJK</b>', '🔴 ' + A('i1', '1005 - electrical cord issue'), SEP, '<b>DOCK 2 DOCK</b>', A('i2', '1444 - coolant leak from radiator'), A('i3', '008 - coolant tank issue'), SEP,
+  { const want = ['📋 <b>Open issues — All companies · 5</b>', SEP, '<b>JMJK</b>', A('i1', '1005 - electrical cord issue'), SEP, '<b>DOCK 2 DOCK</b>', A('i2', '1444 - coolant leak from radiator'), A('i3', '008 - coolant tank issue'), SEP,
       '<b>Quiet &amp; Co</b>', A('i4', '777 - brake light out &amp; &lt;flickers&gt;'), SEP, '<b>No company</b>', A('i5', 'Shop door - needs paint'), SEP].join('\n');
     ok(texts('-100777').length === 1 && texts('-100777')[0] === want, 'the team list is exactly: a head, then per company a separator, its name, its short lines (most urgent first), a closing separator:\n' + (texts('-100777')[0] || '(none)')); }
   { const t0 = texts('-100777')[0] || ''; ok(!/worn|photos are attached|old one that is closed/.test(t0), 'only the first line of what is wrong goes out; no details, no closed issue'); }
@@ -129,7 +129,7 @@ let H;
   // the managers groups: the person chooses which
   SENT.length = 0; r = await boss.call('POST', '/api/issues/send', { scope: 'all', to: 'mgr', cos: ['c1', 'c2'] });
   ok(r.s === 200 && r.j.ok && r.j.chats === 2 && r.j.n === 3 && !texts('-100777').length, 'managers: two groups are ticked, two get their list, the fleet-team group nothing: ' + JSON.stringify(r.j));
-  ok(texts('-100111')[0] === ['📋 <b>Open issues — 1</b>', SEP, '<b>JMJK</b>', '🔴 1005 - electrical cord issue', SEP].join('\n'), 'JMJK’s group: its own issue in the same format, without a link:\n' + texts('-100111')[0]);
+  ok(texts('-100111')[0] === ['📋 <b>Open issues — 1</b>', SEP, '<b>JMJK</b>', '1005 - electrical cord issue', SEP].join('\n'), 'JMJK’s group: its own issue in the same format, without a link:\n' + texts('-100111')[0]);
   ok(texts('-100222')[0] === ['📋 <b>Open issues — 2</b>', SEP, '<b>DOCK 2 DOCK</b>', '1444 - coolant leak from radiator', '008 - coolant tank issue', SEP].join('\n') && !/href|JMJK|1005/.test(texts('-100222')[0]), 'DOCK 2 DOCK’s group: only its own two lines, no link');
   SENT.length = 0; r = await boss.call('POST', '/api/issues/send', { scope: 'all', to: 'mgr', cos: ['c2'] });
   ok(r.s === 200 && r.j.ok && r.j.chats === 1 && texts('-100222').length === 1 && texts('-100111').length === 0, 'only the ticked group (DOCK 2 DOCK) gets it; JMJK is not sent to');
@@ -192,21 +192,21 @@ let H;
     ok(P.d.querySelector('#sfcm').compareDocumentPosition(bt) & 4, 'it comes after the notes');
     ANTH.length = 0; CONCL = null; P.click(bt);
     ok(await until(() => P.d.querySelector('#isaiOut .isaib') && /fitted tomorrow/.test(txt(P.d.querySelector('#isaiOut')))), 'owner: pressing it shows the AI’s conclusion under the notes');
-    ok(ANTH.length === 1 && /English/.test(ANTH[0].system) && /7-pin/.test(txt(P.d.querySelector('#isaiOut'))) === true && /3 notes read/.test(txt(P.d.querySelector('#isaiOut .isait'))), 'one request, English, and the box says how many notes were read');
+    ok(ANTH.length === 1 && /English/.test(ANTH[0].system) && /7-pin/.test(txt(P.d.querySelector('#isaiOut'))) === true && /3 comments read/.test(txt(P.d.querySelector('#isaiOut .isait'))), 'one request, English, and the box says how many comments were read');
     // a new note makes the old conclusion stale
     P.set('#sfcmt', 'Fitted the new cord, tested the lights.'); P.click('[data-a=sfCmtAdd]'); await sleep(300);
     ok(/Fitted the new cord/.test(txt(P.d.querySelector('#sfcm'))) && !P.d.querySelector('#isaiOut .isaib'), 'a new note is added and the old conclusion is gone (it would be out of date)');
     // ...and so does deleting one
     ok(await until(async () => ((await boss.call('GET', '/api/state')).j.DB.issues.find(x => x.id === 'i1').cmt || []).length === 4), 'the new note reached the server');
     P.click('#dr [data-a=isAi]');
-    ok(await until(() => P.d.querySelector('#isaiOut .isaib:not(.mu)') && /4 notes read/.test(txt(P.d.querySelector('#isaiOut .isait')))), 'asked again: the conclusion now reads 4 notes');
+    ok(await until(() => P.d.querySelector('#isaiOut .isaib:not(.mu)') && /4 comments read/.test(txt(P.d.querySelector('#isaiOut .isait')))), 'asked again: the conclusion now reads 4 comments');
     P.click('#sfcm [data-a=sfCmtDel]'); await sleep(250);
     ok(!P.d.querySelector('#isaiOut .isaib') && !!P.d.querySelector('#dr [data-a=isAi]'), 'a note deleted: the old conclusion is gone, the button is still there');
     // closing the drawer and opening another issue: no leftover
     P.ev('closeDr()'); await sleep(200); P.click('.ir[data-id=i2]'); await sleep(400);
     ok(!!P.d.querySelector('#dr .isai [data-a=isAi]') && !P.d.querySelector('#isaiOut .isaib'), 'another issue starts without a conclusion');
     ANTH.length = 0; P.click('#dr [data-a=isAi]'); await sleep(300);
-    ok(ANTH.length === 0 && /no notes to read/i.test(txt(P.d.querySelector('#ts'))), 'an issue with no notes: the page says so and the AI is not asked');
+    ok(ANTH.length === 0 && /no comments to read/i.test(txt(P.d.querySelector('#ts'))), 'an issue with no comments: the page says so and the AI is not asked');
     // errors are told in words
     P.ev('closeDr()'); await sleep(200); P.click('.ir[data-id=i1]'); await sleep(400); CONCL = () => 'error'; P.click('#dr [data-a=isAi]');
     ok(await until(() => P.d.querySelector('#isaiOut .isaib.er')) && /could not answer/i.test(txt(P.d.querySelector('#isaiOut'))) && !/boom/.test(txt(P.d.querySelector('#isaiOut'))), 'when the AI fails the page says so in words (not the provider’s message)');
