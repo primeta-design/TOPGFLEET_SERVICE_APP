@@ -75,6 +75,8 @@ const plain = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<')
   const setRec = async (id, fn) => { const d = await rec(id); fn(d); await H.q("UPDATE records SET data=$2::jsonb WHERE ws='main' AND coll='issues' AND id=$1", [id, JSON.stringify(d)]); };
   const tgState = async () => ((await H.q("SELECT value FROM kv WHERE ws='main' AND key='tg_state'")).rows[0] || {}).value || {};
   const putTgState = async v => H.q("INSERT INTO kv(ws,key,value) VALUES('main','tg_state',$1) ON CONFLICT (ws,key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify(v)]);
+  // the places that have been told things before (a place the reminders see for the first time is told nothing about the past: tested further down)
+  const KNOWN = () => ({ iseen: { '-1001001': 1, '-1002002': 1, '5001': 1 }, dseen: { '-1001001': '2000-01-01', '-1002002': '2000-01-01', '5001': '2000-01-01' } });
 
   /* ---------------- a new High issue: who is told, in which language, with which buttons ---------------- */
   SENT.length = 0;
@@ -140,7 +142,7 @@ const plain = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<')
   { const st = await boss.call('GET', '/api/state'); ok(st.s === 200 && st.j.S && st.j.S.tg && st.j.S.tg.tz === TZ && !('quiet' in st.j.S.tg), 'but they are not stored'); }
   SENT.length = 0; await boss.call('POST', '/api/sync', { upserts: [{ c: 'issues', id: 'i5', d: { id: 'i5', title: '4381', desc: 'Night problem', pr: 'p1', status: 'open', created: Date.now() - 25 * 3600e3 } }] }); await sleep(700);
   { const g = out('sendMessage', '-1001001'); ok(g.length === 1 && !g[0].b.disable_notification && out('sendMessage', '5001').every(x => !x.b.disable_notification), 'the message is sent with sound: there are no quiet hours'); }
-  await putTgState({}); SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(600);
+  await putTgState(KNOWN()); SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(600);
   { const g = out('sendMessage', '-1001001').filter(x => /Still open/.test(x.b.text)), p = out('sendMessage', '5001').filter(x => /Still open/.test(x.b.text));
     ok(g.length === 1 && /1 day/.test(g[0].b.text) && /Night problem/.test(g[0].b.text) && g[0].b.reply_markup.inline_keyboard.length === 2, 'a High issue open for more than a day: a reminder with buttons in Alpha’s group (' + g.length + ')');
     ok(p.length >= 1 && !p.some(x => /Air leak|Flat tire/.test(x.b.text)), 'the owner gets it too; closed, taken-and-snoozed or new issues are not repeated');
@@ -157,15 +159,37 @@ const plain = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<')
 
   // an issue that waits for a part is asked about every three days, not every day
   await boss.call('POST', '/api/sync', { upserts: [{ c: 'issues', id: 'i6', d: { id: 'i6', title: '4381', desc: 'Waiting for a turbo', pr: 'p1', status: 'open', stage: 'wait', created: Date.now() - 80 * 3600e3 } }] }); await sleep(600);
-  await putTgState({}); SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(500); ok(out('sendMessage', '-1001001').some(x => /Waiting for a turbo/.test(x.b.text) && /Still open/.test(x.b.text)), 'a Waiting issue is reminded once it is old enough');
+  await putTgState(KNOWN()); SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(500); ok(out('sendMessage', '-1001001').some(x => /Waiting for a turbo/.test(x.b.text) && /Still open/.test(x.b.text)), 'a Waiting issue is reminded once it is old enough');
   { const st = await tgState(); for (const k of Object.keys(st.irem || {})) st.irem[k].at -= 25 * 3600e3; await putTgState(st); }
   SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(400); ok(!out('sendMessage').some(x => /Waiting for a turbo/.test(x.b.text)), 'a day later it is not asked about again (Waiting)');
   { const st = await tgState(); for (const k of Object.keys(st.irem || {})) st.irem[k].at -= 50 * 3600e3; await putTgState(st); }
   SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(500); ok(out('sendMessage', '-1001001').some(x => /Waiting for a turbo/.test(x.b.text)), 'after three days it is');
   await boss.call('POST', '/api/sync', { upserts: [{ c: 'issues', id: 'i6', d: { ...(await rec('i6')), status: 'closed', closedAt: Date.now(), closedBy: 'x' } }] });
 
+  /* ---------------- a place that is connected NOW is told nothing about the past: no old High issue, no document that is already inside a step ---------------- */
+  await boss.call('POST', '/api/sync', { upserts: [{ c: 'issues', id: 'i7', d: { id: 'i7', title: '4381', desc: 'Old trouble', pr: 'p1', status: 'open', created: Date.now() - 30 * 3600e3 } }] }); await sleep(600);
+  await putTgState({}); SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(700);
+  ok(!out('sendMessage').some(x => /Still open|Всё ещё|Documents expiring soon|Скоро истекают/.test(x.b.text || '')), 'a group (and an admin chat) the reminders see for the first time gets nothing about the past: no old issue, no document already inside a step');
+  { const st = await tgState(); ok(['-1001001', '-1002002', '5001'].every(c => st.iseen && st.iseen[c] && st.dseen && st.dseen[c]), 'the places are remembered');
+    ok(st.irem && st.irem['-1001001|i7'] && st.irem['-1001001|i7'].n === 0 && st.irem['5001|i7'] && st.irem['5001|i7'].n === 0, 'the old issue starts counting from now (nothing was told: count 0)');
+    ok(Object.keys(st.drem || {}).some(k => k.startsWith('-1001001|')) && Object.keys(st.drem || {}).some(k => k.startsWith('-1002002|')), 'the documents that are already inside a step are marked as told'); }
+  SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(400); ok(!out('sendMessage').some(x => /Still open|Documents expiring soon|Скоро истекают/.test(x.b.text || '')), 'the next minute: still nothing');
+  { const st = await tgState(); for (const k of Object.keys(st.irem || {})) st.irem[k].at -= 25 * 3600e3; await putTgState(st); }
+  SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(500); ok(out('sendMessage', '-1001001').some(x => /Old trouble/.test(x.b.text) && /Still open/.test(x.b.text)), 'a day after the connection the old issue is reminded as usual');
+  { const st = await tgState(); delete st.docDay; await putTgState(st); }
+  SENT.length = 0; await boss.call('POST', '/api/sync', { upserts: [{ c: 'docs', id: 'dc9', d: { id: 'dc9', kind: 'truck', uid: 't1', type: 'reg', exp: day(12) } }] });
+  { const st = await tgState(); delete st.docDay; await putTgState(st); }
+  SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(500);
+  { const g = out('sendMessage', '-1001001').find(x => /Documents expiring soon/.test(x.b.text)); ok(g && /Registration/.test(g.b.text) && !/Insurance|Driver licence|Medical/.test(g.b.text), 'a document that comes AFTER the connection is told as usual (and only that one)'); }
+  await boss.call('POST', '/api/sync', { deletes: [{ c: 'docs', id: 'dc9' }, { c: 'issues', id: 'i7' }] });
+  // a place that was already getting reminders before this rule existed keeps its rhythm: nothing is held back from it
+  await boss.call('POST', '/api/sync', { upserts: [{ c: 'issues', id: 'i8', d: { id: 'i8', title: '4381', desc: 'Slow leak', pr: 'p1', status: 'open', created: Date.now() - 30 * 3600e3 } }, { c: 'issues', id: 'i9', d: { id: 'i9', title: '4381', desc: 'Rattle', pr: 'p1', status: 'open', created: Date.now() - 30 * 3600e3 } }] }); await sleep(600);
+  await putTgState({ irem: { '-1001001|i8': { at: Date.now() - 26 * 3600e3, n: 1 } } }); SENT.length = 0; await TG.tickBot(TG.MAIN); await sleep(600);
+  { const g = out('sendMessage', '-1001001').filter(x => /Still open/.test(x.b.text)); ok(g.some(x => /Slow leak/.test(x.b.text)) && g.some(x => /Rattle/.test(x.b.text)), 'a group that was already getting reminders keeps its rhythm: an old issue that was not reminded yet is told (' + g.length + ')'); }
+  await boss.call('POST', '/api/sync', { deletes: [{ c: 'issues', id: 'i8' }, { c: 'issues', id: 'i9' }] });
+
   /* ---------------- documents: 30 / 14 / 7 days ---------------- */
-  SENT.length = 0; await putTgState({}); await TG.tickBot(TG.MAIN); await sleep(600);
+  SENT.length = 0; await putTgState(KNOWN()); await TG.tickBot(TG.MAIN); await sleep(600);
   { const g = out('sendMessage', '-1001001').find(x => /Documents expiring soon/.test(x.b.text)), b = out('sendMessage', '-1002002').find(x => /Скоро истекают документы/.test(x.b.text)), p = out('sendMessage', '5001').find(x => /Documents expiring soon/.test(x.b.text));
     ok(g && /4381/.test(g.b.text) && /Insurance/.test(g.b.text) && /Sam Driver/.test(g.b.text) && /Driver licence/.test(g.b.text) && /Medical card/.test(g.b.text) && !/4382|Permit/.test(g.b.text), 'Alpha’s group: insurance (13 d), licence (6 d), medical card (20 d) — not Beta’s, not the permit that is 60 days away');
     ok(g && g.b.text.indexOf('Driver licence') < g.b.text.indexOf('Insurance') && /in 6 days/.test(g.b.text) && /in 13 days/.test(g.b.text), 'the nearest first, with the number of days');
