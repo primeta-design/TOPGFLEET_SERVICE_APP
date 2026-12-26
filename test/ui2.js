@@ -285,6 +285,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok(!A.ev('!!document.querySelector("#dr .dp")') && A.ev('!!byId(DB.inv,"zzf")'), 'editing an invoice with a saved shop saves (hidden location is not required)');
   A.ev('DB.vend=DB.vend.filter(x=>x.id!="zzv")');
   A.ev('closeDr();DB.inv=DB.inv.filter(x=>x.id!="zzf")');
+  // ---- reason chips: only Lumper fee and Parking; typed or often used reasons are not remembered as chips ----
+  A.ev('DB.inv.push({id:"zzr1",date:today(),amt:1,truck:DB.trucks[0].id,trailer:"",who:"co",reason:"other",rtxt:"TA guy unfroze the air bags",method:"efs",vendor:"V1",mgr:"x",files:[]},{id:"zzr2",date:today(),amt:1,truck:DB.trucks[0].id,trailer:"",who:"co",reason:"tires",method:"efs",vendor:"V1",mgr:"x",files:[]})');
+  for (const arg of ['', '"zzr1"']) {
+    A.ev('invForm(' + arg + ')'); await sleep(250);
+    ok(JSON.stringify([...A.d.querySelectorAll('#f_reason + .row button')].map(b => b.textContent.trim())) === JSON.stringify(['Lumper fee', 'Parking']), (arg ? 'edit' : 'add') + ' invoice: the only reason chips are Lumper fee and Parking');
+    A.ev('closeDr()');
+  }
+  A.ev('DB.inv=DB.inv.filter(x=>!/^zzr/.test(x.id))');
   // ---- Broker + Lumper fee ----
   A.ev('invForm()'); await sleep(120);
   ok([...A.d.querySelector('#f_who').options].some(o => o.value === 'br') && ['co','ow','vn','dr','br','sp'].every(k => [...A.d.querySelector('#f_who').options].some(o => o.value === k)) && !A.d.querySelector('#f_mgr') && A.d.querySelector('#f_reason').tagName === 'TEXTAREA' && /Lumper fee/.test(A.d.querySelector('#f_reason').parentNode.textContent) && [...A.d.querySelector('#f_method').options].some(o => o.value === 'ccheck'), 'Broker charge, Broker manager, Lumper fee reason exist');

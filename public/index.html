@@ -8568,7 +8568,7 @@ pfDom();
 /* <<< v6:pf1 */
 /* >>> v6:ivf1 */
 /* ===== IVF1: Invoices — the good parts of Falcon Fleet, kept in our own style:
-   Add invoice: the file first, three short headings, a live "who pays" line, the amount of each split row, the reasons you use most as one-tap chips, and a kept draft (Keep draft / Discard / Keep editing);
+   Add invoice: the file first, three short headings, a live "who pays" line, the amount of each split row, one-tap Lumper fee and Parking chips under the reason, and a kept draft (Keep draft / Discard / Keep editing);
    View: a clear panel (status, who pays with shares, facts, files) with the history of changes (field by field) one tap away;
    Breakdown: every row shows how many invoices and what share, and a tap on a row filters the list to it; Clear filters ===== */
 Object.assign(D,{
@@ -8634,11 +8634,6 @@ function ivfSum(){const box=$("#ivsum");if(!box)return;
  else if(w=="sp"&&sp)h=sp.rows.map(r=>{const v=+r.v;if(!(v>0))return "";const d=sp.by=="pct"?tot*v/100:v,p=sp.by=="pct"?v:v/tot*100;return `${esc(t("sp_"+r.p))} <b>${money(d)}</b> (${ivfP(p)})`}).filter(Boolean).join(" · ");
  else{const k=({co:"iv_chg_c",dr:"iv_chg_d",ow:"iv_chg",vn:"ivf_chg_v",br:"ivf_chg_b"})[w];h=k?t(k,`<b>${money(tot)}</b>`):""}
  box.innerHTML=h}
-/* the reasons you use most (plus Lumper fee and Parking, which open their own flow) */
-function ivfReasons(){const c={};DB.inv.forEach(x=>{const k=rsN(x);if(!k||rsKey(k)||k.toLowerCase()==EN("r_t_other").toLowerCase()||k.toLowerCase()==t("r_t_other").toLowerCase())return;c[k]=(c[k]||0)+1});
- const top=Object.keys(c).sort((a,b)=>c[b]-c[a]||natCmp(a,b)).slice(0,5);
- ["truck","trailer","tires","tow","parts"].forEach(k=>{const v=t("r_t_"+k);if(top.length<5&&!top.some(z=>z.toLowerCase()==v.toLowerCase()))top.push(v)});
- return [...top,t("r_t_lumper"),t("r_t_parking")]}
 /* ---------- Add invoice: a draft you can keep ---------- */
 const ivdKey=()=>"tf_ivdraft:"+((WSX&&WSX.here)||"main")+":"+((USER&&(USER.email||USER.id))||"me");
 function ivdSnap(){const r=$("#dr");if(!r||!r.querySelector("#f_amt"))return null;const o={};
@@ -8673,8 +8668,7 @@ function ivfForm(id){const dr=$("#dr"),fg=dr&&dr.querySelector(".fg"),cfg=DR.cfg
  const spl=fg.querySelector("#spl"),sb=spl&&spl.closest(".fd");if(sb){const d=document.createElement("div");d.id="ivsum";d.className="ivsum";fg.insertBefore(d,sb)}
  const s0=id?"":ivdSig();
  setTimeout(()=>{if(DR.cfg!==cfg)return;const tn=$("#f_tn");if(tn&&!(dr.contains(document.activeElement)&&document.activeElement!==dr))tn.focus()},60);
- setTimeout(()=>{if(DR.cfg!==cfg)return;const rs=$("#f_reason"),ch=rs&&[...rs.parentElement.children].find(e=>e.tagName=="DIV"&&e.querySelector("button[data-v]"));
-  if(ch){ch.style.flexWrap="wrap";ch.innerHTML=ivfReasons().map(v=>`<button type="button" class="b bs" data-v="${esc(v)}">${esc(v)}</button>`).join("")}ivfSum()},100);
+ setTimeout(()=>{if(DR.cfg!==cfg)return;ivfSum()},100);
  if(id)return;
  IVD.on=true;IVD.cfg=cfg;IVD.base=null;
  const _os=cfg.onSave;if(typeof _os=="function")cfg.onSave=async function(){const r=await _os.apply(this,arguments);if(DR.cfg!==cfg)ivdClear();return r};
