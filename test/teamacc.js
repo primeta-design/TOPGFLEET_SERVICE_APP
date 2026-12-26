@@ -1,7 +1,7 @@
 'use strict';
 // Three things the owner asked for:
 //  1) The bot speaks the language the owner picked in Settings. There is no "Message language" box and there are no quiet hours.
-//  2) Team: everybody sees the whole team (the owner too). Only the Management people do not see each other.
+//  2) Team: everybody sees the whole team, except the owner (he stays anonymous: other people get him only as "CIO", no name, e-mail or photo). The Management people do not see each other.
 //  3) Section access: no ready-made roles. The owner opens a person and chooses, page by page, no access / only read / can change
 //     (also for Management people, who can only be given "no access" or "only read").
 // Telegram and Samsara are not called.
@@ -23,7 +23,8 @@ let H;
   /* ---------------- 1) the team that each person is sent ---------------- */
   const as = async (email, f) => { const c = H.client(); const lr = await c.login(email, PW); ok(lr.s === 200, email + ' signs in'); return f(c); };
   const names = x => x.j.team.map(m => m.n).sort().join();
-  await as('anna@example.com', async c => { const x = await c.call('GET', '/api/state'); ok(x.s === 200 && x.j.team.length === 5 && x.j.team.some(m => m.owner), 'an admin gets the whole team, the owner too (' + names(x) + ')'); });
+  await as('anna@example.com', async c => { const x = await c.call('GET', '/api/state'); ok(x.s === 200 && x.j.team.length === 5 && x.j.team.some(m => m.owner), 'an admin gets the whole team; the owner is only a nameless "CIO" line (' + names(x) + ')');
+    { const o = x.j.team.find(m => m.owner); ok(!!o && o.n === 'CIO' && o.cio === true && !o.m && !o.u && !o.tg && !o.av, 'his line has no name, e-mail, sign-in name, Telegram name or photo'); } });
   await as('bob@example.com', async c => { const x = await c.call('GET', '/api/state'); ok(x.s === 200 && x.j.team.length === 5 && x.j.team.some(m => m.owner) && x.j.team.some(m => m.n === 'Mia') && x.j.team.some(m => m.n === 'Mike'), 'a member gets the whole team: the owner and the Management people too (' + names(x) + ')');
     ok(x.j.team.every(m => m.id === ids.Bob ? m.m === 'bob@example.com' : !m.m), 'but only his own e-mail address'); });
   await as('mia@example.com', async c => { const x = await c.call('GET', '/api/state'); ok(x.s === 200 && x.j.team.length === 4 && x.j.team.some(m => m.owner) && ['Anna', 'Bob', 'Mia'].every(n => x.j.team.some(m => m.n === n)) && !x.j.team.some(m => m.n === 'Mike'), 'Mia (Management) gets everybody except the other Management person (' + names(x) + ')'); });
@@ -80,19 +81,20 @@ let H;
   /* ---------------- 3) Team ---------------- */
   await tab(O, 'team');
   { const R = teamRows(O); ok(R.length === 5 && R.some(x => x.role === 'Owner') && R.every(x => x.btns > 0), 'the owner’s Team: five people, each with their controls (' + R.map(x => x.n + '[' + x.role + ']').join(' ') + ')'); }
+  ok(O.ev('(()=>{const a=USER.avatar;USER.avatar="/own.png";const r=avOf("CIO");USER.avatar=a;return r})()') === '/own.png', 'in his own screen the notes written as CIO show his photo');
   const B = await openPage('bob@example.com', PW); await tab(B, 'team');
-  { const R = teamRows(B); ok(R.length === 5, 'a member sees five people in Team (' + R.map(x => x.n).join(', ') + ')');
-    ok(R.some(x => x.role === 'Owner') && R.some(x => x.n === 'Mia' && x.role === 'Management') && R.some(x => x.n === 'Mike' && x.role === 'Management') && R.some(x => x.n === 'Anna' && x.role === 'Admin') && R.some(x => x.n === 'Bob' && x.you), 'the owner, both Management people, the admin and himself');
+  { const R = teamRows(B); ok(R.length === 4, 'a member sees four people in Team: the owner stays out (' + R.map(x => x.n).join(', ') + ')');
+    ok(!R.some(x => x.role === 'Owner' || x.n === 'CIO') && R.some(x => x.n === 'Mia' && x.role === 'Management') && R.some(x => x.n === 'Mike' && x.role === 'Management') && R.some(x => x.n === 'Anna' && x.role === 'Admin') && R.some(x => x.n === 'Bob' && x.you), 'both Management people, the admin and himself, no owner line');
     ok(R.every(x => x.btns === 0 && !x.el.querySelector('.tmb,[data-a=usrEdit],[data-a=tmRole]')), 'plain lines: no controls, no e-mail, no sign-in details');
     ok(!/@example\.com|\bIP\b|[Dd]evice|Last sign-in|\bOnline\b/.test(txt(B.d.querySelector('#pf_team'))), 'nothing private on the page'); }
   const M = await openPage('mia@example.com', PW); await tab(M, 'team');
-  { const R = teamRows(M); ok(R.length === 4 && !R.some(x => x.n === 'Mike') && R.some(x => x.role === 'Owner') && R.some(x => x.n === 'Mia' && x.you) && R.some(x => x.n === 'Anna') && R.some(x => x.n === 'Bob'), 'Mia (Management) sees the owner, Anna, Bob and herself, not Mike (' + R.map(x => x.n).join(', ') + ')'); }
-  { const nm = M.ev('(()=>{const x=S.team.slice();S.team.push({id:"zz9",n:"Zed",u:"zed",m:"",r:"viewer",c:"#888"});const v=tmVisible().map(m=>m.n).join();S.team=x;return v})()'); ok(!/Zed/.test(nm) && /Mia/.test(nm) && /Owner/.test(nm), 'the page keeps the other Management people out of the list by itself too, even if the data had them (' + nm + ')'); }
+  { const R = teamRows(M); ok(R.length === 3 && !R.some(x => x.n === 'Mike') && !R.some(x => x.role === 'Owner' || x.n === 'CIO') && R.some(x => x.n === 'Mia' && x.you) && R.some(x => x.n === 'Anna') && R.some(x => x.n === 'Bob'), 'Mia (Management) sees Anna, Bob and herself, not Mike and not the owner (' + R.map(x => x.n).join(', ') + ')'); }
+  { const nm = M.ev('(()=>{const x=S.team.slice();S.team.push({id:"zz9",n:"Zed",u:"zed",m:"",r:"viewer",c:"#888"});S.team.push({id:"zz8",n:"CIO",u:"",m:"",r:"owner",owner:true,cio:true,c:null});const v=tmVisible().map(m=>m.n).join();S.team=x;return v})()'); ok(!/Zed/.test(nm) && /Mia/.test(nm) && !/Owner|CIO/.test(nm), 'the page keeps the other Management people and the owner’s nameless line out of the list by itself too, even if the data had them (' + nm + ')'); }
   await tab(An, 'team');
-  { const R = teamRows(An); ok(R.length === 5 && R.some(x => x.role === 'Owner' && x.btns === 0), 'an admin sees all five; the owner is a plain line (' + R.map(x => x.n + '[' + x.role + ']:' + x.btns).join(' ') + ')');
+  { const R = teamRows(An); ok(R.length === 4 && !R.some(x => x.role === 'Owner' || x.n === 'CIO'), 'an admin sees four: no owner line (' + R.map(x => x.n + '[' + x.role + ']:' + x.btns).join(' ') + ')');
     const by = n => R.find(x => x.n === n);
     ok(by('Bob').btns > 0 && by('Mia').btns === 0 && by('Mike').btns === 0 && by('Anna').el.querySelector('[data-a=acEdit]'), 'she keeps her controls over the member and herself; the Management people are plain lines');
-    ok(R.map(x => x.n).join() === (await st()).team.map(x => x.n).join(), 'in the order of the team'); }
+    ok(R.map(x => x.n).join() === (await st()).team.filter(x => !x.owner).map(x => x.n).join(), 'in the order of the team'); }
 
   /* ---------------- 4) Section access ---------------- */
   await tab(O, 'pacc');

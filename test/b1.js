@@ -108,6 +108,7 @@ const plain = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<')
   SENT.length = 0; await press('i:take:i1', 5001, msg1); await sleep(500);
   { const d = await rec('i1'), e = out('editMessageText')[0];
     ok(d.owner === owner.id && Array.isArray(d.log) && d.log[0].act === 'tg:take', 'Take it: the issue gets the owner');
+    ok(d.log[0].by === 'CIO' && e && /CIO/.test(e.b.text) && !new RegExp(owner.name).test(e.b.text), 'the owner stays anonymous: the log and the group say CIO, not his name (' + owner.name + ')');
     ok(e && e.b.chat_id === -1001001 && e.b.message_id === 77 && /🙋/.test(e.b.text) && e.b.text.includes('4381') && e.b.parse_mode === 'HTML' && e.b.reply_markup.inline_keyboard.flat().length === 4, 'the same message is edited: text, who took it, buttons stay');
     ok(out('answerCallbackQuery')[0] && out('answerCallbackQuery')[0].b.text === 'Saved.', 'the press is answered (the spinner stops)');
     ok((await H.q("SELECT 1 FROM audit WHERE action='telegram.issue' AND target='i1'")).rows.length === 1, 'recorded in the audit log');
@@ -117,7 +118,7 @@ const plain = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<')
   SENT.length = 0; await press('i:snooze:i1', 5001, msg1); await sleep(400);
   { const d = await rec('i1'); ok(d.snz > Date.now() + 3.9 * 3600e3 && d.snz < Date.now() + 29 * 3600e3 && /⏰/.test(out('editMessageText')[0].b.text), 'Remind tomorrow: snoozed for at least four hours'); msg1 = mk(-1001001, 77, plain(out('editMessageText')[0].b.text)); }
   SENT.length = 0; await press('i:done:i1', 5001, msg1); await sleep(400);
-  { const d = await rec('i1'), e = out('editMessageText')[0]; ok(d.status === 'closed' && d.closedBy === owner.name && typeof d.closedAt === 'number' && !d.stage && !d.snz, 'Done: the issue is closed like on the site');
+  { const d = await rec('i1'), e = out('editMessageText')[0]; ok(d.status === 'closed' && d.closedBy === 'CIO' && typeof d.closedAt === 'number' && !d.stage && !d.snz, 'Done: the issue is closed like on the site');
     ok(e && e.b.reply_markup.inline_keyboard.length === 0 && /✅/.test(e.b.text), 'the buttons are gone from the message');
     const n0 = (await H.q("SELECT count(*)::int n FROM audit WHERE action='telegram.issue'")).rows[0].n; await press('i:done:i1', 5001, msg1); await sleep(300);
     ok((await H.q("SELECT count(*)::int n FROM audit WHERE action='telegram.issue'")).rows[0].n === n0, 'pressing Done again changes nothing and is not logged'); }

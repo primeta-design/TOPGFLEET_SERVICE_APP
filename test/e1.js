@@ -73,14 +73,17 @@ const plain = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<')
   ok(/Link your Telegram/.test((out('answerCallbackQuery')[0] || { b: {} }).b.text || '') && (await rec('iv1')).pend === true, 'someone who is not linked: told to link, nothing changes');
   SENT.length = 0; r = await boss.call('POST', '/tg/hook', { update_id: 1, callback_query: { id: 'x', from: { id: 5001 }, message: askMsg, data: 'ia:iv1' } }, { headers: {} }); ok(r.s === 403 && (await rec('iv1')).pend === true, 'without the webhook secret the press is refused');
   SENT.length = 0; await press('ia:iv1', 5001, askMsg); await sleep(600);
-  { const x = await rec('iv1'); ok(x && !x.pend && x.apprBy === owner.name && /^\d{4}-\d\d-\d\d$/.test(x.apprAt) && Array.isArray(x.log) && x.log[x.log.length - 1].act === 'appr' && x.log[x.log.length - 1].by === owner.name, 'the owner presses it: approved the way the site does it (who, when, history line)'); }
+  { const x = await rec('iv1'); ok(x && !x.pend && x.apprBy === 'CIO' && /^\d{4}-\d\d-\d\d$/.test(x.apprAt) && Array.isArray(x.log) && x.log[x.log.length - 1].act === 'appr' && x.log[x.log.length - 1].by === 'CIO', 'the owner presses it: approved the way the site does it (who as CIO, when, history line)'); }
   { const g = out('sendMessage', GROUP); ok(g.length === 1 && /Amount: \$600\.00/.test(g[0].b.text) && /Brake pads iv1/.test(g[0].b.text), 'and the company group gets the invoice now: ' + (g[0] ? JSON.stringify(g[0].b.text).slice(0, 160) : 'nothing')); }
-  { const e = out('editMessageText', 5001)[0]; ok(e && e.b.message_id === 31 && /Approved/.test(e.b.text) && e.b.text.includes(owner.name) && /\$600\.00/.test(e.b.text) && e.b.reply_markup && e.b.reply_markup.inline_keyboard.length === 0, 'the message says who approved and the buttons are gone'); }
+  { const e = out('editMessageText', 5001)[0]; ok(e && e.b.message_id === 31 && /Approved/.test(e.b.text) && e.b.text.includes('CIO') && !e.b.text.includes(owner.name) && /\$600\.00/.test(e.b.text) && e.b.reply_markup && e.b.reply_markup.inline_keyboard.length === 0, 'the message says who approved and the buttons are gone'); }
   ok(out('answerCallbackQuery').some(a => a.b.text === 'Approved.'), 'the press is answered');
   ok(+(await H.q("SELECT count(*)::int n FROM audit WHERE action='telegram.invoice.approve' AND target='iv1'")).rows[0].n === 1, 'written to the audit log');
   { const x = await rec('iv1'); ok(!!x.tg && !!x.tgm, 'the group message ids are kept (so a later edit can fix that message)'); }
   SENT.length = 0; await press('ia:iv1', 5001, askMsg); await sleep(400);
   ok(out('sendMessage', GROUP).length === 0 && /already approved/.test((out('answerCallbackQuery')[0] || { b: {} }).b.text || ''), 'pressed again: “already approved”, nothing posted twice');
+  { await H.q("UPDATE records SET data = jsonb_set(data, '{apprBy}', to_jsonb($1::text)) WHERE ws='main' AND coll='inv' AND id='iv1'", [owner.name]);   // an approval written before he was anonymous
+    SENT.length = 0; await press('ia:iv1', 5001, askMsg); await sleep(400);
+    const e = out('editMessageText', 5001)[0]; ok(!!e && /CIO/.test(e.b.text) && !e.b.text.includes(owner.name), 'an old approval that names him: the message says CIO (' + (e ? JSON.stringify(e.b.text).slice(0, 120) : 'no edit') + ')'); }
   SENT.length = 0; await press('ia:nope1', 5001, mk(5001, 33, 'x')); await sleep(300); ok(/not on the site/.test((out('answerCallbackQuery')[0] || { b: {} }).b.text || ''), 'an invoice that is gone: told so');
 
   // two presses at the same moment: one wins

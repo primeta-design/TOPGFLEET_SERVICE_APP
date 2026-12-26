@@ -717,7 +717,7 @@ function theme(){const c=TH[S.theme]||TH.charcoal,r=document.documentElement.sty
 /* ===== ui builders ===== */
 const dot=c=>`<span class="dt" style="background:${c}"></span>`;
 const tag=(x,c)=>`<span class="tg" style="${c?`color:${c};background:color-mix(in srgb,${c} 16%,transparent)`:""}">${esc(x)}</span>`;
-const avOf=n=>{if(typeof USER!="undefined"&&USER&&USER.name==n&&USER.avatar)return USER.avatar;const m=(S.team||[]).find(x=>x.n==n)||((typeof PG!="undefined"&&PG.users)||[]).find(x=>x.name==n);return m&&(m.av||m.avatar)||""};
+const avOf=n=>{if(typeof USER!="undefined"&&USER&&USER.avatar&&(USER.name==n||(USER.cio&&n=="CIO")))return USER.avatar;const m=(S.team||[]).find(x=>x.n==n)||((typeof PG!="undefined"&&PG.users)||[]).find(x=>x.name==n);return m&&(m.av||m.avatar)||""};
 const avHtml=(n,c,z,nv)=>{const a=avOf(n);return `<span class="av ${a&&!nv?"zm":""}" ${a&&!nv?`data-a="phView" data-n="${esc(n)}"`:""} style="background:${c};${z?`width:${z}px;height:${z}px;font-size:${Math.round(z*.35)}px;`:""}" ${a?"":`title="${esc(n)}"`}>${a?`<img src="${a}" alt="" draggable="false">`:ini(n)}</span>`};
 const avatar=m=>m?avHtml(m.n,m.c||S.col):"";
 const empty=(icon,msg,btn)=>`<div class="em">${ic(icon,34)}<div>${msg}</div>${btn||""}</div>`;
@@ -1766,7 +1766,7 @@ ix_sent:["Sent to the Telegram group.","Telegram guruhga yuborildi.","Отпра
 ix_trucks:["Trucks","Truck‘lar","Грузовики"],ix_trailers:["Trailers","Treylerlar","Прицепы"],ix_rep_cov:["The report covers the invoices listed on the page now. To change what is in it, close this and change the dates, who pays or the other filters there.","Hisobot sahifadagi hisoblarni qamrab oladi. O‘zgartirish uchun buni yoping va sana, kim to‘lashi yoki boshqa filtrlarni o‘zgartiring.","Отчёт включает счета, показанные на странице. Чтобы изменить состав, закройте окно и поменяйте даты, плательщика или другие фильтры."],
 ix_allunits:["All units","Barcha unitlar","Все юниты"],ix_noun:["No unit","Unitsiz","Без юнита"]});
 const ivS2=()=>{const s=ivS();if(s.pg==null)s.pg=1;if(!s.tab)s.tab="unit";return s};
-const meName=()=>USER?USER.name:(S.name||"");
+const meName=()=>USER?(USER.cio?"CIO":USER.name):(S.name||"");   /* the owner writes "CIO" wherever his name would be saved: nobody else ever sees his name */
 const EN=k=>(D[k]||[k])[0];
 function uDesc(k,id){const y=byId(k=="t"?DB.trucks:DB.trailers,id);if(!y)return"";return k=="t"?[y.year,y.make,y.model].filter(Boolean).join(" "):[y.type,[y.make,y.model].filter(Boolean).join(" ")].filter(Boolean).join(" · ")}
 /* an invoice on a truck AND a trailer counts each unit's part: tp = truck's part, default half */
@@ -10338,8 +10338,8 @@ function tgLangSync(){try{if(!(typeof SERVER!="undefined"&&SERVER&&USER&&USER.ow
 {const _lr=loadRemote;loadRemote=async function(){const ok=await _lr.apply(this,arguments);if(ok)setTimeout(tgLangSync,1200);return ok}}
 /* <<< v6:tl */
 /* >>> v6:tm */
-/* ===== Team: everybody sees the whole team, the owner too; only the Management people do not see each other ===== */
-const tmVisible=()=>(S.team||[]).filter(m=>m.r!="driver"&&!(USER&&USER.role=="viewer"&&m.r=="viewer"&&m.id!=USER.id));
+/* ===== Team: everybody sees the whole team except the owner (he stays anonymous: "CIO" wherever his name would show); the Management people do not see each other ===== */
+const tmVisible=()=>(S.team||[]).filter(m=>m.r!="driver"&&!m.cio&&!(USER&&USER.role=="viewer"&&m.r=="viewer"&&m.id!=USER.id));
 // one person as a plain line: photo, name, role, Telegram (no controls, no e-mail, no sign-in details)
 const tmInfo=m=>`<div class="tmr">${avatar({n:m.n,c:m.c})}<div class="tmi"><div><b>${esc(m.n)}</b> ${m.owner?`<span class="tmro" style="background:color-mix(in srgb,var(--ac) 18%,transparent);color:var(--ac)">${t("tm_owner")}</span>`:`<span class="tmro" style="background:var(--p2);color:var(--mu)">${t(roleKey(m.r))}</span>`} ${USER&&m.id==USER.id?`<span class="mu">${t("tm_you")}</span>`:""}</div>${m.tg?`<div class="mu" style="font-size:calc(12px*var(--fz,1));margin-top:2px"><a href="https://t.me/${esc(m.tg)}" target="_blank" rel="noopener" style="color:var(--ac)">${ic("send",11)} @${esc(m.tg)}</a></div>`:""}</div></div>`;
 // an admin who is not the owner: the people they may manage have their controls, everybody else (the owner, the other admins, Management) is a plain line, in the order of the team

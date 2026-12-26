@@ -174,7 +174,7 @@ let H;
   ok(!!O.d.querySelector('#md #smnote') && /Close/.test(txt(O.d.querySelector('#md'))), 'Close opens a small window with a note box');
   O.set('#smnote', 'Swapped the DPF sensor, cleared the codes.'); O.click('#md [data-a=smDoClose]'); await sleepN(900);
   { const i = O.ev('JSON.parse(JSON.stringify(byId(DB.issues,"f1")))');
-    ok(i.status === 'closed' && i.closedBy === 'Owner' && i.closedAt > 0 && (i.cmt || []).some(c => c.txt === 'Swapped the DPF sensor, cleared the codes.' && c.k === 'done'), 'the Samsara issue is closed by him, with the note saved on it');
+    ok(i.status === 'closed' && i.closedBy === 'CIO' && i.closedAt > 0 && (i.cmt || []).some(c => c.txt === 'Swapped the DPF sensor, cleared the codes.' && c.k === 'done'), 'the Samsara issue is closed by him, with the note saved on it');
     const ck = (await H.q("SELECT value FROM kv WHERE ws='main' AND key='faultCk'")).rows[0];
     ok(ck && ck.value.t1 && Object.values(ck.value.t1).every(m => m.issue === 'f1' && m.by), 'the server keeps the "checked" marks of that truck, tied to the issue');
     O.ev('PG.smt="cl";page()'); await sleepN(150); ok(rowsOf().includes('t1') && /Swapped the DPF sensor/.test(txt(O.d.querySelector('#c .smr[data-smrow=t1]'))) && O.ev('smCounts().hi') === 0, 'it moved to Closed with its note; High level is empty'); }
@@ -185,7 +185,7 @@ let H;
     O.ev('PG.smt="hi";page()'); await sleepN(150); ok(rowsOf().join() === 't1', 'the truck is back in High level'); }
   // a truck with a code but no issue: Close makes a closed issue (so Closed can say who and when)
   O.ev('PG.smt="lt";page()'); await sleepN(100); O.click('#c .smr[data-smrow=t3] [data-a=smCheck]'); await sleepN(200); O.click('#md [data-a=smDoClose]'); await sleepN(900);
-  ok(O.ev('DB.issues.some(i=>i.src=="fault"&&i.tid=="t3"&&i.status=="closed"&&i.closedBy=="Owner")') && O.ev('smCounts().lt') === 2, 'closing a code that has no issue yet records a closed Samsara issue for it');
+  ok(O.ev('DB.issues.some(i=>i.src=="fault"&&i.tid=="t3"&&i.status=="closed"&&i.closedBy=="CIO")') && O.ev('smCounts().lt') === 2, 'closing a code that has no issue yet records a closed Samsara issue for it');
   // the server does not take the mark: nothing changes (no half-closed issue)
   { O.ev('window.__api=window.api;window.api=(m,u,b)=>/faults\\/check/.test(u)?Promise.resolve({s:500,j:{}}):window.__api(m,u,b)');
     const was = JSON.stringify(O.ev('byId(DB.issues,"f1")')), n0 = O.ev('DB.issues.length');
@@ -221,9 +221,9 @@ let H;
   O.ev('PG.fl="open";PG.smt="hi";go("issues");page()'); await sleepN(250);
   O.click('#c .ir [data-a=issMapOn][data-id=i1]'); await sleepN(200);
   { const i = O.ev('JSON.parse(JSON.stringify(byId(DB.issues,"i1")))');
-    ok(i.map && i.map.by === 'Owner' && i.map.at > 0, 'the button puts the issue on the map under his name');
+    ok(i.map && i.map.by === 'CIO' && i.map.at > 0, 'the button puts the issue on the map under his name (the owner shows as CIO)');
     const row = O.d.querySelector('#c .ir[data-id=i1]');
-    ok(/On map/.test(txt(row.querySelector('.ismp.on'))) && /Owner/.test(txt(row.querySelector('.ismp.on'))) && !!row.querySelector('[data-a=issMapOff]') && !row.querySelector('[data-a=issMapOn]'), 'next to the button: who is working on it, and a button to take it off'); }
+    ok(/On map/.test(txt(row.querySelector('.ismp.on'))) && /CIO/.test(txt(row.querySelector('.ismp.on'))) && !!row.querySelector('[data-a=issMapOff]') && !row.querySelector('[data-a=issMapOn]'), 'next to the button: who is working on it, and a button to take it off'); }
   ok(O.ev('issMapH(byId(DB.issues,"f1"))') === '' && O.ev('issMapH(byId(DB.issues,"i4"))') === '', 'a Samsara issue and a closed issue have no map button');
   O.ev('A.issMapOn({dataset:{id:"f1"}})'); ok(O.ev('byId(DB.issues,"f1").map') === undefined, 'a Samsara issue cannot be put on the map');
   O.ev('byId(DB.issues,"i2").map={by:"Nate",at:Date.now()-36e5};byId(DB.issues,"i3").map={by:"Ana",at:Date.now()-2*36e5}');
@@ -231,7 +231,7 @@ let H;
   ok(O.ev('vnTkIss().map(i=>i.id).sort().join()') === 'i1,i2,i3', 'the map list holds only the picked, open issues the team wrote (not the Samsara one, not the closed one, not the ones nobody picked): ' + O.ev('vnTkIss().map(i=>i.id).join()') + ' / ' + O.ev('curSel()'));
   O.ev('A.issMapOff({dataset:{id:"i3"}})'); ok(O.ev('byId(DB.issues,"i3").map') === undefined && O.ev('vnTkIss().map(i=>i.id).sort().join()') === 'i1,i2', 'Remove takes it off the map again');
   await O.ev('flushNow()'); await sleepN(300);
-  r = await owner.call('GET', '/api/state'); { const L = (r.j.DB || r.j).issues; ok(L.find(x => x.id === 'i1').map.by === 'Owner' && L.find(x => x.id === 'i2').map.by === 'Nate' && L.find(x => x.id === 'i3').map === undefined, 'the server has the same picture (who put it on, and that it was taken off)'); }
+  r = await owner.call('GET', '/api/state'); { const L = (r.j.DB || r.j).issues; ok(L.find(x => x.id === 'i1').map.by === 'CIO' && L.find(x => x.id === 'i2').map.by === 'Nate' && L.find(x => x.id === 'i3').map === undefined, 'the server has the same picture (who put it on, and that it was taken off)'); }
   // the two corner lists
   { O.ev('["vtk","vpk"].forEach(id=>{let e=document.getElementById(id);if(e)e.remove();e=document.createElement("div");e.id=id;document.body.appendChild(e)});VM.vkS=null;localStorage.removeItem("tf_vkd");VM.tkOpen={};VM.tkOrd=[]');
     O.ev('vnTkRender()');

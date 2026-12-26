@@ -184,7 +184,7 @@ let H;
   ok(!!q('#dr [data-a=drSave]') && qa('#c').length && !A.ev('DB.docs.some(d=>d.uid=="t2"&&d.type=="ann")'), 'an expiry before the done-on date is refused');
   A.set('#f_exp', '2027-07-02'); A.click('#dr [data-a=drSave]'); await sleepN(300);
   { const d = A.ev('JSON.stringify(DB.docs.find(d=>d.uid=="t2"&&d.type=="ann"))'), o = d && JSON.parse(d);
-    ok(!!o && o.iss === '2026-07-02' && o.exp === '2027-07-02' && /^\d{4}-\d\d-\d\dT/.test(o.up) && o.ub === 'Owner' && !q('#dr [data-a=drSave]'), 'saved with the done-on date, the upload time and who uploaded: ' + d); }
+    ok(!!o && o.iss === '2026-07-02' && o.exp === '2027-07-02' && /^\d{4}-\d\d-\d\dT/.test(o.up) && o.ub === 'CIO' && !q('#dr [data-a=drSave]'), 'saved with the done-on date, the upload time and who uploaded: ' + d); }
   ok(A.ev('alertList().some(a=>a.unit=="202"&&a.title.indexOf("Annual")>=0)') === false, 'it is far from expiring, so no alert');
 
   // ---- New version: the old one stays as history ----
@@ -216,10 +216,10 @@ let H;
 
   // ---- who changed it, and when ----
   { const o = JSON.parse(A.ev('JSON.stringify(byId(DB.docs,"a2"))'));
-    ok(/^\d{4}-\d\d-\d\dT/.test(o.ea) && o.eb === 'Owner' && Math.abs(Date.now() - Date.parse(o.ea)) < 60000, 'a change is stamped with the time and the name of whoever saved it (' + o.ea + ' · ' + o.eb + ')');
+    ok(/^\d{4}-\d\d-\d\dT/.test(o.ea) && o.eb === 'CIO' && Math.abs(Date.now() - Date.parse(o.ea)) < 60000, 'a change is stamped with the time and the name of whoever saved it (' + o.ea + ' · ' + o.eb + ')');
     A.ev('docInfo("truck:t1","reg","a2")'); await sleepN(150);
     const c = txt(card('Registration')), ed1 = A.ev('dxDT(Date.parse(byId(DB.docs,"a2").ea))');
-    ok(/Edited/.test(c) && c.includes(ed1) && /Owner/.test(c) && /Uploaded/.test(c) && /Ann/.test(c), 'Info says who edited it and when ("' + ed1 + '"), next to who uploaded it');
+    ok(/Edited/.test(c) && c.includes(ed1) && /CIO/.test(c) && /Uploaded/.test(c) && /Ann/.test(c), 'Info says who edited it and when ("' + ed1 + '"), next to who uploaded it');
     A.ev('closeDr()');
     // saving without a change leaves no stamp
     A.ev('docForm("b2",{})'); await sleepN(250);
@@ -228,7 +228,7 @@ let H;
     ok(!q('#dr [data-a=drSave]') && A.ev('byId(DB.docs,"b2").ea') === undefined && A.ev('byId(DB.docs,"b2").eb') === undefined, 'saving without changing anything does not count as an edit');
     // the form says who and when
     A.ev('docForm("a2",{})'); await sleepN(250);
-    { const m = txt(q('#dr .dxmeta')); ok(/Uploaded/.test(m) && /Ann/.test(m) && /Edited/.test(m) && /Owner/.test(m), 'the edit form shows who uploaded the document and who edited it last, with the times (' + m + ')'); }
+    { const m = txt(q('#dr .dxmeta')); ok(/Uploaded/.test(m) && /Ann/.test(m) && /Edited/.test(m) && /CIO/.test(m), 'the edit form shows who uploaded the document and who edited it last, with the times (' + m + ')'); }
     A.ev('closeDr()');
     // a previous version can be edited, too, from the Previous box, and says who did it
     A.ev('docInfo("truck:t1","reg","a2")'); await sleepN(150);
@@ -236,8 +236,8 @@ let H;
     ok(q('#f_unit').value === '101' && !q('#dr [data-a=dfMode]') && /earlier version/.test(txt(q('#dr .note'))) && /Ann/.test(txt(q('#dr .dxmeta'))), 'the pencil of a previous version opens its form (no New version switch), with a note that it is an earlier version');
     A.set('textarea[name=notes]', 'Plate renewed late'); A.click('#dr [data-a=drSave]'); await sleepN(350);
     { const a1 = JSON.parse(A.ev('JSON.stringify(byId(DB.docs,"a1"))'));
-      ok(a1.notes === 'Plate renewed late' && a1.eb === 'Owner' && /^\d{4}-\d\d-\d\dT/.test(a1.ea) && a1.ub === 'Ann', 'a previous version is changed in place and stamped; the uploader stays (' + a1.eb + ')');
-      ok(!!q('#dr .dxp') && !q('#dr [data-a=drSave]') && /Edited/.test(txt(q('#dr .dxo1'))) && /Owner/.test(txt(q('#dr .dxo1'))) && /Plate renewed late/.test(txt(q('#dr .dxo1'))), 'back in Info the box shows the new note and "Edited … Owner"'); }
+      ok(a1.notes === 'Plate renewed late' && a1.eb === 'CIO' && /^\d{4}-\d\d-\d\dT/.test(a1.ea) && a1.ub === 'Ann', 'a previous version is changed in place and stamped; the uploader stays (' + a1.eb + ')');
+      ok(!!q('#dr .dxp') && !q('#dr [data-a=drSave]') && /Edited/.test(txt(q('#dr .dxo1'))) && /CIO/.test(txt(q('#dr .dxo1'))) && /Plate renewed late/.test(txt(q('#dr .dxo1'))), 'back in Info the box shows the new note and "Edited … CIO"'); }
     ok(A.ev('docCur(DB.docs).some(d=>d.id=="a1")') === false, 'and it is still a previous version, not the current one');
     // the box folds away and stays folded
     A.click('#dr .dxph'); await sleepN(60);
@@ -248,7 +248,7 @@ let H;
     A.ev('closeDr()'); }
   await sleepN(1600);
   { const h = await owner.call('GET', '/api/history?c=docs&id=a2'), f = (h.j.items || []).find(x => x.act === 'edit' && x.f.some(y => y[0] === 'notes'));
-    ok(h.s === 200 && !!f && f.by === 'Owner' && !f.f.some(y => y[0] === 'ea' || y[0] === 'eb'), 'the server history also names who and when, and does not list the edit stamps as a change (' + (f ? JSON.stringify(f.f.map(y => y[0])) : 'none') + ')'); }
+    ok(h.s === 200 && !!f && f.by === 'CIO' && !f.f.some(y => y[0] === 'ea' || y[0] === 'eb'), 'the server history also names who and when, and does not list the edit stamps as a change (' + (f ? JSON.stringify(f.f.map(y => y[0])) : 'none') + ')'); }
 
   // ---- Required documents: the terms ----
   A.ev('go("documents")'); await sleepN(250); A.click('[data-a=docReqEd]'); await sleepN(300);

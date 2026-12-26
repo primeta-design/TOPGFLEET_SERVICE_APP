@@ -64,6 +64,7 @@ global.fetch = async (u, o) => {
   SENT.length = 0; await msg(-1007001, 'RAWDEAL 8136 Clay Jayshon', { text: 'PTI OK 👍', from: { id: 5555, first_name: 'Boss' }, reply_to_message: { message_id: v2, date: Math.floor(Date.now() / 1000), from: { id: 9001 }, video: { file_id: 'V2', duration: 55 } } }); await sleep(400);
   const alb = SENT.find(x => x.m === 'sendMediaGroup');
   ok(alb && String(alb.b.chat_id) === '-100500' && alb.b.media.length === 2 && alb.b.media.map(x => x.media).join() === 'V1,V2' && /Unit 8136<\/b> · RAWDEAL LOGISTICS LLC/.test(alb.b.media[0].caption) && /Clay Jayshon/.test(alb.b.media[0].caption) && /🕑 \d{1,2}:\d\d [AP]M/.test(alb.b.media[0].caption), 'team member replies with the trigger → both videos go as ONE album to the PTI group, unit + company under it');
+  ok(/✅ CIO/.test(alb.b.media[0].caption) && !/Owner/.test(alb.b.media[0].caption), 'the album says it was accepted by CIO: the owner stays anonymous in the PTI group too (' + String(alb.b.media[0].caption).split('\n').pop() + ')');
   ok(SENT.some(x => x.m === 'createForumTopic' && /RAWDEAL LOGISTICS/.test(x.b.name)) && alb.b.message_thread_id === 101, 'no RAWDEAL topic yet → one is made and the album goes into it');
   ok(SENT.some(x => x.m === 'sendMessage' && String(x.b.chat_id) === '-1007001' && /PTI accepted/.test(x.b.text)), 'the driver group is told the PTI is accepted');
   { const acc1 = SENT.find(x => x.m === 'sendMessage' && String(x.b.chat_id) === '-1007001' && /PTI accepted/.test(x.b.text));
@@ -172,6 +173,11 @@ global.fetch = async (u, o) => {
   st = (await call('GET', '/api/state')).j;
   ok(SENT.some(x => /sendVideo|sendMediaGroup/.test(x.m) && String(x.b.chat_id) === '-1005953803059') && st.S.tg.ptiGrp === '-1005953803059', 'the PTI group became a supergroup: the PTI goes to its new id, and the new id is saved');
   r = await call('POST', '/api/pti/repost', { week: wk, truck: 't1' }); ok(r.s === 200 && r.j.ok, 'an accepted PTI can be sent to the PTI group again');
+  { const Q = require('../lib/db').q, row = (await Q("SELECT value FROM kv WHERE ws='main' AND key='ptiBot'")).rows[0], v = row && row.value;   // an acceptance written before the owner was anonymous carries his real name
+    if (v && v.weeks && v.weeks[wk] && v.weeks[wk].t1) { v.weeks[wk].t1.by = 'Owner'; await Q("UPDATE kv SET value=$1 WHERE ws='main' AND key='ptiBot'", [JSON.stringify(v)]); }
+    SENT.length = 0; r = await call('POST', '/api/pti/repost', { week: wk, truck: 't1' }); await sleep(200);
+    const al = SENT.find(x => /sendVideo|sendMediaGroup/.test(x.m)), md = al && (typeof al.b.media === 'string' ? JSON.parse(al.b.media) : al.b.media), cp = al ? String(al.b.caption || (md && md[0] && md[0].caption) || '') : '';
+    ok(r.s === 200 && r.j.ok && /✅ CIO/.test(cp) && !/Owner/.test(cp), 'sent again from an old record that names him: the group reads CIO (' + cp.split('\n').pop() + ')'); }
   // a gone group is unlinked; a renamed group is re-linked
   await call('POST', '/api/pti/mark', { week: wk, truck: 't3', done: false });
   await call('POST', '/api/pti/link', { chat: '-100999', truck: 't3' }); SENT.length = 0; await call('POST', '/api/pti/remind-now', {}); st = (await call('GET', '/api/state')).j.DB;
@@ -195,7 +201,12 @@ global.fetch = async (u, o) => {
   r = await call('POST', '/api/sync', { kv: { pmTrig: 'mileage, odo' } }); ok(r.s === 200, 'mileage keyword saved');
   SENT.length = 0; await msg(Number(pmT.tg), 'x', { text: 'Mileage\n742,350', from: { id: 5555, first_name: 'Boss' } }); await sleep(300);
   st = (await call('GET', '/api/state')).j.DB; let pmT2 = st.trucks.find(t => t.id === pmT.id);
-  ok(pmT2.miles === '742350' && pmT2.mh.some(h => h.mi === 742350 && h.src === 'telegram') && SENT.some(x => x.m === 'sendMessage' && /Thank you/.test(x.b.text) && /742,350 mi/.test(x.b.text)), 'keyword + mileage on the next line → mileage updated, the bot thanks');
+  ok(pmT2.miles === '742350' && pmT2.mh.some(h => h.mi === 742350 && h.src === 'telegram' && h.by === 'CIO') && SENT.some(x => x.m === 'sendMessage' && /Thank you/.test(x.b.text) && /742,350 mi/.test(x.b.text)), 'keyword + mileage on the next line → mileage updated, the bot thanks');
+  // a Samsara truck keeps its own odometer: the team's number is kept as a difference on its PM plan; the person is written as CIO
+  r = await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: pmT.id, d: { ...pmT2, tsid: 'S1' } }] }); ok(r.s === 200, 'the truck is linked to Samsara for a moment');
+  SENT.length = 0; await msg(Number(pmT.tg), 'x', { text: 'Mileage\n743,350', from: { id: 5555, first_name: 'Boss' } }); await sleep(300);
+  st = (await call('GET', '/api/state')).j.DB; { const pl = (st.plans || []).find(p => p.truck === pmT.id && p.pm && p.src === 'dash'); ok(!!pl && pl.off === 1000 && pl.offBy === 'CIO', 'a Samsara truck: the difference is kept on its PM plan, written by CIO (' + (pl && pl.offBy) + ')'); }
+  r = await call('POST', '/api/sync', { upserts: [{ c: 'trucks', id: pmT.id, d: { ...pmT2, tsid: '' } }] }); ok(r.s === 200, 'and unlinked again');
   SENT.length = 0; await msg(Number(pmT.tg), 'x', { text: 'odo 800000', from: { id: 4242, first_name: 'Stranger' } }); await sleep(250);
   st = (await call('GET', '/api/state')).j.DB; ok(st.trucks.find(t => t.id === pmT.id).miles === '742350' && !SENT.some(x => /Thank you/.test(x.b.text || '')), 'someone not on the team: ignored');
   // a Samsara truck: the number written is the truck dash → the difference is kept on its PM plan, Samsara's mileage untouched

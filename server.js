@@ -10,6 +10,7 @@ const TG = require('./lib/telegram');
 const MAIL = require('./lib/mail');
 const TELEM = require('./lib/telematics');
 const TRASH = require('./lib/trash');
+const CIO = require('./lib/cio');   // the platform owner stays anonymous: other people see "CIO" wherever his name would show
 const DOCCUR = require('./lib/doccur');   // which document records are current and which are history
 const { diffOf } = TRASH;
 
@@ -119,7 +120,7 @@ const cleanAvatar = x => { if (x === null || x === '') return null; x = String(x
 const avUrl = u => u.avatar ? '/api/avatar/' + u.id + '?v=' + C.sha(u.avatar).slice(0, 10) : null;
 const THEMES = new Set(['charcoal', 'midnight', 'forest', 'daylight', 'paper', 'mist']), LANGS = new Set(['en', 'uz', 'ru']);   // policy: staff sign in only with a code from the OWNER's authenticator (owner approves every sign-in)
 const viaOwner = u => REQ2FA && !u.is_owner && u.role !== 'driver';
-const publicUser = u => ({ tg: u.tg_user || '', emailOk: u.email_ok !== false, pend: u.pend_email || null, permEdit: !!u.perm_edit, mailOn: MAIL.enabled(), prefs: u.prefs || {}, avatar: avUrl(u), avLock: !!u.av_lock, need2fa: REQ2FA && !!u.is_owner && !u.totp_on, viaOwner: viaOwner(u), id: u.id, email: u.email, username: u.username, name: u.name, role: u.role, owner: u.is_owner, totp: u.totp_on, mustChange: u.must_change, color: u.color || null, noMail: /@no-email\.local$/i.test(u.email), companies: u.role === 'admin' ? null : (u.companies || null), test: !!u.is_test });
+const publicUser = u => ({ tg: u.tg_user || '', emailOk: u.email_ok !== false, pend: u.pend_email || null, permEdit: !!u.perm_edit, mailOn: MAIL.enabled(), prefs: u.prefs || {}, avatar: avUrl(u), avLock: !!u.av_lock, need2fa: REQ2FA && !!u.is_owner && !u.totp_on, viaOwner: viaOwner(u), id: u.id, email: u.email, username: u.username, name: u.name, role: u.role, owner: u.is_owner, cio: CIO.is(u), totp: u.totp_on, mustChange: u.must_change, color: u.color || null, noMail: /@no-email\.local$/i.test(u.email), companies: u.role === 'admin' ? null : (u.companies || null), test: !!u.is_test });
 const okId = s => typeof s === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(s);
 const cleanCompanies = v => v === null ? null : (Array.isArray(v) && v.length <= 200 && v.every(okId) ? [...new Set(v)] : undefined);
 const allowedOf = u => (u.role !== 'admin' && Array.isArray(u.companies)) ? new Set(u.companies) : null;   // null = sees everything
@@ -157,6 +158,7 @@ const auth = (stage = 'full') => wrap(async (req, res, next) => {
   if (REQ2FA && s.is_owner && !s.totp_on && stage === 'full' && !(req.path === '/api/me' && req.method === 'GET') && !req.path.startsWith('/api/2fa/') && req.path !== '/api/password') return res.status(403).json({ error: '2fa_setup' });
   req.u = s; req.sh = s.token_hash;
   req.ws = (s.super && s.act_ws) ? s.act_ws : (s.ws || 'main');   // super-owner may be acting inside another workspace
+  if (!s.super && stage === 'full') { req.cio = await CIO.names(q); CIO.guard(req.cio, res); }   // his name never leaves in an answer: it says "CIO" (old records written with his real name too)
   next();
 });
 const need = (...roles) => (req, res, next) => roles.includes(req.u.role) ? next() : res.status(403).json({ error: 'role' });
@@ -261,8 +263,8 @@ app.post('/api/logout', wrap(async (req, res) => {
   clearCookie(req, res); res.json({ ok: true });
 }));
 app.get('/api/avatar/:id', auth(), wrap(async (req, res) => {
-  const r = (await q('SELECT avatar FROM users WHERE id=$1', [req.params.id])).rows[0], m = r && r.avatar && /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(r.avatar);
-  if (!m) return res.sendStatus(404);
+  const r = (await q('SELECT avatar,is_owner,super FROM users WHERE id=$1', [req.params.id])).rows[0], m = r && r.avatar && /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(r.avatar);
+  if (!m || (CIO.is(r) && !req.u.super)) return res.sendStatus(404);
   res.setHeader('Content-Type', m[1]); res.setHeader('Cache-Control', 'private, max-age=604800, immutable'); res.send(Buffer.from(m[2], 'base64'));
 }));
 app.get('/api/me', auth(), (req, res) => res.json({ user: publicUser(req.u) }));
@@ -290,7 +292,7 @@ app.put('/api/me/views', limit('views', 120, 10 * 60e3), auth(), wrap(async (req
 }));
 app.patch('/api/me', limit('me', 60, 10 * 60e3), auth(), wrap(async (req, res) => {
   const b = req.body || {}, u = req.u, set = {}; let pendMsg = null;
-  if (b.name !== undefined) { const n = String(b.name).trim(); if (!n || n.length > 100) return res.status(400).json({ error: 'bad' }); set.name = n; }
+  if (b.name !== undefined) { const n = String(b.name).trim(); if (!n || n.length > 100 || CIO.reserved(n, u)) return res.status(400).json({ error: 'bad' }); set.name = n; }
   if (b.username !== undefined) { const x = String(b.username).trim().toLowerCase(); if (!/^[a-z0-9._-]{3,30}$/.test(x)) return res.status(400).json({ error: 'bad' }); set.username = x; }
   if (b.email !== undefined) {
     const e = String(b.email).trim().toLowerCase(); if (!/^[^@\s]{1,64}@[^@\s]{1,200}$/.test(e)) return res.status(400).json({ error: 'bad' });
@@ -310,6 +312,7 @@ app.patch('/api/me', limit('me', 60, 10 * 60e3), auth(), wrap(async (req, res) =
   const keys = Object.keys(set); if (!keys.length) { const f = (await q('SELECT * FROM users WHERE id=$1', [u.id])).rows[0]; return res.json({ user: publicUser(f), email: pendMsg }); }
   try {
     const r = await q(`UPDATE users SET ${keys.map((k, i) => k + '=$' + (i + 2)).join(',')} WHERE id=$1 RETURNING *`, [u.id, ...keys.map(k => set[k])]);
+    if (set.name !== undefined && CIO.is(u) && set.name !== u.name) await CIO.remember(q, u.name);
     audit(u.id, 'profile.update', u.email, { fields: keys }, req.ip); res.json({ user: publicUser(r.rows[0]), email: pendMsg });
   } catch (e) { if (e.code === '23505') return res.status(409).json({ error: 'dupe' }); throw e; }
 }));
@@ -369,7 +372,7 @@ app.post('/api/users/:id/signout', auth(), admin, wrap(async (req, res) => {
 }));
 app.post('/api/users', auth(), admin, wrap(async (req, res) => {
   const b = req.body, username = String(b.username || '').trim().toLowerCase(), name = String(b.name || '').trim(), email = String(b.email || '').trim().toLowerCase() || (username + '@no-email.local');
-  if (!okMail(email) || !/^[a-z0-9._-]{3,30}$/.test(username) || !name || name.length > 100 || !ROLES.has(b.role)) return res.status(400).json({ error: 'bad' });
+  if (!okMail(email) || !/^[a-z0-9._-]{3,30}$/.test(username) || !name || name.length > 100 || CIO.reserved(name) || !ROLES.has(b.role)) return res.status(400).json({ error: 'bad' });
   if ((b.role === 'admin' || b.role === 'viewer') && !req.u.is_owner) return res.status(403).json({ error: 'role' });   // only the owner adds an admin or a Management person
   const bad = C.passwordProblem(b.password, { email, username, name }); if (bad) return res.status(400).json({ error: 'weak', why: bad });
   try {
@@ -393,6 +396,7 @@ app.patch('/api/users/:id', auth(), admin, wrap(async (req, res) => {
   if ((role === 'admin' || role === 'viewer') && role !== t.role && !own) return res.status(403).json({ error: 'role' });
   if (t.role === 'viewer' && role !== 'viewer' && !own) return res.status(403).json({ error: 'role' });
   const name = b.name ? String(b.name).trim().slice(0, 100) : t.name;
+  if (name !== t.name && CIO.reserved(name, t)) return res.status(400).json({ error: 'bad' });
   let cos = t.companies; if (b.companies !== undefined) { cos = cleanCompanies(b.companies); if (cos === undefined) return res.status(400).json({ error: 'bad' }); }
   const color = b.color !== undefined && /^#[0-9a-fA-F]{6}$/.test(String(b.color)) ? String(b.color).toLowerCase() : t.color;
   let email = t.email, emailOk = t.email_ok !== false;
@@ -407,6 +411,7 @@ app.patch('/api/users/:id', auth(), admin, wrap(async (req, res) => {
   let avLock = !!t.av_lock; if (typeof b.avLock === 'boolean') { if (!own || t.is_owner) return res.status(403).json({ error: 'role' }); avLock = b.avLock; }
   let perm = !!t.perm_edit; if (typeof b.permEdit === 'boolean') { if (!own || t.role !== 'admin' || t.is_owner) return res.status(403).json({ error: 'role' }); perm = b.permEdit; }
   await q('UPDATE users SET role=$2, disabled=$3, name=$4, companies=$5, color=$6, email=$7, avatar=$8, av_lock=$9, username=$10, tg_user=$11, perm_edit=$12, email_ok=$13 WHERE id=$1', [t.id, role, disabled, name, cos ? JSON.stringify(cos) : null, color, email, avatar, avLock, username, tg, perm, emailOk]);
+  if (CIO.is(t) && name !== t.name) await CIO.remember(q, t.name);
   if (disabled || role !== t.role) await q('DELETE FROM sessions WHERE user_id=$1', [t.id]);
   wsAudit(req, 'user.update', t.email, { role, disabled, perm }); res.json({ ok: true });
 }));
@@ -440,7 +445,7 @@ app.post('/api/invites', limit('invite', 30, 3600e3), auth(), admin, wrap(async 
   await q('DELETE FROM invites WHERE lower(email)=$1 AND used_at IS NULL', [email]);
   const tok = C.token(), id = C.uid(), link = baseUrl(req) + '/invite/' + tok;
   const ex = (await q("INSERT INTO invites(id,token_hash,email,role,companies,created_by,expires_at) VALUES($1,$2,$3,$4,$5,$6,now()+make_interval(days => $7::int)) RETURNING expires_at", [id, C.sha(tok), email, role, cos ? JSON.stringify(cos) : null, req.u.id, INVITE_DAYS])).rows[0].expires_at;
-  const mailed = await MAIL.send(email, "You're invited to TOPGFLEET", MAIL.wrap("You're invited to TOPGFLEET", `${req.u.name} invited you as ${role}. Choose your name and password, then sign in with this email. The link works once, for ${INVITE_DAYS} days.`, link, 'Accept invite'), 'Accept your TOPGFLEET invite: ' + link);
+  const mailed = await MAIL.send(email, "You're invited to TOPGFLEET", MAIL.wrap("You're invited to TOPGFLEET", `${CIO.shown(req.u)} invited you as ${role}. Choose your name and password, then sign in with this email. The link works once, for ${INVITE_DAYS} days.`, link, 'Accept invite'), 'Accept your TOPGFLEET invite: ' + link);
   audit(req.u.id, 'invite.create', email, { role }, req.ip);
   res.json({ id, link, email, role, expires: ex, mailed });
 }));
@@ -455,7 +460,7 @@ app.get('/api/invite/:t', limit('invget', 60, 600e3), wrap(async (req, res) => {
 app.post('/api/invite/:t/accept', limit('invacc', 20, 600e3), wrap(async (req, res) => {
   const i = await inviteOf(req.params.t); if (!i) return res.status(404).json({ error: 'none' });
   const name = String((req.body || {}).name || '').trim(), pw = String((req.body || {}).password || '');
-  if (!name || name.length > 100) return res.status(400).json({ error: 'bad' });
+  if (!name || name.length > 100 || CIO.reserved(name)) return res.status(400).json({ error: 'bad' });
   let base = i.email.split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 24); if (base.length < 3) base = (base + 'user').slice(0, 24);
   const bad = C.passwordProblem(pw, { email: i.email, username: base, name }); if (bad) return res.status(400).json({ error: 'weak', why: bad });
   let username = base; for (let n = 1; (await q('SELECT 1 FROM users WHERE lower(username)=$1', [username])).rows.length; n++) username = base + n;
@@ -517,9 +522,9 @@ app.get('/api/state', auth(), staff, wrap(async (req, res) => {
   const A = allowedOf(req.u); if (A) DB = scopeState(DB, A);
   const deny = await denyOf(req.u); if (deny.includes('invoices')) DB.inv = []; if (deny.includes('vendors')) DB.vend = []; if (deny.includes('parking')) DB.park = [];
   if (req.u.role === 'viewer') DB.issues = (DB.issues || []).map(i => { if (!i || i.cmt === undefined) return i; const { cmt, ...r } = i; return r; });   // Management never reads the notes written on issues
-  const tm = (await q("SELECT id,name,username,email,role,is_owner,color,companies,is_test,avatar,tg_user FROM users WHERE ws=$1 AND role<>'driver' AND NOT disabled ORDER BY created_at", [req.ws])).rows;
+  const tm = (await q("SELECT id,name,username,email,role,is_owner,super,color,companies,is_test,avatar,tg_user FROM users WHERE ws=$1 AND role<>'driver' AND NOT disabled ORDER BY created_at", [req.ws])).rows;
   // the whole team is shown to everybody (the owner too); Management ('viewer') people do not see each other
-  const team = tm.filter(u => req.u.role !== 'viewer' || u.role !== 'viewer' || u.id === req.u.id).map(u => ({ id: u.id, n: u.name, u: u.username, m: (req.u.is_owner || (req.u.role === 'admin' && (u.role === 'member' || u.id === req.u.id)) || u.id === req.u.id) ? u.email : '', r: u.role, owner: u.is_owner, c: u.color, av: avUrl(u), tg: u.tg_user || '', co: u.role === 'admin' ? null : (u.companies || null), test: u.is_test }));
+  const team = tm.filter(u => req.u.role !== 'viewer' || u.role !== 'viewer' || u.id === req.u.id).map(u => CIO.is(u) && !req.u.super ? CIO.stub(u) : ({ id: u.id, n: u.name, u: u.username, m: (req.u.is_owner || (req.u.role === 'admin' && (u.role === 'member' || u.id === req.u.id)) || u.id === req.u.id) ? u.email : '', r: u.role, owner: u.is_owner, c: u.color, av: avUrl(u), tg: u.tg_user || '', co: u.role === 'admin' ? null : (u.companies || null), test: u.is_test }));
   const telemV = await kvGet(req.ws, 'telem'); const samsara = Array.isArray(telemV) ? telemV.length : 0;
   res.json({ DB, S, team, ws: await wsContext(req), brand: await wsBrand(req), samsara, staging: TG.STAGING || undefined, user: { ...publicUser(req.u), ai: req.ws === 'main' ? await TG.ai().info(req.u) : { ...(await (await TG.aiFor(req.ws)).info(req.u)), scan: false }, deny, ro: await roOf(req.u), mainWs: req.ws === 'main' } });   // another workspace has its own AI settings; "Fill from picture" is served for the main workspace only (its route is mainOnly), so no button there
 }));
@@ -551,8 +556,9 @@ async function wsBrand(req) {
 const canon = v => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v === undefined ? null : v);   // key order does not matter (Postgres jsonb reorders keys)
 const patchOk = x => Array.isArray(x.k) && x.k.length >= 1 && x.k.length <= 200 && x.k.every(f => typeof f === 'string' && /^[A-Za-z0-9_.$-]{1,60}$/.test(f) && f !== '__proto__' && f !== 'constructor' && f !== 'prototype') && x.b && typeof x.b === 'object' && !Array.isArray(x.b) && JSON.stringify(x.b).length <= 100000;
 // the server's current copy + the page's changed fields; null when another person changed the same field to something else
-function mergePatch(x, cur) {
-  if (x.k.some(f => canon(cur[f]) !== canon(x.b[f]) && canon(cur[f]) !== canon(x.d[f]))) return null;
+function mergePatch(x, cur, set) {
+  const v = set && set.size ? CIO.deep(set, cur) : cur;   // the page holds the copy with his name shown as CIO: it is compared with that view of the server's copy (the merge itself is made on the real one)
+  if (x.k.some(f => canon(v[f]) !== canon(x.b[f]) && canon(v[f]) !== canon(x.d[f]))) return null;
   const m = { ...cur }; for (const f of x.k) { if (x.d[f] === undefined) delete m[f]; else m[f] = x.d[f]; }
   m.id = x.id; return m;
 }
@@ -569,7 +575,7 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
       const cur = new Map((await q('SELECT coll,id,data FROM records WHERE ws=$1 AND id=ANY($2)', [req.ws, pat.map(x => x.id)])).rows.map(r => [r.coll + ':' + r.id, r.data])), clash = [];
       for (const x of pat) {
         const c = cur.get(x.c + ':' + x.id); if (!c) continue;   // not on the server any more: the page's copy is saved whole
-        const m = mergePatch(x, c); if (!m) { clash.push({ c: x.c, id: x.id, cur: c }); continue; }
+        const m = mergePatch(x, c, req.cio); if (!m) { clash.push({ c: x.c, id: x.id, cur: c }); continue; }
         if (JSON.stringify(m).length > 100000) return res.status(400).json({ error: 'bad' });
         x.d = m; mergedFrom.set(x, c);
       }
@@ -643,7 +649,7 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
   const issueUps = upserts.filter(x => x.c === 'issues'), invUps = upserts.filter(x => x.c === 'inv');
   const existing = async (coll, L) => L.length ? new Set((await q('SELECT id FROM records WHERE ws=$3 AND coll=$1 AND id=ANY($2)', [coll, L.map(x => x.id), req.ws])).rows.map(r => r.id)) : new Set();
   const had = await existing('issues', issueUps), hadInv = await existing('inv', invUps);
-  for (const x of invUps) if (!hadInv.has(x.id) && !x.d.by) { x.d.by = req.u.name; x.d.byAt = new Date().toISOString().slice(0, 10); }   // who added a new invoice
+  for (const x of invUps) if (!hadInv.has(x.id) && !x.d.by) { x.d.by = CIO.shown(req.u); x.d.byAt = new Date().toISOString().slice(0, 10); }   // who added a new invoice
   // an edited invoice keeps its Telegram message ids (the page may not have them yet), so the group message can be fixed after the save
   const oldInv = new Map(); { const ids = invUps.filter(x => hadInv.has(x.id)).map(x => x.id); if (ids.length) (await q("SELECT id,data FROM records WHERE ws=$2 AND coll='inv' AND id=ANY($1)", [ids, req.ws])).rows.forEach(r => oldInv.set(r.id, r.data)); }
   for (const x of invUps) { const o = oldInv.get(x.id); if (!o) continue; if (o.tgm) x.d.tgm = o.tgm; else delete x.d.tgm; if (o.tg) x.d.tg = o.tg; else delete x.d.tg; }   // the server's copy is the truth
@@ -666,8 +672,8 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
     const old = new Map((await q("SELECT id,data FROM records WHERE ws=$2 AND coll='vend' AND id=ANY($1)", [vendUps.map(x => x.id), req.ws])).rows.map(r => [r.id, r.data]));
     for (const x of vendUps) {
       const was = (old.get(x.id) || {}).revs || [], now = Array.isArray(x.d.revs) ? x.d.revs.filter(r => r && typeof r === 'object') : [];
-      const keep = was.filter(r => r.by !== req.u.name);   // other people's reviews stay exactly as they were
-      const mine = now.filter(r => !keep.some(k => k.id === r.id) && (r.by === req.u.name || !was.some(w => w.id === r.id)) ).map(r => ({ ...r, by: was.some(w => w.id === r.id) ? r.by : req.u.name }));
+      const me = CIO.shown(req.u), keep = was.filter(r => r.by !== me);   // other people's reviews stay exactly as they were
+      const mine = now.filter(r => !keep.some(k => k.id === r.id) && (r.by === me || !was.some(w => w.id === r.id)) ).map(r => ({ ...r, by: was.some(w => w.id === r.id) ? r.by : me }));
       x.d.revs = [...keep, ...mine].slice(0, 500);
     }
   }
@@ -676,7 +682,7 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
   const setKv = lockSet ? kvKeys.filter(k => SETTING_KEYS.includes(k)) : [];
   const applyKv = kvKeys.filter(k => !setKv.includes(k));
   const oldAll = new Map();   // the records as they were, so the history can say which fields changed
-  if (upserts.length && upserts.length <= 60) (await q('SELECT coll,id,data FROM records WHERE ws=$1 AND id=ANY($2)', [req.ws, upserts.map(x => x.id)])).rows.forEach(r => oldAll.set(r.coll + ':' + r.id, r.data));
+  if (upserts.length && upserts.length <= 60) (await q('SELECT coll,id,data FROM records WHERE ws=$1 AND id=ANY($2)', [req.ws, upserts.map(x => x.id)])).rows.forEach(r => oldAll.set(r.coll + ':' + r.id, req.cio ? CIO.deep(req.cio, r.data) : r.data));
   const cl = await pool.connect();
   try {
     await cl.query('BEGIN');
@@ -686,7 +692,7 @@ app.post('/api/sync', limit('sync', 240, 60e3), auth(), staff, wrap(async (req, 
       if (was) {   // a field-level save: look at the record again under a lock; if it changed since it was merged, merge again
         const row = (await cl.query('SELECT data FROM records WHERE ws=$1 AND coll=$2 AND id=$3 FOR UPDATE', [req.ws, x.c, x.id])).rows[0];
         if (row && canon(row.data) !== canon(was)) {
-          const m = mergePatch(x, row.data);
+          const m = mergePatch(x, row.data, req.cio);
           if (!m) { await cl.query('ROLLBACK'); return res.status(409).json({ error: 'conflict', items: [{ c: x.c, id: x.id, cur: row.data }] }); }
           x.d = m;
         }
@@ -1212,7 +1218,7 @@ const okWeek = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v);
 app.get('/api/pti', auth(), staff, ptiGuard(false), wrap(async (req, res) => { const A = allowedOf(req.u); res.json(await req.pti.view(A ? await ptiTrucks(req.u, req.ws) : null, await canInt(req.u))); }));
 app.post('/api/pti/mark', auth(), staff, ptiGuard(true), wrap(async (req, res) => {
   const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || !(await ptiTrucks(req.u, req.ws)).has(b.truck)) return res.status(400).json({ error: 'bad' });
-  const r = await req.pti.mark(b.week, b.truck, !!b.done, req.u.name); audit(req.u.id, 'pti.mark', b.truck, { week: b.week, done: !!b.done }, req.ip); res.json({ ok: true, r });
+  const r = await req.pti.mark(b.week, b.truck, !!b.done, CIO.shown(req.u)); audit(req.u.id, 'pti.mark', b.truck, { week: b.week, done: !!b.done }, req.ip); res.json({ ok: true, r });
 }));
 app.post('/api/pti/note', auth(), staff, ptiGuard(true), wrap(async (req, res) => {
   const b = req.body || {}; if (!okWeek(b.week) || !okId(b.truck) || typeof (b.note ?? '') !== 'string' || String(b.note || '').length > 200 || !(await ptiTrucks(req.u, req.ws)).has(b.truck)) return res.status(400).json({ error: 'bad' });
@@ -1295,7 +1301,7 @@ app.post('/api/park/sched', limit('parksch', 30, 10 * 60e3), auth(), staff, park
   const b = req.body || {}, kind = b.kind === 'full' ? 'full' : 'due', time = String(b.time || ''), daily = !!b.daily, date = String(b.date || '');
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || (!daily && !/^\d{4}-\d{2}-\d{2}$/.test(date))) return res.status(400).json({ error: 'bad' });
   const list = await parkSchedGet(req.ws); if (list.length >= 30) return res.status(400).json({ error: 'many' });
-  list.push({ id: require('crypto').randomBytes(6).toString('hex'), kind, scope: parkScope(b.scope), date: daily ? '' : date, time, daily, by: req.u.name });
+  list.push({ id: require('crypto').randomBytes(6).toString('hex'), kind, scope: parkScope(b.scope), date: daily ? '' : date, time, daily, by: CIO.shown(req.u) });
   await saveKv(req.ws, 'parkSched', list, req.u.id); audit(req.u.id, 'park.sched', kind, null, req.ip); res.json({ items: list });
 }));
 app.delete('/api/park/sched/:id', auth(), staff, parkGuard, pkSendOk, wrap(async (req, res) => {
